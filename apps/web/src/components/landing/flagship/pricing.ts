@@ -1,6 +1,5 @@
 import {
   CURRENT_MONTHLY_SEAT_PRICES,
-  WORKSPACE_CATALOG_VERSION,
   workspaceCatalogOffers,
 } from '@tuturuuu/payment-core/public-prices';
 import {
@@ -118,16 +117,20 @@ function plan(
   const featured = tier === 'PRO';
   const q = PLAN_QUOTAS[tier];
   // The versioned allowances are prospective until catalog activation.
-  const currentFree = preview && tier === 'FREE';
+  const onSale = preview && (tier === 'FREE' || todayUsd[tier]);
+  // Plus and Pro are on sale at today's price, so that price leads and the
+  // coming price and credits are marked. Max and Ultra are not on sale yet.
   const today = preview ? todayUsd[tier] : undefined;
-  // Nobody has the new price and allowances yet, so they say so at the top.
-  const tag = preview ? tier !== 'FREE' && t.upcoming : featured && t.planFocus;
+  const soon = today ? `<small class="next">${t.upcoming}</small>` : '';
+  const tag = preview
+    ? tier !== 'FREE' && !today && t.upcoming
+    : featured && t.planFocus;
   return `<article class="plan${featured ? ' featured' : ''}" style="--bg:var(--${tone})">
     <div class="plan-name"><h3>${name}</h3>${tag ? `<span>${tag}</span>` : ''}</div>
-    <p class="amt"><strong>$${format(monthly)}</strong><small>${monthly ? t.perPerson : t.perMonth}</small>${today ? `<small class="today">${t.todayPrice.replace('{price}', () => `$${format(today)}`)}</small>` : ''}</p>
+    <p class="amt"><strong>$${format(today ?? monthly)}</strong><small>${monthly ? t.perPerson : t.perMonth}</small>${today ? `<small class="next">${t.upcoming} $${format(monthly)}</small>` : ''}</p>
     <ul><li>${check}${t[description]}</li>
-      <li>${check}${currentFree ? t.freeDrive : `${format(q.driveGiB)} GiB · Drive`}</li>${tier === 'FREE' && FREE_MEMBERS ? `<li>${check}${t.freeMembers.replace('{count}', format(FREE_MEMBERS))}</li>` : ''}</ul>
-    <div class="holds"><p><strong>${format(q.monthlyAiCredits.credits)}</strong> ${t.creditUnit}</p>${creditJar(q.monthlyAiCredits.credits)}</div>
+      <li>${check}${onSale ? t.freeDrive : `${format(q.driveGiB)} GiB · Drive`}</li>${tier === 'FREE' && FREE_MEMBERS ? `<li>${check}${t.freeMembers.replace('{count}', format(FREE_MEMBERS))}</li>` : ''}</ul>
+    <div class="holds"><p>${soon}<strong>${format(q.monthlyAiCredits.credits)}</strong> ${t.creditUnit}</p>${creditJar(q.monthlyAiCredits.credits)}</div>
     <small class="availability">${availability}</small>
     <a class="btn${featured ? ' pop' : ''}" href="${tier === 'FREE' ? signup : billing}">${action}${action.includes(name) ? '' : `<span class="sr"> · ${name}</span>`}${featured ? confetti(10) : ''}</a>
   </article>`;
@@ -202,14 +205,8 @@ function comparison(t: Copy, locale: Locale, preview: boolean) {
   </details>`;
 }
 
-// The public catalog can go on sale after the server bindings are enabled.
-// Pass its version only after the live offers have been verified.
-export function pricing(
-  t: Copy,
-  locale: Locale,
-  publishedVersion: string | null = null
-) {
-  const preview = publishedVersion !== WORKSPACE_CATALOG_VERSION;
+// `preview` is for the time before the catalog prices are in force.
+export function pricing(t: Copy, locale: Locale, preview: boolean) {
   const format = new Intl.NumberFormat(locale).format;
   const cards = (group: VersionedPlanTier[]) =>
     group.map((tier) => plan(t, tier, preview, format)).join('');

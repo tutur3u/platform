@@ -21,7 +21,9 @@ const base = 'https://tuturuuu.com/home/new';
 const preload = (url: string) =>
   `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`;
 
-export function page(t: Copy, locale: Locale, demos: Demos, plans: boolean) {
+export type Plans = 'hidden' | 'upcoming' | 'live';
+
+export function page(t: Copy, locale: Locale, demos: Demos, plans: Plans) {
   return `<!doctype html>
 <html lang="${locale}">
 <head>
@@ -43,15 +45,15 @@ ${preload(latin)}${locale === 'vi' ? preload(vietnamese) : ''}
 <meta property="og:type" content="website">
 <meta property="og:url" content="${base}?lang=${locale}">
 <meta property="og:image" content="https://tuturuuu.com/media/logos/og-image.jpg">
-<style>${compact(`${fonts}${palette}${shell}${tourStyles}${previewStyles}${productStyles}${aboutStyles}${plans ? priceStyles : ''}${openingStyles}${motion}${storyStyles}`)}</style>
+<style>${compact(`${fonts}${palette}${shell}${tourStyles}${previewStyles}${productStyles}${aboutStyles}${plans === 'hidden' ? '' : priceStyles}${openingStyles}${motion}${storyStyles}`)}</style>
 </head>
 <body>
 ${people}
-${navigation(t, locale, tourDestinations(t, plans))}
+${navigation(t, locale, tourDestinations(t, plans !== 'hidden'))}
 <main id="main" tabindex="-1">
   ${tour(t, demos)}
   ${directory(t)}
-  ${plans ? pricing(t, locale) : ''}
+  ${plans === 'hidden' ? '' : pricing(t, locale, plans === 'upcoming')}
   ${openSource(t)}
   ${closing(t)}
 </main>

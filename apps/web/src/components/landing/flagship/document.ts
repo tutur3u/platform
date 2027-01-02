@@ -4,10 +4,10 @@ import { escapeCopy, type Locale } from './copy';
 import { personalDemos } from './demo-day';
 import { teamDemos } from './demo-team';
 import { worldDemos } from './demo-world';
-import { page } from './page';
+import { page, type Plans } from './page';
 
 // Each language has a fixed document. Demo state lives in native browser controls.
-export function render(locale: Locale, plans: boolean) {
+export function render(locale: Locale, plans: Plans) {
   const t = escapeCopy((locale === 'en' ? en : vi).flagship);
   return page(
     t,
@@ -22,12 +22,15 @@ export function render(locale: Locale, plans: boolean) {
 }
 
 /**
- * Shows the plans on the page. While off, the page leaves them out and its
- * Pricing links open /pricing. Turn it on once prices and limits are final.
+ * How the page shows the plans.
+ * - `hidden`: not at all. Its Pricing links open /pricing.
+ * - `upcoming`: today's prices lead on the plans on sale, new ones are marked.
+ * - `live`: the new prices are in force. Use it only after the public catalog
+ *   and its checkout offers are verified.
  */
-export const SHOW_PLANS = false;
+export const PLANS: Plans = 'hidden';
 
 export const documents = {
-  en: render('en', SHOW_PLANS),
-  vi: render('vi', SHOW_PLANS),
+  en: render('en', PLANS),
+  vi: render('vi', PLANS),
 };

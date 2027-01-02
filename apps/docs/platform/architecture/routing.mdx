@@ -47,22 +47,22 @@ cache cannot serve one visitor's language to another.
 
 The product illustrations use local browser controls. Booking a time,
 moving a task or changing a spreadsheet here has no effect on a workspace.
-`SHOW_PLANS` in `flagship/document.ts` decides whether the page has a plans
-section. While it is off, the Pricing links open `/pricing` and no price or
-limit appears. Turn it on once prices and limits are final. The tests cover
-both states.
+`PLANS` in `flagship/document.ts` decides how the page shows the plans. With
+`hidden` there is no plans section, the Pricing links open `/pricing` and no
+price or limit appears. With `upcoming`, the price on sale today leads on Plus
+and Pro and the coming price and credits are marked. With `live`, the catalog
+prices lead. The tests cover all three states.
 
-With the plans on, a native radio group shows the plans for one audience at a time. Personal has
+When the plans are shown, a native radio group shows the plans for one audience at a time. Personal has
 Free, Plus and Pro, Professional has Max and Ultra, and Business has Business,
 Pay-as-you-go and Enterprise. Both documents use the monthly USD amounts from
 `workspaceCatalogOffers()`, the prices on sale from
 `CURRENT_MONTHLY_SEAT_PRICES` and the limits in `PLAN_QUOTAS` at module
-initialization, without a pricing API request. The preview shows today's price
-on Plus and Pro and labels future allowances below the cards and in the
+initialization, without a pricing API request. The `upcoming` state labels future allowances below the cards and in the
 comparison. Each u on a card holds one ball for every 10,000 AI credits.
 Business has no catalog offer. Its announced starting price is a constant in
 `flagship/pricing.ts`, and every card in its group links to `/contact` only.
-Set the published version in the pricing renderer only after verifying the public catalog and its checkout offers.
+Set `PLANS` to `live` only after verifying the public catalog and its checkout offers.
 A version mismatch keeps the preview visible.
 Free signup continues to onboarding. Paid links continue to personal billing
 after sign-in or signup, where visitors can check the current offer before

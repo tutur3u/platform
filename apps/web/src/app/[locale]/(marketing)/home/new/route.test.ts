@@ -60,10 +60,12 @@ describe('flagship landing document', () => {
   });
 
   it.each([
-    ['en', false],
-    ['en', true],
-    ['vi', false],
-    ['vi', true],
+    ['en', 'hidden'],
+    ['en', 'upcoming'],
+    ['en', 'live'],
+    ['vi', 'hidden'],
+    ['vi', 'upcoming'],
+    ['vi', 'live'],
   ] as const)(
     'renders %s with plans %s, working links and no client dependencies',
     async (locale, plans) => {
@@ -77,7 +79,7 @@ describe('flagship landing document', () => {
       ).toBeNull();
       expect(document.querySelectorAll('script')).toHaveLength(1);
       expect(document.querySelectorAll('[data-scene]')).toHaveLength(
-        plans ? 2 : 1
+        plans === 'hidden' ? 1 : 2
       );
       expect(
         document.querySelectorAll('main [data-demo] input').length
@@ -112,7 +114,7 @@ describe('flagship landing document', () => {
         document.querySelectorAll(
           'details.directory:not([open]),details.compare:not([open])'
         )
-      ).toHaveLength(plans ? 2 : 1);
+      ).toHaveLength(plans === 'hidden' ? 1 : 2);
       for (const link of starts) {
         expect(link.getAttribute('href')).toBe(
           '/login?returnUrl=%2Fonboarding'
@@ -148,10 +150,30 @@ describe('flagship landing document', () => {
     }
   );
 
+  it('leads with the catalog prices once they are in force', () => {
+    const doc = new DOMParser().parseFromString(
+      render('en', 'live'),
+      'text/html'
+    );
+    const prices = Array.from(
+      doc.querySelectorAll('.personal .amt strong,.professional .amt strong'),
+      (el) => el.textContent
+    );
+    const format = new Intl.NumberFormat('en').format;
+    const coming = ['plus', 'pro', 'max', 'ultra'].map((tier) => {
+      const offer = workspaceCatalogOffers().find(
+        (item) => item.term === 'month' && item.tier === tier
+      );
+      return `$${format(offer!.unitAmount / 100)}`;
+    });
+    expect(prices).toEqual(['$0', ...coming]);
+    expect(doc.querySelector('.next,.scale')).toBeNull();
+  });
+
   it.each(['en', 'vi'] as const)(
     'groups the plans by audience in %s without starting checkout',
     (locale) => {
-      const html = render(locale, true);
+      const html = render(locale, 'upcoming');
       const doc = new DOMParser().parseFromString(html, 'text/html');
       const names = (group: string) =>
         Array.from(
@@ -187,30 +209,28 @@ describe('flagship landing document', () => {
         const tier = name.toUpperCase() as VersionedPlanTier;
         const quota = PLAN_QUOTAS[tier];
         const offer = monthly.find((item) => item.tier === name.toLowerCase());
-        const amount = tier === 'FREE' ? 0 : offer!.unitAmount / 100;
+        const coming = tier === 'FREE' ? 0 : offer!.unitAmount / 100;
+        const onSale = tier === 'PLUS' || tier === 'PRO';
+        const amount = onSale
+          ? CURRENT_MONTHLY_SEAT_PRICES[tier === 'PLUS' ? 'plus' : 'pro'] / 100
+          : coming;
+        const upcoming = locale === 'en' ? 'Upcoming' : 'Sắp áp dụng';
         expect(el.querySelector('.amt strong')?.textContent).toBe(
           `$${format(amount)}`
         );
-        if (tier === 'PLUS' || tier === 'PRO') {
-          const cents =
-            CURRENT_MONTHLY_SEAT_PRICES[tier === 'PLUS' ? 'plus' : 'pro'];
-          expect(el.querySelector('.today')?.textContent).toBe(
-            `${locale === 'en' ? 'Today' : 'Hiện nay'} $${format(cents / 100)}`
-          );
-        } else {
-          expect(el.querySelector('.today')).toBeNull();
-        }
+        expect(el.querySelector('.amt .next')?.textContent).toBe(
+          onSale ? `${upcoming} $${format(coming)}` : undefined
+        );
+        expect(el.querySelector('.holds .next')?.textContent).toBe(
+          onSale ? upcoming : undefined
+        );
         expect(el.querySelector('.holds strong')?.textContent).toBe(
           format(quota.monthlyAiCredits.credits)
         );
         expect(el.querySelector('.plan-name span')?.textContent).toBe(
-          tier === 'FREE'
-            ? undefined
-            : locale === 'en'
-              ? 'Upcoming'
-              : 'Sắp áp dụng'
+          tier === 'FREE' || onSale ? undefined : upcoming
         );
-        if (tier !== 'FREE') {
+        if (tier === 'MAX' || tier === 'ULTRA') {
           expect(el.querySelector('ul')?.textContent).toContain(
             `${format(quota.driveGiB)} GiB`
           );
