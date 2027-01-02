@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { API, github, marker, run } from './meet-release-gates-fixture.mjs';
 import { productionMigrationMarker } from './meet-release-gates.mjs';
+import { readPendingMigrations } from './pinned-migrations.mjs';
 import {
   confirmPinnedRelease,
   requirePinnedPublish,
@@ -264,6 +266,75 @@ test('publication rechecks the production migration tree after admission', async
   entry.sha = '7'.repeat(40);
   entry.git_url = `${API}/git/trees/${entry.sha}`;
   assert.throws(() => requirePinnedPublish(publish), { code: 'PIN_DB' });
+});
+
+test('the website ships with listed migrations only, at build and at publication', async () => {
+  const hash = (type, bytes) =>
+    createHash('sha1')
+      .update(`${type} ${bytes.length}\0`)
+      .update(bytes)
+      .digest('hex');
+  const serve = ({ data }, ref, files) => {
+    const rows = files.map(([path, bytes]) => {
+      const sha = hash('blob', bytes);
+      data.set(`git/blobs/${sha}`, {
+        sha,
+        size: bytes.length,
+        encoding: 'base64',
+        content: bytes.toString('base64'),
+      });
+      return { path, mode: '100644', type: 'blob', sha };
+    });
+    const sha = hash(
+      'tree',
+      Buffer.concat(
+        rows.flatMap((row) => [
+          Buffer.from(`100644 ${row.path}\0`),
+          Buffer.from(row.sha, 'hex'),
+        ])
+      )
+    );
+    data.set(`git/trees/${sha}`, { sha, truncated: false, tree: rows });
+    const [folder] = data.get(migrations(ref));
+    folder.sha = sha;
+    folder.git_url = `${API}/git/trees/${sha}`;
+    return sha;
+  };
+  const before = [['20260101000000_first.sql', Buffer.from('select 1;')]];
+  const listed = readPendingMigrations().map(({ path }) => [
+    path.split('/').at(-1),
+    readFileSync(new URL(`../../${path}`, import.meta.url)),
+  ]);
+  const web = { app: 'web', claim: { ...claim, app: 'web' } };
+  const start = async (files) => {
+    const state = await fixture();
+    serve(state, live, before);
+    const id = serve(state, source, files);
+    return { ...state, id };
+  };
+
+  const allowed = await start([...before, ...listed]);
+  assert.equal(
+    requirePinnedSource({ ...allowed.input, app: 'web' }).migrationTree,
+    allowed.id
+  );
+  const publish = {
+    ...allowed.publish,
+    ...web,
+    readCurrent: () => ({ claim: { ...web.claim }, live }),
+  };
+  assert.equal(requirePinnedPublish(publish).migrationTree, allowed.id);
+
+  const extra = ['20990101000000_unlisted.sql', Buffer.from('select 2;')];
+  serve(allowed, source, [...before, ...listed, extra]);
+  assert.throws(() => requirePinnedSource({ ...allowed.input, app: 'web' }), {
+    code: 'PIN_DB',
+  });
+  assert.throws(() => requirePinnedPublish(publish), { code: 'PIN_DB' });
+
+  const other = await start([...before, extra]);
+  assert.throws(() => requirePinnedSource(other.input), { code: 'PIN_DB' });
+  assert(!other.requests.some((path) => path.startsWith('git/trees/')));
 });
 
 test('the claim, nonempty artifact digest and tool versions must match before publication', async () => {
