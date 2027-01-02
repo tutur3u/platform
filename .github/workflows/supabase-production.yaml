@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
       expected_pending_versions:
-        description: 'All pending migration versions in order as a JSON array of strings (required for writes)'
+        description: 'All migration versions added since the last complete run, in order, as a JSON array of strings (required for writes)'
         type: string
         default: ""
       expected_project_ref:
@@ -841,3 +841,5 @@ jobs:
           listing="$(supabase migration list --remote)"
           printf '%s\n' "$listing"
           printf '%s\n' "$listing" | "$GITHUB_WORKSPACE/scripts/ci/summarize-production-migration-list.sh" supabase/migrations
+          # A run that stopped halfway can only go on when this record is readable.
+          printf '%s\n' "$listing" | node "$GITHUB_WORKSPACE/scripts/ci/check-pending-migrations.mjs" record
