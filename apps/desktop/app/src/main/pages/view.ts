@@ -24,6 +24,7 @@ import type { Answer } from './check.ts';
 import { behind, closedSession, type Kind, own } from './closed-session.ts';
 import { OLD_PAGE, PAGES_ORIGIN, placeIn, projectAt } from './files.ts';
 import type { OwnCalls } from './own-calls.ts';
+import { CLICK_MS, createPresses } from './presses.ts';
 
 export type { Kind };
 
@@ -40,7 +41,6 @@ const OVER_PARTITION = {
   settings: 'tuturuuu-settings',
   search: 'tuturuuu-search',
 } as const satisfies Record<Exclude<Kind, 'apps'>, string>;
-const CLICK_MS = 1_000;
 /**
  * All that a press without a mouse and without a key can do. A page can make
  * the browser report one, by `click()` on a label, for some seconds after a real
@@ -200,6 +200,7 @@ export function createPagesView(options: {
         }
       );
   contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame) presses.forget();
     if (isMainFrame && !isSameDocument) leavePage();
   });
   contents.on('did-navigate', (_event, url) => {
@@ -309,12 +310,29 @@ export function createPagesView(options: {
     });
   }
 
+  /** One that only the page heard. `reported.ts` says what it may start. */
+  const presses = createPresses(() =>
+    page && !isLocked() && isInPlace()
+      ? { page, place: contents.mainFrame.url, lockTurn: lockTurn() }
+      : null
+  );
+  contents.on('blur', presses.forget);
+  contents.ipc.on('pages:pressed', ({ senderFrame }) => {
+    if (page && isHere(senderFrame, page.project)) presses.report();
+  });
   /** A press of the mouse or of Enter or Space. It opens one thing at most. */
   let click = 0;
   /** One that only the page's browser has reported. It counts for `PRESSED`. */
   let press = 0;
   /** The last one that the app itself saw. It stays when `click` is used up. */
   let seenAt = 0;
+  /** When a report of `presses` was used. Nothing else counts beside it. */
+  let usedAt = 0;
+  const wasReported = () => {
+    const isStill = presses.wasReported();
+    if (isStill) usedAt = Date.now();
+    return isStill;
+  };
   // A direction key may move a widget, never open anything else.
   let homeMove: { time: number; route: AbortController; turn: number } | null =
     null;
@@ -322,6 +340,7 @@ export function createPagesView(options: {
   /** How often something has come over this page. */
   let covers = 0;
   contents.on('before-mouse-event', (_event, { type }) => {
+    presses.mouse(type);
     if (isBehind) return;
     if (type === 'mouseDown') {
       homeMove = null;
@@ -334,6 +353,7 @@ export function createPagesView(options: {
     }
   });
   contents.on('before-input-event', (_event, { type, key, isAutoRepeat }) => {
+    presses.key(type, key, isAutoRepeat);
     if (isBehind || type !== 'keyDown') return;
     homeMove = null;
     if (isAutoRepeat) return;
@@ -353,7 +373,7 @@ export function createPagesView(options: {
   contents.ipc.on('pages:press', ({ senderFrame }) => {
     if (isBehind || isLocked() || !page) return;
     if (!isHere(senderFrame, page.project) || !isInPlace()) return;
-    if (Date.now() - seenAt <= CLICK_MS) return;
+    if (Date.now() - Math.max(seenAt, usedAt) <= CLICK_MS) return;
     homeMove = null;
     press = Date.now();
   });
@@ -362,6 +382,8 @@ export function createPagesView(options: {
     const isNow = (at: number) => at !== 0 && Date.now() - at <= CLICK_MS;
     const isRight = isNow(click) || (PRESSED.includes(name) && isNow(press));
     click = press = 0;
+    // One press does one thing, however it came.
+    if (isRight) presses.wasReported();
     return isRight;
   };
 
@@ -449,6 +471,7 @@ export function createPagesView(options: {
               Date.now() - move.time <= CLICK_MS)
           );
         },
+        wasReported,
         isBehind: () => isBehind,
         view: kind,
         page: caller,
@@ -509,8 +532,8 @@ export function createPagesView(options: {
     if (!event.isMainFrame) event.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
-    if (url.length <= LINK_LENGTH && isOutsideLink(url) && wasClicked())
-      options.openLink(url);
+    if (url.length <= LINK_LENGTH && isOutsideLink(url))
+      if (wasClicked() || wasReported()) options.openLink(url);
     return { action: 'deny' };
   });
   // Only the app loads pages, and only of a project that the engine names.
@@ -603,6 +626,7 @@ export function createPagesView(options: {
       } else behind.delete(contents);
       homeMove = null;
       click = 0;
+      presses.setBehind(is);
     },
     back() {
       if (contents.isDestroyed()) return false;

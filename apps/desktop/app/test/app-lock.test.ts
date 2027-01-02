@@ -624,7 +624,7 @@ test('the own pages reach nothing of a locked app', () => {
   // What this Mac keeps, and what Lumen keeps.
   assert.match(
     text('main.ts'),
-    /calls: createOwnCalls\(\n {6}\[\n[^]*?\n {6}\],\n {6}\(\) => !isLocked\(\)\n/
+    /calls: createOwnCalls\(\n {6}\[\n[^]*?\n {6}\],\n {6}\(\) => !isLocked\(\),\n/
   );
   const hosts = sources().flatMap(({ name, text }) =>
     [...text.matchAll(/\bisOpen: (?!\(\) => boolean)(.*),/g)].map(

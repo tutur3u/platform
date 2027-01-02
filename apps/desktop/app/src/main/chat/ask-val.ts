@@ -8,6 +8,7 @@ import type { ChatHost } from './host.ts';
 import type { createReaders } from './readers.ts';
 import type { ValRuns } from './val-runs.ts';
 import { answers, type CurrentQuestion, type openChat } from './values.ts';
+import { maySendToVal, type Question } from './words.ts';
 
 /** How Chat names RMIT Val among the services. The engine doesn't know it. */
 export const VAL = 'rmit-val';
@@ -26,7 +27,12 @@ export type ValAsks = {
   /** The engine of now, for an answer that comes after a restart of it. */
   engineNow(): Call['engine'];
   readers: ReturnType<typeof createReaders>;
+  /** Asks the person. It throws after a no, and if something has changed. */
+  confirm(call: Call, question: Question): Promise<void>;
+  /** The chat as it is now. */
+  readChat(call: Call, chat: string): Promise<Opened>;
 };
+type Opened = ReturnType<typeof openChat>;
 
 /**
  * One question to RMIT Val, from the chat that the person sees. Val gets the
@@ -34,25 +40,40 @@ export type ValAsks = {
  * record, and nothing that another model was asked or has answered.
  */
 export async function askVal(
-  { val, runs, host, get, change, engineNow, readers }: ValAsks,
+  asks: ValAsks,
   call: Call,
   input: CurrentQuestion,
-  { page, observed }: ReturnType<typeof openChat>,
+  opened: Opened,
   model: string,
   stillChosen: () => void
 ) {
+  const { val, runs, host, get, change, engineNow, readers } = asks;
   const { chat, question, replace } = input;
   const { project, actor, accounts } = call;
   if (!actor) throw new Failed('cancelled');
-  const { turns } = page;
-  const at = replace
-    ? turns.findIndex(({ id }) => id === replace)
-    : turns.length;
-  if (at < 0) throw new Failed('stale');
-  if (at >= TURNS) throw new Failed('chat_limit');
-  if (input.files || turns[at]?.files) throw new Failed('val_files');
-  if (!isPlainMessage(question)) throw new Failed('val_text');
-  if (!val.models().includes(model)) throw new Failed('place_changed');
+  const placeIn = ({ page: { turns } }: Opened) => {
+    const at = replace
+      ? turns.findIndex(({ id }) => id === replace)
+      : turns.length;
+    if (at < 0) throw new Failed('stale');
+    if (at >= TURNS) throw new Failed('chat_limit');
+    if (input.files || turns[at]?.files) throw new Failed('val_files');
+    if (!isPlainMessage(question)) throw new Failed('val_text');
+    if (!val.models().includes(model)) throw new Failed('place_changed');
+    return at;
+  };
+  placeIn(opened);
+  // The page has shown where it goes, but only the page heard this press.
+  if (call.isReported) {
+    await asks.confirm(call, maySendToVal(host.language, model));
+    // Somebody may have changed something while the question was open.
+    opened = await asks.readChat(call, chat);
+    if (opened.page.seen !== input.seen) throw new Failed('stale');
+    stillChosen();
+  }
+  const at = placeIn(opened);
+  const { observed } = opened;
+  const { turns } = opened.page;
   const history = recent(
     turns
       .slice(0, at)
