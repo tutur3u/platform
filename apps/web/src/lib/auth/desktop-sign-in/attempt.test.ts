@@ -19,6 +19,7 @@ const values = {
   installation: digest(),
   challenge: digest(),
   state: digest(),
+  port: 50123,
   startedAt: Date.now(),
   version: '1',
   channel: 'dev',
@@ -47,6 +48,8 @@ it('requires a live, approved record for this exact handle', () => {
     { channel: 'stable' },
     { version: '2' },
     { installation: null },
+    { port: 80 },
+    { port: '50123' },
     { redirect: 'https://example.org' },
   ]) {
     expect(

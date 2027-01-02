@@ -24,6 +24,7 @@ const values = {
   installation: digest(),
   challenge: digest(),
   state: digest(),
+  port: 50123,
   startedAt: Date.UTC(2026, 11, 29, 12, 34, 56),
   version: 'fixture',
   channel: 'dev' as const,
@@ -53,7 +54,6 @@ it.each(channelNames)(
           kind: 'continue',
           email: '<person>@example.org',
           approval: digest(),
-          cancelApproval: digest(),
         },
         { ...values, channel }
       );
@@ -93,7 +93,26 @@ it('explains the Canary staff requirement without offering approval', async () =
     const html = await response.text();
     expect(response.status).toBe(403);
     expect(html).toContain(messages['desktop-sign-in'].canary_staff_only);
-    expect(html).not.toContain('<form');
+    expect(html.match(/<form/g)?.length).toBe(1);
+    expect(html).toContain('data-action="cancel"');
     expect(html).not.toContain('data-action="continue"');
   }
+});
+
+it('goes back to the app by itself, and has a link for it', async () => {
+  const address = 'http://127.0.0.1:50123/signed-in?code=a&state=b';
+  const escaped = address.replace('&', '&amp;');
+  const response = await renderDesktopSignInPage(
+    new NextRequest(loginAddress(values)),
+    { kind: 'return', address },
+    null
+  );
+  const html = await response.text();
+  expect(html).toContain(
+    `<meta http-equiv="refresh" content="0;url=${escaped}" />`
+  );
+  expect(html).toContain(`href="${escaped}"`);
+  expect(html).not.toContain('<form');
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(response.headers.get('referrer-policy')).toBe('same-origin');
 });

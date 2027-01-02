@@ -78,6 +78,8 @@ const person = {
   id: userId,
   email: 'made.up@tuturuuu.com',
   email_confirmed_at: '2026-01-01T00:00:00Z',
+  identities: [{ provider: 'google' }],
+  app_metadata: {},
 };
 const token = `x.${Buffer.from(JSON.stringify({ session_id: madeId })).toString('base64url')}.x`;
 
@@ -101,10 +103,7 @@ async function approved() {
     startedAt: Date.now(),
   };
   const key = { publicKey: 'public', counter: 4 };
-  mocks.store.set(
-    appKeyName('dev', values.installation),
-    JSON.stringify(key)
-  );
+  mocks.store.set(appKeyName('dev', values.installation), JSON.stringify(key));
   const code = await issueCode(values, { userId, sessionId: randomUUID() });
   const { installation, state } = values;
   return {

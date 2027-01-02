@@ -98,9 +98,9 @@ it('binds each proof to its purpose, channel, installation and request', () => {
     { challenge: digest() },
     { port: 50124 },
   ]) {
-    expect(proofHash('start', path, { ...first, ...change }, first.nonce)).not.toBe(
-      signed
-    );
+    expect(
+      proofHash('start', path, { ...first, ...change }, first.nonce)
+    ).not.toBe(signed);
   }
 });
 
