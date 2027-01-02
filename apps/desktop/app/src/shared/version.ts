@@ -5,7 +5,7 @@ import type { Build } from './news/entries.ts';
  * way to it. Raise it in the change that records a new public version: a test
  * stops when it isn't higher than that one.
  */
-export const NEXT = '1.1.2';
+export const NEXT = '1.1.3';
 
 /** On the way to that version, on 31 December 2026, the first build of that day. */
 const LONG = /^\d+\.\d+\.\d+\.\d{6}\.\d{4}$/u;
