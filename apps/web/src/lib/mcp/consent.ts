@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  MCP_SCOPES,
   McpAccessError,
   type McpAuthority,
   type McpConfig,
@@ -11,7 +12,7 @@ import {
 const choiceSchema = z
   .object({
     workspace_ids: z.array(uuid).min(1).max(20),
-    scopes: z.array(scope).min(1).max(3),
+    scopes: z.array(scope).min(1).max(MCP_SCOPES.length),
   })
   .strict();
 const detailsSchema = z.object({

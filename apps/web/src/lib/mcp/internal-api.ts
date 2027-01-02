@@ -1,4 +1,3 @@
-import { listWorkspaceCalendarEvents } from '@tuturuuu/internal-api/calendar';
 import { listWorkspaceTasks } from '@tuturuuu/internal-api/tasks';
 import { listWorkspaces } from '@tuturuuu/internal-api/workspaces';
 import { z } from 'zod';
@@ -24,18 +23,6 @@ const taskRows = z
     })
   )
   .max(50);
-const eventRows = z
-  .array(
-    z.object({
-      id: uuid,
-      title: z.string(),
-      ws_id: uuid,
-      start_at: z.iso.datetime({ offset: true }),
-      end_at: z.iso.datetime({ offset: true }),
-    })
-  )
-  .max(100);
-
 async function boundedResponse(response: Response) {
   if (!response.body) return response;
   const reader = response.body.getReader();
@@ -84,9 +71,6 @@ export function createMcpReadFetch(
     const tasks =
       url.origin === 'https://tasks.tuturuuu.com' &&
       /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/tasks$/u.test(path);
-    const calendar =
-      url.origin === 'https://calendar.tuturuuu.com' &&
-      /^\/api\/v1\/workspaces\/[0-9a-f-]{36}\/calendar\/events$/u.test(path);
     const workspaces =
       url.origin === 'https://tuturuuu.com' && path === '/api/v1/workspaces';
     const hidden =
@@ -98,7 +82,7 @@ export function createMcpReadFetch(
       method !== 'GET' ||
       url.username ||
       url.password ||
-      !(tasks || calendar || workspaces || hidden)
+      !(tasks || workspaces || hidden)
     ) {
       throw new McpAccessError(
         403,
@@ -173,15 +157,6 @@ export function createMcpApiReads(
         name: row.name,
         workspace_id: workspaceId,
       }));
-    },
-    async calendar(workspaceId, start, end) {
-      const result = await listWorkspaceCalendarEvents(
-        workspaceId,
-        { start_at: start, end_at: end },
-        options('https://calendar.tuturuuu.com')
-      );
-      // Current API requires manage_calendar. This adapter does not weaken it.
-      return eventRows.parse(result.data);
     },
   };
 }
