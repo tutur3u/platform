@@ -10,6 +10,7 @@ import {
 } from './green-fixture.mjs';
 import { admit, checkMain } from './ci-main.mjs';
 import {
+  appInputs,
   checks,
   greenSource,
   execution,
@@ -291,7 +292,7 @@ const compare = (changes, comparison, reader = (read) => read) => {
 
 test('an older candidate cannot inherit newer release code', async () => {
   for (const path of [
-    ...[...workflowInputs, ...scriptInputs].map(fileOf),
+    ...[...workflowInputs, ...scriptInputs, ...appInputs].map(fileOf),
     'apps/desktop/app/src/main/private-update/owner.ts',
     'apps/desktop/app/src/main/update-core/journal.ts',
   ]) {
@@ -470,11 +471,9 @@ test('the list holds every path that the release and its checks name', () => {
 });
 
 test('the list holds every script that the release scripts import', () => {
-  // The selected source brings its own app, and the App Store and vault builds
-  // are not Canaries.
+  // The App Store and vault builds are not Canaries.
   const allowed = (file, path) =>
-    (/^scripts\/desktop-(?:canary|nightly)\//u.test(file) &&
-      path.startsWith('apps/desktop/app/')) ||
+    listed(appInputs, path) ||
     (file === 'scripts/desktop-deployment/vault-bundle.mjs' &&
       path === 'packages/utils/src/desktop-signing-profiles.ts');
   const files = [...scriptInputs].flatMap(([path, type]) =>
@@ -486,14 +485,19 @@ test('the list holds every script that the release scripts import', () => {
   );
   let imports = 0;
   const missing = [];
+  // Grows while it is read: a part of the app brings its own imports.
   for (const file of files) {
     // Tests release nothing, and a template becomes part of the app.
     if (
-      !/\.[cm]?js$/u.test(file) ||
+      !/\.(?:[cm]?js|ts)$/u.test(file) ||
       /\.test\.[cm]?js$|\/template\//u.test(file)
     )
       continue;
-    const text = readFileSync(join(root, file), 'utf8');
+    // A type is gone before anything runs.
+    const text = readFileSync(join(root, file), 'utf8').replace(
+      /^(?:import|export) type [^;]*;/gmu,
+      ''
+    );
     for (const [, used] of text.matchAll(
       /(?:from|import|require)\s*\(?\s*['"](\.[^'"]+)['"]/gu
     )) {
@@ -503,6 +507,8 @@ test('the list holds every script that the release scripts import', () => {
       imports++;
       if (!listed(scriptInputs, path) && !allowed(file, path))
         missing.push(file + ' uses ' + path);
+      else if (path.startsWith('apps/') && !files.includes(path))
+        files.push(path);
     }
   }
   assert.deepEqual(missing, []);
