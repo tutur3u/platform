@@ -26,6 +26,8 @@ import {
   isInstallingIn,
   isOnlyHere,
   isProgram,
+  isOneLess,
+  isOnly,
   keysIn,
   listenersIn,
   markOfBrowser,
@@ -257,6 +259,17 @@ test('the engine belongs to this very start of the app', () => {
     { port: undefined },
   ])
     assert.match(fault(note), /not ready/u);
+});
+
+test('a removed key is gone, and only that one', () => {
+  assert.ok(isOneLess(['a 1', 'b 2'], ['a 1']));
+  assert.ok(isOneLess(['a 1'], []));
+  for (const now of [['a 1', 'b 2'], [], ['a 3'], ['a 1', 'b 2', 'c 3']])
+    assert.ok(!isOneLess(['a 1', 'b 2'], now));
+  assert.ok(isOnly(['a 1'], ['a 1']));
+  assert.ok(isOnly([], []));
+  for (const now of [[], ['a 2'], ['a 1', 'b 2']])
+    assert.ok(!isOnly(['a 1'], now));
 });
 
 test('the first saved key has to be there, not just any key', () => {

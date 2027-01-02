@@ -21,11 +21,11 @@ jobs:
     name: Try ${{ matrix.part }}
     if: github.repository == 'tutur3u/platform'
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        part: [key, way]
+        part: [way]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,13 +83,13 @@ jobs:
       - name: Compare the licences with the public version
         if: matrix.part == 'way'
         continue-on-error: true
-        run: node scripts/trial-stable/licences.mjs "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app"
+        run: node scripts/trial-stable/licences.mjs "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" "$RUNNER_TEMP/stable/apps/desktop/app/pages" "$PWD/lumen/apps/lumen/app"
       - name: Build the helpers that read and press
         run: |
           node scripts/desktop-canary/signed-use/open.mjs hands
           swiftc -O scripts/trial-stable/dump.swift -o "$RUNNER_TEMP/dump"
       - name: Use the app
-        timeout-minutes: 14
+        timeout-minutes: 20
         run: node "scripts/trial-stable/${{ matrix.part }}.mjs" "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" "$RUNNER_TEMP/dump"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

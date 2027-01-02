@@ -20,13 +20,15 @@ import {
 } from '../desktop-nightly/lumen-use.mjs';
 import {
   addKey,
-  assertAddedKey,
+  assertRemovedKey,
+  assertSavedKey,
   assertStopped,
   EARLIER,
   engineOf,
   need,
   NEWER,
   openNew,
+  removeKey,
   TARGET,
 } from '../desktop-stable/made-up.mjs';
 import { keysIn } from '../desktop-stable/proof.mjs';
@@ -117,11 +119,30 @@ await part('the new version starts again', async () => {
   await open();
 });
 await part('the new key is found after the restart', () =>
-  assertAddedKey(started, slot, before, NEWER)
+  assertSavedKey(started, slot, NEWER)
 );
 await part('both keys are still there', () =>
   need(saved().length === 2, 'A key is gone')
 );
+let others;
+await part('the new key is removed', async () => {
+  others = await removeKey(started, slot, NEWER);
+  return `${saved().length} in the keychain`;
+});
+await part('it is still gone after a restart', async () => {
+  await quit();
+  await open();
+  await assertRemovedKey(started, slot, others, NEWER, before);
+});
+await part('the key of 1.1.1 is removed', async () => {
+  others = await removeKey(started, before, NEWER);
+  return `${saved().length} in the keychain`;
+});
+await part('that key is still gone after a restart', async () => {
+  await quit();
+  await open();
+  await assertRemovedKey(started, before, others, NEWER);
+});
 await part('the end', quit);
 console.log('PASS key');
 process.exit(0);

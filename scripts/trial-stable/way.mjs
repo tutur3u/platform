@@ -22,11 +22,14 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { addRecord, hasRecord } from '../desktop-nightly/lumen-use.mjs';
 import {
+  addKey,
   addSlides,
   addSubtask,
   askFirst,
   assertAsksFirst,
   assertKept,
+  assertRemovedKey,
+  assertSavedKey,
   assertNoSubtask,
   assertSettingsFirst,
   assertShown,
@@ -37,13 +40,18 @@ import {
   need,
   NEWER,
   openNew,
+  removeKey,
   TARGET,
 } from '../desktop-stable/made-up.mjs';
+import { keysIn } from '../desktop-stable/proof.mjs';
+import { openEntry, prepare } from './older.mjs';
 
 const [app, dump] = process.argv.slice(2);
 mkdirSync(PATHS.shown, { recursive: true });
 const PLANNER = join(TARGET.data, 'This Mac');
 const zip = join(process.env.RUNNER_TEMP, 'older.zip');
+const madeUp = () => `sk-made-up-${randomBytes(8).toString('hex')}`;
+const secret = madeUp();
 let started;
 let entries;
 let later;
@@ -123,11 +131,7 @@ await part('1.1.1 starts', async () => {
   await started.firstPage();
 });
 await part('entries in 1.1.1', async () => {
-  entries = await fill(
-    started,
-    `sk-made-up-${randomBytes(8).toString('hex')}`,
-    EARLIER
-  );
+  entries = await fill(started, secret, EARLIER);
   await quit();
   return planner().join(', ');
 });
@@ -222,5 +226,50 @@ await part('the copies that 1.1.1 offers', async () => {
   press('press', '^(?:Cancel|Close)$');
 });
 await part('1.1.1 quits', quit);
+let slot;
+let others;
+/** Under this name the engine keeps keys. */
+const SERVICE = 'com.tutur3u.lumen';
+const again = async () => {
+  await quit();
+  await open();
+};
+await part('1.1.2 once more, with the key of 1.1.1', async () => {
+  const keys = keysIn(
+    run('security', 'dump-keychain', PATHS.keychain),
+    SERVICE
+  );
+  need(keys.length === 1, 'There is another number of keys');
+  const account = keys[0].split(' ')[0];
+  const entry = ['-a', account, '-s', SERVICE, PATHS.keychain];
+  run('security', 'delete-generic-password', ...entry);
+  const engine = join(app, 'Contents/Resources/lumen/lumen');
+  openEntry(engine, account, SERVICE, secret);
+  put('1.1.2');
+  await open();
+  await assertSavedKey(started, entries.key.active, NEWER);
+});
+await part('a new key is saved', async () => {
+  slot = await addKey(started, madeUp(), NEWER);
+});
+await part('the new key after a restart', async () => {
+  await again();
+  await assertSavedKey(started, slot, NEWER);
+});
+await part('the new key is removed', async () => {
+  others = await removeKey(started, slot, NEWER);
+});
+await part('it is still gone after a restart', async () => {
+  await again();
+  await assertRemovedKey(started, slot, others, NEWER, entries.key.active);
+});
+await part('the key of 1.1.1 is removed', async () => {
+  others = await removeKey(started, entries.key.active, NEWER);
+});
+await part('that key is still gone after a restart', async () => {
+  await again();
+  await assertRemovedKey(started, entries.key.active, others, NEWER);
+});
+await part('1.1.2 quits', quit);
 console.log(`Done, ${failures} missed`);
 process.exit(failures ? 1 : 0);

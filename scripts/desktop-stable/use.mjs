@@ -50,7 +50,8 @@ import { OTHER_LIST } from './feed.mjs';
 import { isInstallingIn, finishRecovery, offerState } from './proof.mjs';
 import {
   addKey,
-  assertAddedKey,
+  assertRemovedKey,
+  assertSavedKey,
   addForm,
   addSlides,
   addSubtask,
@@ -71,6 +72,7 @@ import {
   NEWER,
   NO_FORMS,
   openNew,
+  removeKey,
   shownBy,
   TARGET,
 } from './made-up.mjs';
@@ -114,7 +116,7 @@ const COPY = from.isNative
 const OFFER = '^An update is ready$';
 const TOO_NEW = '^Your planner needs a newer Tuturuuu$';
 const QUESTION = '^Before you use this new version$';
-const MINUTES = { check: 12, upgrade: 26, offline: 6, back: 14 };
+const MINUTES = { check: 12, upgrade: 26, offline: 6, back: 17 };
 
 const versionNow = () => {
   try {
@@ -219,6 +221,14 @@ async function answerQuestion(started, before) {
   return again;
 }
 
+async function restarted(started) {
+  await started.quit();
+  await assertStopped('The app or its engine still runs');
+  const again = await openNew();
+  await again.home();
+  return again;
+}
+
 /** The new version with what the older one had, and its first new entry. */
 async function lookAfter(started, entries) {
   await step('no to the offer of the lock', () => declineOffer(started));
@@ -253,12 +263,17 @@ async function lookAfter(started, entries) {
     slot = await addKey(started, `sk-made-up-${randomUUID()}`, NEWER);
   });
   await step('the new key after a restart', async () => {
-    await started.quit();
-    await assertStopped('The app or its engine still runs');
-    const again = await openNew();
-    await again.home();
-    await assertAddedKey(again, slot, entries.key.active, NEWER);
-    started = again;
+    started = await restarted(started);
+    await assertSavedKey(started, slot, NEWER);
+  });
+  let others;
+  await step('the new key is removed', async () => {
+    others = await removeKey(started, slot, NEWER);
+  });
+  await step('it is still gone after a restart', async () => {
+    started = await restarted(started);
+    const { active } = entries.key;
+    await assertRemovedKey(started, slot, others, NEWER, active);
   });
   await step('quit', () => started.quit());
 }
@@ -437,6 +452,11 @@ async function withoutTheCopy(started) {
   const old = await openNew();
   need(old.shows(TOO_NEW, 60), 'It does not say that it needs a newer version');
   picture('needs-newer');
+  return newAgain(old);
+}
+
+/** The new version in the place of the older one, which still runs. */
+async function newAgain(old) {
   await old.quit();
   await assertStopped('The older app or its engine still runs');
   rmSync(TARGET.app, { force: true, recursive: true });
@@ -501,7 +521,20 @@ async function back() {
     picture('entries-back');
     assertNoPrompt();
   });
-  await step('quit the older version', () => started.quit());
+  // The last steps, because all before them need this key.
+  if (from.isNative) {
+    const { active } = entries.key;
+    let others;
+    await step(`the key of ${from.version} is removed`, async () => {
+      started = await newAgain(started);
+      others = await removeKey(started, active, NEWER);
+    });
+    await step('that key is still gone after a restart', async () => {
+      started = await restarted(started);
+      await assertRemovedKey(started, active, others, NEWER);
+    });
+  }
+  await step('quit', () => started.quit());
 }
 
 const modes = { check, upgrade, offline, back };

@@ -39,6 +39,8 @@ import {
   engineFault,
   hasEvery,
   isProgram,
+  isOneLess,
+  isOnly,
   keysIn,
   processesIn,
 } from './proof.mjs';
@@ -157,11 +159,12 @@ export async function engineOf(started, version) {
   return session;
 }
 
-/** The number of the key in use, which is no secret. */
-async function slotNow(session) {
+async function openAI(session) {
   const { value } = await call(session, 'GET', 'keys');
-  return value?.providers?.find(({ name }) => name === 'openai')?.active;
+  return value?.providers?.find(({ name }) => name === 'openai');
 }
+/** The number of the key in use, which is no secret. */
+const slotNow = async (session) => (await openAI(session))?.active;
 /** Names and times only: without `-d`, no secret is read and macOS asks nobody. */
 const savedKeys = () =>
   keysIn(run('security', 'dump-keychain', PATHS.keychain), SERVICE);
@@ -182,21 +185,51 @@ export async function addKey(started, secret, version) {
   const body = { label, value: secret };
   const { status } = await call(session, 'POST', 'keys/openai/slots', body);
   need(status === 200, 'The new key was not saved');
-  const { value } = await call(session, 'GET', 'keys');
-  const slot = value?.providers
-    ?.find(({ name }) => name === 'openai')
-    ?.slots?.find((one) => one.label === label)?.id;
+  const slot = (await openAI(session))?.slots?.find(
+    (one) => one.label === label
+  )?.id;
   need(slot, 'The new key is not in the list');
   need((await setKey(session, slot)).status === 200, 'The new key has no use');
   await assertKey(session, slot);
   return slot;
 }
-/** After a restart. The key from before is in use again when this ends. */
-export async function assertAddedKey(started, slot, before, version) {
+/** After a restart, which changes nothing about the key in use. */
+export const assertSavedKey = async (started, slot, version) =>
+  assertKey(await engineOf(started, version), slot);
+
+/** No list names the key, macOS does not keep it, and the engine has none to use. */
+async function assertNoKey(session, slot, others) {
+  const slots = (await openAI(session))?.slots;
+  need(Array.isArray(slots), 'The list of keys cannot be read');
+  need(!slots.some(({ id }) => id === slot), 'The removed key is in the list');
+  need(isOnly(others, savedKeys()), 'The keychain holds other keys');
+  const read = await readKey(session);
+  need(read === '400 key_missing', 'The removed key still answers');
+  assertNoPrompt();
+}
+/**
+ * Removes the key in use, by the same call as the app where it lets people do
+ * it. Returns what the keychain still holds, for the look after a restart.
+ */
+export async function removeKey(started, slot, version) {
   const session = await engineOf(started, version);
   await assertKey(session, slot);
-  need((await setKey(session, before)).status === 200, 'The first key');
-  await assertKey(session, before);
+  const before = savedKeys();
+  const path = `keys/openai/slots/${slot}`;
+  const { status, value } = await call(session, 'DELETE', path);
+  need(status === 200 && value?.removed !== false, 'The key was not removed');
+  const others = savedKeys();
+  need(isOneLess(before, others), 'Not exactly one key left the keychain');
+  await assertNoKey(session, slot, others);
+  return others;
+}
+/** After a restart. The key `next` is in use when this ends, if there is one. */
+export async function assertRemovedKey(started, slot, others, version, next) {
+  const session = await engineOf(started, version);
+  await assertNoKey(session, slot, others);
+  if (!next) return need(others.length === 0, 'Another key is left');
+  need((await setKey(session, next)).status === 200, 'The first key');
+  await assertKey(session, next);
 }
 
 const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&');
