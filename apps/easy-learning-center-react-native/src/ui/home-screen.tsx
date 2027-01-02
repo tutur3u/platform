@@ -51,6 +51,7 @@ const appBarMode = Platform.OS === 'ios' ? 'center-aligned' : 'small';
 const noticeSections: Record<ItemNotice['kind'], Section> = {
   report: 'reports',
   daily: 'reports',
+  homework: 'reports',
   grade: 'grades',
   invoice: 'invoices',
 };
@@ -139,7 +140,7 @@ export function HomeScreen(props: {
     const { kind, childId, itemId } = notice;
     setSection(noticeSections[kind]);
     if (kind === 'report') setReportKind('monthly');
-    if (kind === 'daily') setReportKind('daily');
+    if (kind === 'daily' || kind === 'homework') setReportKind('daily');
     await controller.showItem(kind, childId, itemId);
   };
 

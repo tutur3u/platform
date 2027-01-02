@@ -153,6 +153,8 @@ describe('reading a class day', () => {
       draft: answers,
       answers: null,
       submittedAt: null,
+      review: null,
+      returnedAt: null,
       files: [
         {
           id: photo,
@@ -201,7 +203,7 @@ describe('reading a class day', () => {
     results.read_partner_parent_hand_ins = [{ id: id(5), ...more }];
     const days = [{ id: id(5) }, { id: id(9) }];
     expect(await withHandIns({}, days)).toEqual([
-      { id: id(5), more },
+      { id: id(5), more: { ...more, returnedAt: null, redo: false } },
       { id: id(9) },
     ]);
     mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
@@ -253,6 +255,52 @@ describe('handing in', () => {
       400,
       { error: 'invalid_request' },
     ]);
+  });
+
+  it('asks again only for questions that have to be done again', async () => {
+    const passed = { passed: true, score: 9, comment: 'Lovely' };
+    const other = id(9);
+    const open = { [other]: { files: [], text: 'We went' } };
+    const details = day.homework_details_content;
+    found = {
+      ...day,
+      homework_content: [
+        ...day.homework_content,
+        { id: other, title: 'Speak', description: null, max_score: null },
+      ],
+      homework_details_content: {
+        ...details,
+        hand_in: { ...details.hand_in, [other]: { text: { required: true } } },
+      },
+      review: { [item]: passed },
+      returnedAt: '2026-12-29T12:00:00Z',
+    };
+    const [, body] = await answered(readClassDay(request(), parent, params));
+    expect(body.day).toMatchObject({
+      review: { [item]: passed },
+      returnedAt: '2026-12-29T12:00:00Z',
+    });
+    // The database keeps the answer of a question that passed.
+    expect((await save({ answers: open }))[0]).toBe(200);
+    expect(await save({ answers: {} })).toEqual([400, { error: 'missing' }]);
+    expect(
+      await answered(
+        startHomeworkFile(
+          request({
+            itemId: item,
+            kind: 'image',
+            type: 'image/jpeg',
+            size: 1000,
+            seconds: null,
+          }),
+          parent,
+          params
+        )
+      )
+    ).toEqual([400, { error: 'file_refused' }]);
+
+    found = { ...day, review: { [item]: { ...passed, passed: false } } };
+    expect(await save({ answers: {} })).toEqual([400, { error: 'missing' }]);
   });
 
   it('reports a change that came in between', async () => {

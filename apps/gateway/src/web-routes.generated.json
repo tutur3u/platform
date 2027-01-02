@@ -3747,6 +3747,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/user-groups/[groupId]/posts/[postId]/homework/[userId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/user-groups/[groupId]/posts/[postId]"
     },
     {

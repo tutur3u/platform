@@ -170,6 +170,8 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
                   users={users}
                   completed={status.completed === status.count}
                   homework={homework}
+                  handIn={details.hand_in}
+                  handedIn={handedIn?.times}
                   results={Object.fromEntries(
                     recipients.map((recipient) => [
                       recipient.user_id,

@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   HAND_IN_FILE_KINDS,
   HomeworkAnswersSchema,
+  HomeworkReviewSchema,
 } from '@tuturuuu/users-core/lib/homework-hand-in';
 import {
   postMediaIds,
@@ -40,6 +41,9 @@ const stored = z.strictObject({
   draft: answers,
   answers,
   submittedAt: moment,
+  // Databases without marking leave these out.
+  review: HomeworkReviewSchema.nullable().default(null),
+  returnedAt: moment.default(null),
   files: z.array(
     z.strictObject({
       id: z.uuid(),
@@ -136,6 +140,8 @@ export const readClassDay: ParentHandler = async (_request, parent, params) => {
       draft: day.draft,
       answers: day.answers,
       submittedAt: day.submittedAt,
+      review: day.review,
+      returnedAt: day.returnedAt,
       files,
     },
   });
@@ -168,6 +174,9 @@ const handIns = z.array(
     handIn: z.boolean(),
     deadline: moment,
     submittedAt: moment,
+    returnedAt: moment.default(null),
+    /** A question has to be done again. */
+    redo: z.boolean().default(false),
   })
 );
 

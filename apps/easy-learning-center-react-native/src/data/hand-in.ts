@@ -1,4 +1,4 @@
-import { isRecord, type Json } from './models';
+import { isRecord, type Json, optionalDate } from './models';
 
 /** What a homework question asks families to hand in, and their answers. */
 export const fileKinds = ['image', 'video', 'audio', 'pdf'] as const;
@@ -141,14 +141,69 @@ export function tidy(answers: Answers): Answers {
   );
 }
 
-export type HandInStatus = 'notHandedIn' | 'handedIn' | 'handedInLate';
+/** What the teacher said of one answer. */
+export type Mark = {
+  /** False asks for the question to be done again. */
+  passed: boolean;
+  score: number | null;
+  comment: string | null;
+};
+/** By question. */
+export type Marks = Record<string, Mark>;
 
-export const handInStatus = (work: {
+export function parseMarks(value: unknown): Marks {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([id, mark]) =>
+      isRecord(mark) && typeof mark.passed === 'boolean'
+        ? [
+            [
+              id,
+              {
+                passed: mark.passed,
+                score: typeof mark.score === 'number' ? mark.score : null,
+                comment: typeof mark.comment === 'string' ? mark.comment : null,
+              },
+            ],
+          ]
+        : []
+    )
+  );
+}
+
+/** Null too where the server does not return homework. */
+export const parseReturnedAt = (json: Json): Date | null =>
+  json.returnedAt === undefined ? null : optionalDate(json, 'returnedAt');
+
+export type HandInStatus =
+  | 'notHandedIn'
+  | 'handedIn'
+  | 'handedInLate'
+  | 'passed'
+  | 'redo';
+
+export type HandInStanding = {
   deadline: Date | null;
   submittedAt: Date | null;
-}): HandInStatus =>
-  !work.submittedAt
-    ? 'notHandedIn'
-    : work.deadline && work.submittedAt > work.deadline
-      ? 'handedInLate'
-      : 'handedIn';
+  /** When the teacher last returned it. */
+  returnedAt: Date | null;
+  /** A question did not pass yet. */
+  redo: boolean;
+};
+
+/** Whether the teacher returned the work that was handed in last. */
+export const isReturned = ({
+  returnedAt,
+  submittedAt,
+}: Pick<HandInStanding, 'returnedAt' | 'submittedAt'>) =>
+  returnedAt !== null && submittedAt !== null && returnedAt >= submittedAt;
+
+export function handInStatus(work: HandInStanding): HandInStatus {
+  const { deadline, redo, returnedAt, submittedAt } = work;
+  if (!submittedAt) return 'notHandedIn';
+  if (isReturned(work)) return redo ? 'redo' : 'passed';
+  // Work that is done again is not late.
+  return !returnedAt && deadline && submittedAt > deadline
+    ? 'handedInLate'
+    : 'handedIn';
+}

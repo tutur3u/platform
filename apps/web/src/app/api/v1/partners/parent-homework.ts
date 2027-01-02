@@ -5,6 +5,7 @@ import {
   HAND_IN_FILE_KINDS,
   HAND_IN_LIMITS,
   HomeworkAnswersSchema,
+  openQuestions,
   takesFile,
 } from '@tuturuuu/users-core/lib/homework-hand-in';
 import { readHomeworkDetails } from '@tuturuuu/users-core/lib/post-format';
@@ -111,7 +112,12 @@ export const saveHomework = forDay(async (request, day, args) => {
   ) {
     return refuse('changed', 409);
   }
-  const fit = checkAnswers(handIns, answers, day.files, submit);
+  const fit = checkAnswers(
+    openQuestions(handIns, day.review),
+    openQuestions(answers, day.review),
+    day.files,
+    submit
+  );
   if (fit !== 'ok') return refuse(fit);
   const { data, error } = await callPrivate('save_partner_parent_homework', {
     ...args,
@@ -134,7 +140,10 @@ export const startHomeworkFile = forDay(async (request, day, _args, parent) => {
   const body = upload.safeParse(await request.json().catch(() => undefined));
   if (!body.success) return refuse('invalid_request');
   const { itemId, kind, seconds, size, type } = body.data;
-  const handIn = readHomeworkDetails(day).hand_in?.[itemId];
+  const handIn = openQuestions(
+    readHomeworkDetails(day).hand_in ?? {},
+    day.review
+  )[itemId];
   if (!takesFile(handIn, { kind, mime: type, seconds })) {
     return refuse('file_refused');
   }

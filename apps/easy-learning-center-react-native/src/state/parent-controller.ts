@@ -1,7 +1,8 @@
 import { hasReceipt, type InvoiceDetails } from '../data/invoices';
 import type { Child, ChildDetail, Invoice } from '../data/models';
 import type { ItemNotice } from '../data/notices';
-import type { ClassDay } from '../data/class-day';
+import { type ClassDay, needsRedo } from '../data/class-day';
+import type { HandInStanding } from '../data/hand-in';
 import { ApiError, type ApiFailure, type ParentApi } from '../data/parent-api';
 import {
   type DailyReport,
@@ -317,13 +318,18 @@ export class ParentController extends Store<ParentState> {
       if (!current() || this.works.get(key)?.busy) return;
       const work = day.homework.some(({ handIn }) => handIn)
         ? new HomeworkWork(day, this.api, childId, {
-            handedIn: (at) => this.markHandedIn(id, at),
+            handedIn: (submittedAt) => this.updateStanding(id, { submittedAt }),
             sessionLost: () => void this.loseSession(),
           })
         : null;
       this.works.delete(key);
       if (work) this.works.set(key, work);
       show({ status: 'ready', day, work });
+      this.updateStanding(id, {
+        submittedAt: day.submittedAt,
+        returnedAt: day.returnedAt,
+        redo: day.returnedAt !== null && needsRedo(day),
+      });
     } catch (error) {
       if (!current()) return;
       const failure = failureOf(error);
@@ -347,10 +353,11 @@ export class ParentController extends Store<ParentState> {
     await this.loadDay();
   };
 
-  private markHandedIn(id: string, submittedAt: Date): void {
+  /** The list and the lesson say the same as the homework. */
+  private updateStanding(id: string, change: Partial<HandInStanding>): void {
     const mark = (report: DailyReport): DailyReport =>
       report.id === id && report.more
-        ? { ...report, more: { ...report.more, submittedAt } }
+        ? { ...report, more: { ...report.more, ...change } }
         : report;
     const { daily: before, openedDaily } = this.getSnapshot();
     const daily = before?.map(mark) ?? null;
@@ -474,6 +481,9 @@ export class ParentController extends Store<ParentState> {
     const day = daily?.find(({ id }) => id === itemId);
     if (kind === 'report' && report) await this.openReport(report);
     if (kind === 'daily' && day) this.openDaily(day);
+    if (kind === 'homework' && day) {
+      this.showDaily(day, day.more?.handIn ? 'whole' : null);
+    }
     if (kind === 'invoice' && invoice) await this.openInvoice(invoice);
   };
 

@@ -229,6 +229,77 @@ export function clearUserGroupPostChecks(
   );
 }
 
+export type HomeworkFileKind = 'image' | 'video' | 'audio' | 'pdf';
+/** By question. A question that did not pass can be handed in again. */
+export type HomeworkReview = Record<
+  string,
+  { passed: boolean; score: number | null; comment: string | null }
+>;
+export interface HandedInAttempt {
+  submittedAt: string;
+  /** By question. Links to files work for an hour. */
+  answers: Record<
+    string,
+    {
+      text: string;
+      files: {
+        id: string;
+        kind: HomeworkFileKind;
+        seconds: number | null;
+        /** Null when the file cannot be reached now. */
+        url: string | null;
+      }[];
+    }
+  >;
+  /** Both null until it is returned. */
+  review: HomeworkReview | null;
+  returnedAt: string | null;
+}
+
+function handedInHomeworkPath(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string
+) {
+  return `${userGroupPostsPath(workspaceId, groupId)}/${encodePathSegment(postId)}/homework/${encodePathSegment(userId)}`;
+}
+
+/** What one student handed in for a post, newest attempt first. */
+export function getHandedInHomework(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{ attempts: HandedInAttempt[] }>(
+    handedInHomeworkPath(workspaceId, groupId, postId, userId),
+    { cache: 'no-store' }
+  );
+}
+
+/** Marks the newest attempt and returns it to the parents at once. */
+export function returnHomework(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string,
+  payload: { submittedAt: string; review: HomeworkReview },
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{
+    returnedAt: string;
+    /** How many parents can see it now. */
+    told: number;
+  }>(handedInHomeworkPath(workspaceId, groupId, postId, userId), {
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
+}
+
 export function listUserGroupPostCheckLogs(
   workspaceId: string,
   groupId: string,

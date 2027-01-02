@@ -18,6 +18,18 @@ interface Props {
 }
 
 /**
+ * The questions staff tick for a student. Work that was handed in gets its
+ * marks when it is returned, unless staff had ticked the question already.
+ */
+export const itemsToTick = (
+  items: UserGroupPostHomeworkItem[],
+  saved: UserGroupPostHomeworkResults | null | undefined,
+  handIn: HomeworkDetails['hand_in'],
+  isHandedIn: boolean
+) =>
+  isHandedIn ? items.filter(({ id }) => !handIn?.[id] || saved?.[id]) : items;
+
+/**
  * Results to save: every listed item gets an answer, so an unticked item is
  * recorded as not done rather than left unknown. Work that is handed in later
  * stays unknown until staff tick it.

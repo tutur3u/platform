@@ -44,7 +44,11 @@ import {
   useTransition,
 } from 'react';
 
-import { completeResults, HomeworkResultsFields } from './homework-results';
+import {
+  completeResults,
+  HomeworkResultsFields,
+  itemsToTick,
+} from './homework-results';
 
 interface Props {
   homework?: UserGroupPostHomeworkItem[];
@@ -57,8 +61,9 @@ interface Props {
   canApprovePosts?: boolean;
   /** Where this result stands in the parent app, apart from its email. */
   parentApp?: ReactNode;
-  /** Whether the work for this post was handed in. */
+  /** The handed in work and its marks. */
   handedIn?: ReactNode;
+  isHandedIn?: boolean;
 }
 
 const NO_HOMEWORK: UserGroupPostHomeworkItem[] = [];
@@ -73,6 +78,7 @@ function UserCardEditor({
   canApprovePosts = false,
   parentApp,
   handedIn,
+  isHandedIn = false,
 }: Props) {
   const router = useRouter();
   // Approving waits until the card shows what was just saved.
@@ -96,6 +102,12 @@ function UserCardEditor({
     useState<UserGroupPostHomeworkResults | null>(null);
   const results = resultsDraft ?? recipient.homework_results ?? {};
   const hasHomework = homework.length > 0;
+  const listed = itemsToTick(
+    homework,
+    recipient.homework_results,
+    handIn,
+    isHandedIn
+  );
 
   const [marker, setMarker] = useState(() => ({
     approvalStatus: recipient.approval_status as
@@ -367,10 +379,10 @@ function UserCardEditor({
 
       {handedIn}
       <form onSubmit={handleSaveNotes} id={`notes-form-${recipient.user_id}`}>
-        {hasHomework && !canUpdateUserGroupsPosts && (
+        {listed.length > 0 && !canUpdateUserGroupsPosts && (
           <ApprovalHomework
             item={{
-              homework: homework.map((item) => ({
+              homework: listed.map((item) => ({
                 ...item,
                 completed:
                   recipient.homework_results?.[item.id]?.completed ?? null,
@@ -380,10 +392,10 @@ function UserCardEditor({
             wsId={wsId}
           />
         )}
-        {hasHomework && canUpdateUserGroupsPosts && (
+        {listed.length > 0 && canUpdateUserGroupsPosts && (
           <HomeworkResultsFields
             disabled={isSavingStatus || isClearing}
-            items={homework}
+            items={listed}
             onChange={setResultsDraft}
             results={results}
             userId={recipient.user_id}

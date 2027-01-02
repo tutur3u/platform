@@ -71,7 +71,12 @@ vi.mock('@/lib/workspace', () => ({
 }));
 vi.mock('./data', () => ({
   getGroupData: async () => ({ name: 'Class' }),
-  getHandedIn: async () => ({ items: [], times: {}, timeZone: 'UTC' }),
+  getHandedIn: async () => ({
+    items: [],
+    returns: {},
+    times: {},
+    timeZone: 'UTC',
+  }),
   getPostData: api.post,
   getPostStatus: async () => ({ approvals: {}, completed: 0, count: 1 }),
   getRecipientRows: api.recipients,

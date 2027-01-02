@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HOMEWORK_ITEM_LIMIT } from './post-homework';
+import { HOMEWORK_ITEM_LIMIT, HOMEWORK_SCORE_LIMIT } from './post-homework';
 
 /** What a homework question asks families to hand in, and their answers. */
 
@@ -83,6 +83,35 @@ export const HomeworkAnswersSchema = z
   )
   .refine((value) => Object.keys(value).length <= HOMEWORK_ITEM_LIMIT);
 export type HomeworkAnswers = z.infer<typeof HomeworkAnswersSchema>;
+
+export const HOMEWORK_COMMENT_LIMIT = 1000;
+/** What staff say about each question of handed in work. */
+export const HomeworkReviewSchema = z
+  .record(
+    z.guid(),
+    z.strictObject({
+      /** A question that did not pass can be handed in again. */
+      passed: z.boolean(),
+      score: z.number().min(0).max(HOMEWORK_SCORE_LIMIT).nullable(),
+      comment: z
+        .string()
+        .trim()
+        .max(HOMEWORK_COMMENT_LIMIT)
+        .transform((value) => value || null)
+        .nullable(),
+    })
+  )
+  .refine((value) => Object.keys(value).length <= HOMEWORK_ITEM_LIMIT);
+export type HomeworkReview = z.infer<typeof HomeworkReviewSchema>;
+
+/** Leaves out the questions that passed: they are closed. */
+export const openQuestions = <T>(
+  byQuestion: Record<string, T>,
+  review: HomeworkReview | null | undefined
+): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(byQuestion).filter(([id]) => !review?.[id]?.passed)
+  );
 
 export type HandInFile = {
   id: string;

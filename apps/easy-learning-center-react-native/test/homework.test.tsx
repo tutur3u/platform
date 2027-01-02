@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import { useAudioRecorder } from 'expo-audio';
 import {
   type FileAsk,
+  type HandInStanding,
   handInStatus,
   parseHandIn,
   refusalOf,
@@ -11,7 +12,12 @@ import {
 import { parseClassDay } from '../src/data/class-day';
 import type { HomeworkWrites } from '../src/state/homework-work';
 import { HomeworkWork } from '../src/state/homework-work';
-import { ApiError, ParentApi } from '../src/data/parent-api';
+import {
+  ApiError,
+  NOTICES_PATH,
+  NOTICES_READ_PATH,
+  ParentApi,
+} from '../src/data/parent-api';
 import { uploadFile } from '../src/data/upload';
 import { chooseVideos } from '../src/media/pick';
 import {
@@ -24,6 +30,7 @@ import {
   handInDailyJson,
   json,
   measureTabs,
+  noticesJson,
   parent,
   questionIds,
   renderApp,
@@ -382,6 +389,116 @@ describe('handing homework in', () => {
   });
 });
 
+describe('homework that was returned', () => {
+  const image = {
+    id: fileId(9),
+    itemId: write,
+    kind: 'image',
+    seconds: null,
+    url: 'https://files.example.test/9',
+  };
+  const answers = {
+    [write]: { files: [image.id], text: '' },
+    [speak]: { files: [], text: 'We swam' },
+  };
+  const submittedAt = '2026-01-05T12:00:00Z';
+  const returnedAt = '2026-01-06T12:00:00Z';
+  const passed = { passed: true, score: 9, comment: 'Lovely' };
+  const redo = { passed: false, score: null, comment: 'Add a verb' };
+  const returned = (change: object = {}) =>
+    center(
+      classDayJson({
+        version: 3,
+        answers,
+        submittedAt,
+        returnedAt,
+        review: { [write]: passed, [speak]: redo },
+        files: [image],
+        ...change,
+      })
+    );
+  const day = (more: object) => () =>
+    json({ ...reportsJson(childA), daily: [handInDailyJson(more)] });
+
+  test('only what did not pass is done again', async () => {
+    const { backend, saves } = returned();
+    backend.routes[reportsPath(childA)] = day({
+      submittedAt,
+      returnedAt,
+      redo: true,
+    });
+    await openHomework(backend);
+    expect(screen.getByText(/^Do again, returned Jan 6/)).toBeOnTheScreen();
+    expect(screen.getByText('Mark: 9')).toBeOnTheScreen();
+    expect(screen.getByText('Teacher’s comment: Lovely')).toBeOnTheScreen();
+    expect(screen.getByText('Teacher’s comment: Add a verb')).toBeOnTheScreen();
+    // The question that passed can be read, not changed.
+    expect(screen.getByTestId('file-image')).toBeOnTheScreen();
+    expect(screen.queryByTestId('removeFile')).toBeNull();
+    expect(screen.queryByTestId('takePhoto')).toBeNull();
+    expect(screen.getByTestId('handInHint')).toHaveTextContent(
+      'Improve the questions marked “Do again”, then hand in again.'
+    );
+    expect(screen.getByTestId('handIn')).toBeDisabled();
+
+    await fireEvent.changeText(screen.getByTestId('text-2'), 'We went');
+    backend.routes[`${dayPath}/homework`] = () =>
+      json({ version: 4, submittedAt: '2026-01-07T12:00:00Z' });
+    await press('handIn');
+    await settle();
+    expect(saves().at(-1)).toMatchObject({
+      answers: { ...answers, [speak]: { files: [], text: 'We went' } },
+      submit: true,
+    });
+    expect(screen.getAllByText(/^Handed in Jan 7/)).toHaveLength(2);
+    expect(screen.getByText('Last comment: Add a verb')).toBeOnTheScreen();
+    await press('closePage');
+    expect(screen.getByText('Passed')).toBeOnTheScreen();
+    await press('closePage');
+    expect(screen.getByLabelText(/Handed in$/)).toBeOnTheScreen();
+  });
+
+  test('work that passed is closed', async () => {
+    const { backend } = returned({
+      review: { [write]: passed, [speak]: { ...redo, passed: true } },
+    });
+    await openHomework(backend);
+    expect(screen.getAllByText(/^Passed, returned Jan 6/)).toHaveLength(2);
+    expect(screen.getByText('We swam')).toBeOnTheScreen();
+    expect(screen.queryByTestId('text-2')).toBeNull();
+    expect(screen.queryByTestId('handIn')).toBeNull();
+    // The list was older than the homework, and says the same after it.
+    await press('closePage');
+    await press('closePage');
+    expect(screen.getByLabelText(/Passed$/)).toBeOnTheScreen();
+  });
+
+  test('a notice about it opens the homework', async () => {
+    const { backend } = returned();
+    backend.routes[NOTICES_PATH] = () =>
+      json({
+        notices: [
+          {
+            ...noticesJson().notices[1],
+            kind: 'homework',
+            childId: childA,
+            count: 1,
+            updated: false,
+            itemId: handInDailyId,
+            title: 'Unit 4',
+          },
+        ],
+      });
+    backend.routes[NOTICES_READ_PATH] = () => json({ ok: true });
+    await renderApp({ auth: new FakeAuth(parent), backend });
+    await screen.findByTestId('reports-daily');
+    await measureTabs();
+    await press('tab-notifications');
+    await fireEvent.press(await screen.findByText('Homework returned'));
+    expect(await screen.findByTestId('homeworkPage')).toBeOnTheScreen();
+  });
+});
+
 describe('the work of one homework', () => {
   const begin = (change: object, api: Partial<HomeworkWrites> = {}) =>
     new HomeworkWork(
@@ -491,13 +608,28 @@ describe('rules for what is handed in', () => {
     );
   });
 
-  test('is late only after the deadline', () => {
+  test('is late only after the deadline, until it is returned', () => {
     const deadline = new Date('2026-01-05T13:00:00Z');
     const after = new Date('2026-01-05T13:00:01Z');
-    expect(handInStatus({ deadline, submittedAt: null })).toBe('notHandedIn');
-    expect(handInStatus({ deadline, submittedAt: deadline })).toBe('handedIn');
-    expect(handInStatus({ deadline, submittedAt: after })).toBe('handedInLate');
-    expect(handInStatus({ deadline: null, submittedAt: after })).toBe(
+    const status = (change: Partial<HandInStanding>) =>
+      handInStatus({
+        deadline,
+        submittedAt: null,
+        returnedAt: null,
+        redo: false,
+        ...change,
+      });
+    expect(status({})).toBe('notHandedIn');
+    expect(status({ submittedAt: deadline })).toBe('handedIn');
+    expect(status({ submittedAt: after })).toBe('handedInLate');
+    expect(status({ deadline: null, submittedAt: after })).toBe('handedIn');
+
+    const returned = { submittedAt: deadline, returnedAt: after };
+    expect(status(returned)).toBe('passed');
+    expect(status({ ...returned, redo: true })).toBe('redo');
+    // Done again after the deadline, as the teacher asked.
+    const again = new Date('2026-01-06T13:00:00Z');
+    expect(status({ ...returned, redo: true, submittedAt: again })).toBe(
       'handedIn'
     );
   });

@@ -165,6 +165,7 @@ describe('sending class post results to the parent app', () => {
       },
       handedIn: {
         items: [item],
+        returns: {},
         times: { sam: '2026-12-28T12:00:00Z', mia: '2026-12-28T13:00:01Z' },
         timeZone: 'Asia/Ho_Chi_Minh',
       },

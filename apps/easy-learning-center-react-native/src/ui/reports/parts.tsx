@@ -1,8 +1,14 @@
-import { handInStatus } from '../../data/hand-in';
+import {
+  type HandInStanding,
+  type HandInStatus,
+  handInStatus,
+  type Mark,
+} from '../../data/hand-in';
 import type {
   Attendance,
   AttendanceStatus,
   Homework,
+  Lesson,
 } from '../../data/reports';
 import { useStrings } from '../../l10n/context';
 import type { StringKey } from '../../l10n/strings';
@@ -68,26 +74,57 @@ export function DoneStatus(props: {
   );
 }
 
-/** Whether the work was handed in, in time or late. */
+/** Whether the work was handed in, and whether it passed. */
 export function HandInStatusText(props: {
-  work: Parameters<typeof handInStatus>[0];
+  work: HandInStanding;
   /** Says when. */
   label?: string;
 }) {
+  return <WorkStatus status={handInStatus(props.work)} label={props.label} />;
+}
+
+/** What the teacher said of one question. */
+export function MarkStatus({ mark }: { mark: Mark }) {
+  return <WorkStatus status={mark.passed ? 'passed' : 'redo'} />;
+}
+
+function WorkStatus(props: { status: HandInStatus; label?: string }) {
   const { t } = useStrings();
   const { colors } = useBrandTheme();
-  const status = handInStatus(props.work);
+  const { status } = props;
   const look = {
     notHandedIn: { icon: 'radio-button-unchecked', color: colors.error },
     handedIn: { icon: 'check-circle', color: colors.primary },
     handedInLate: { icon: 'schedule', color: colors.tertiary },
+    passed: { icon: 'check-circle', color: colors.primary },
+    redo: { icon: 'refresh', color: colors.error },
   } as const;
   return <Status {...look[status]} label={props.label ?? t(status)} />;
+}
+
+/** The lesson's item for a question; lessons list them by title only. */
+export function itemOf(
+  lesson: Lesson,
+  questions: readonly { title: string }[],
+  index: number
+): Homework | undefined {
+  const title = questions[index]?.title;
+  const rank = questions
+    .slice(0, index)
+    .filter((question) => question.title === title).length;
+  return lesson.homework.filter((item) => item.title === title)[rank];
 }
 
 /** `8/10`, or null when the item has no mark. */
 export const markOf = ({ score, maxScore }: Homework): string | null =>
   score && (maxScore ? `${score}/${maxScore}` : score);
+
+/** `8/10` for handed in work; the lesson knows the highest mark. */
+export const scoreOf = (
+  { score }: Mark,
+  maxScore: string | null | undefined
+): string | null =>
+  score === null ? null : maxScore ? `${score}/${maxScore}` : `${score}`;
 
 /** How many checked items are done, or null when none was checked. */
 export function homeworkCount(homework: readonly Homework[]) {

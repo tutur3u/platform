@@ -168,6 +168,7 @@ describe('homework to hand in', () => {
   it('warns once work was handed in and keeps its questions', async () => {
     show(asked, {
       items: [second],
+      returns: {},
       times: { sam: deadline },
       timeZone: 'Asia/Ho_Chi_Minh',
     });

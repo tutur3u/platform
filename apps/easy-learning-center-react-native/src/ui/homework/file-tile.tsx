@@ -31,10 +31,14 @@ const looks: Record<
 type Shown = Pick<HandedFile, 'kind' | 'seconds' | 'url'>;
 
 /** One handed in file: a picture, or a line that says what it is. */
-export function FileTile(props: { file: HandedFile; onRemove: () => void }) {
+export function FileTile(props: {
+  file: HandedFile;
+  /** Left out where the file can no longer be changed. */
+  onRemove?: () => void;
+}) {
   const { file } = props;
   const [open, setOpen] = useState(false);
-  const remove = <Remove onPress={props.onRemove} />;
+  const remove = props.onRemove ? <Remove onPress={props.onRemove} /> : null;
   if (file.kind === 'audio' && file.url) {
     return <AudioTile file={file} url={file.url} remove={remove} />;
   }

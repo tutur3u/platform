@@ -3,7 +3,10 @@ import {
   fileKinds,
   type HandedFile,
   type HandIn,
+  type Marks,
   parseHandIn,
+  parseMarks,
+  parseReturnedAt,
 } from './hand-in';
 import {
   blocksOf,
@@ -43,6 +46,9 @@ export type ClassDay = {
   draft: Answers | null;
   answers: Answers | null;
   submittedAt: Date | null;
+  /** From the last time it was returned. */
+  marks: Marks;
+  returnedAt: Date | null;
   files: HandedFile[];
 };
 
@@ -111,9 +117,19 @@ export function parseClassDay(json: Json): ClassDay {
     draft: parseAnswers(day, 'draft'),
     answers: parseAnswers(day, 'answers'),
     submittedAt: optionalDate(day, 'submittedAt'),
+    marks: parseMarks(day.review),
+    returnedAt: parseReturnedAt(day),
     files: requireList(day, 'files').flatMap(parseFile),
   };
 }
+
+/** A question that passed is closed: its answer stays as it is. */
+export const isClosed = ({ marks }: ClassDay, questionId: string) =>
+  marks[questionId]?.passed === true;
+
+/** Some of the work still has to pass. */
+export const needsRedo = (day: ClassDay) =>
+  day.homework.some(({ handIn, id }) => handIn && !isClosed(day, id));
 
 export type SavedHomework = { version: number; submittedAt: Date | null };
 export const parseSaved = (json: Json): SavedHomework => ({

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, HelperText, Text, TextInput } from 'react-native-paper';
-import type { Question } from '../../data/class-day';
+import { isClosed, type Question } from '../../data/class-day';
 import {
   type FileAsk,
   type FileKind,
   fileKinds,
   fileRules,
+  isReturned,
   noAnswer,
   type refusalOf,
   TEXT_LIMIT,
@@ -23,6 +24,7 @@ import {
 } from '../../media/pick';
 import type { HomeworkWork, WorkState } from '../../state/homework-work';
 import type { IconName } from '../icon';
+import { MarkStatus, scoreOf } from '../reports/parts';
 import { useBrandTheme } from '../theme';
 import { FileTile, SendingTile } from './file-tile';
 import { Recorder } from './recorder';
@@ -33,11 +35,14 @@ export function QuestionAnswer(props: {
   question: Question;
   work: HomeworkWork;
   state: WorkState;
+  /** The highest mark, when the question has one. */
+  maxScore: string | null | undefined;
 }) {
   const { t } = useStrings();
   const { question, state, work } = props;
   const { handIn, id } = question;
   if (!handIn) return null;
+  const closed = isClosed(work.day, id);
   const { text } = handIn;
   const answer = state.answers[id] ?? noAnswer;
   return (
@@ -45,7 +50,10 @@ export function QuestionAnswer(props: {
       <Text variant="titleMedium">
         {t('question', { number: `${props.number}` })}
       </Text>
+      <Marked {...props} />
+      {closed ? <Closed {...props} /> : null}
       {fileKinds.map((kind) => {
+        if (closed) return null;
         const ask = handIn.files[kind];
         return ask ? (
           <Files
@@ -58,7 +66,7 @@ export function QuestionAnswer(props: {
           />
         ) : null;
       })}
-      {text ? (
+      {text && !closed ? (
         <TextInput
           testID={`text-${props.number}`}
           mode="outlined"
@@ -75,6 +83,61 @@ export function QuestionAnswer(props: {
         />
       ) : null}
     </View>
+  );
+}
+
+/** The teacher's words; once it is done again, only as a reminder. */
+function Marked(props: {
+  question: Question;
+  work: HomeworkWork;
+  state: WorkState;
+  maxScore: string | null | undefined;
+}) {
+  const { t } = useStrings();
+  const { colors } = useBrandTheme();
+  const { day } = props.work;
+  const mark = day.marks[props.question.id];
+  if (!mark) return null;
+  const { submittedAt } = props.state;
+  const counts =
+    mark.passed || isReturned({ returnedAt: day.returnedAt, submittedAt });
+  const score = scoreOf(mark, props.maxScore);
+  if (!counts && !mark.comment) return null;
+  return (
+    <View style={styles.part}>
+      {counts ? (
+        <View style={styles.marked}>
+          <MarkStatus mark={mark} />
+          {score ? (
+            <Text
+              variant="titleMedium"
+              style={[styles.score, { color: colors.primary }]}
+            >
+              {`${t('mark')}: ${score}`}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      {mark.comment ? (
+        <Text variant="bodyLarge">
+          {t(counts ? 'markComment' : 'lastComment', { comment: mark.comment })}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** An answer that passed, which can only be read. */
+function Closed({ question, state }: { question: Question; state: WorkState }) {
+  const { files, text } = state.answers[question.id] ?? noAnswer;
+  return (
+    <>
+      {files.map((id) => {
+        const file = state.files.get(id);
+        return file ? <FileTile key={id} file={file} /> : null;
+      })}
+      {text ? <Text variant="bodyLarge">{text}</Text> : null}
+    </>
   );
 }
 
@@ -255,4 +318,12 @@ const styles = StyleSheet.create({
   part: { gap: 8 },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   text: { minHeight: 112 },
+  marked: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 16,
+    rowGap: 4,
+  },
+  score: { fontVariant: ['tabular-nums'] },
 });

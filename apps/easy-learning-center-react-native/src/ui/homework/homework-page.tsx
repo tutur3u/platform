@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
-import type { ClassDay } from '../../data/class-day';
-import { handInStatus, isEmpty, type Missing } from '../../data/hand-in';
+import { type ClassDay, needsRedo } from '../../data/class-day';
+import { handInStatus, type Missing } from '../../data/hand-in';
 import type { Homework, Lesson } from '../../data/reports';
 import { useStrings } from '../../l10n/context';
 import type { Translate } from '../../l10n/strings';
@@ -10,7 +10,7 @@ import type { HomeworkWork } from '../../state/homework-work';
 import type { OpenedDay } from '../../state/parent-controller';
 import { formatDeadline, formatMoment, formatWeekday } from '../format';
 import { Blocks } from '../messages/message-screen';
-import { DoneStatus, HandInStatusText, markOf } from '../reports/parts';
+import { DoneStatus, HandInStatusText, itemOf, markOf } from '../reports/parts';
 import { Section } from '../rows';
 import { ErrorView, SkeletonList, useRefresher } from '../state-views';
 import { useBrandTheme } from '../theme';
@@ -57,7 +57,13 @@ export function HomeworkPage(props: {
       </View>
       <Given day={day} lesson={lesson} />
       {work ? (
-        <Work key={day.version} day={day} work={work} onReload={onReload} />
+        <Work
+          key={day.version}
+          day={day}
+          lesson={lesson}
+          work={work}
+          onReload={onReload}
+        />
       ) : null}
     </ScrollView>
   );
@@ -78,41 +84,34 @@ function Standing({ day, work }: { day: ClassDay; work: HomeworkWork }) {
           {t('deadline', { time: formatDeadline(deadline, language) })}
         </Text>
       ) : null}
-      <HandInTime deadline={deadline} submittedAt={submittedAt} />
+      <HandInTime day={day} submittedAt={submittedAt} />
     </>
   );
 }
 
-function HandInTime(standing: {
-  deadline: ClassDay['deadline'];
-  submittedAt: Date | null;
-}) {
+const standingOf = (day: ClassDay, submittedAt: Date | null) => ({
+  deadline: day.deadline,
+  submittedAt,
+  returnedAt: day.returnedAt,
+  redo: needsRedo(day),
+});
+
+function HandInTime(props: { day: ClassDay; submittedAt: Date | null }) {
   const { t, language } = useStrings();
-  const { submittedAt } = standing;
+  const standing = standingOf(props.day, props.submittedAt);
+  const status = handInStatus(standing);
+  const returned = status === 'passed' || status === 'redo';
+  const time = returned ? standing.returnedAt : standing.submittedAt;
   return (
     <HandInStatusText
       work={standing}
       label={
-        submittedAt
-          ? t(
-              handInStatus(standing) === 'handedInLate'
-                ? 'handedInLateAt'
-                : 'handedInAt',
-              { time: formatMoment(submittedAt, language) }
-            )
+        time && status !== 'notHandedIn'
+          ? t(`${status}At`, { time: formatMoment(time, language) })
           : undefined
       }
     />
   );
-}
-
-/** The checked result of a question; the lesson lists them by title only. */
-function resultOf(day: ClassDay, index: number, lesson: Lesson) {
-  const title = day.homework[index]?.title;
-  const rank = day.homework
-    .slice(0, index)
-    .filter((question) => question.title === title).length;
-  return lesson.homework.filter((item) => item.title === title)[rank];
 }
 
 function Given({ day, lesson }: { day: ClassDay; lesson: Lesson }) {
@@ -134,7 +133,9 @@ function Given({ day, lesson }: { day: ClassDay; lesson: Lesson }) {
                 {`${index + 1}. ${question.title}`}
               </Text>
               <Blocks blocks={question.blocks} />
-              <Result homework={resultOf(day, index, lesson)} />
+              {day.marks[question.id] ? null : (
+                <Result homework={itemOf(lesson, day.homework, index)} />
+              )}
             </View>
           ))}
         </View>
@@ -180,6 +181,7 @@ const listMissing = (missing: Missing[], t: Translate) =>
 
 function Work(props: {
   day: ClassDay;
+  lesson: Lesson;
   work: HomeworkWork;
   onReload: () => Promise<void>;
 }) {
@@ -187,10 +189,11 @@ function Work(props: {
   const { colors } = useBrandTheme();
   const { day, work } = props;
   const state = useWork(work);
-  const { answers, edited, failure, handingIn, sending, submittedAt } = state;
+  const { edited, failure, handingIn, sending, submittedAt } = state;
   const { missing } = work;
   const muted = { color: colors.onSurfaceVariant };
-  const upToDate = submittedAt !== null && !edited;
+  const redo = handInStatus(standingOf(day, submittedAt)) === 'redo';
+  const upToDate = submittedAt !== null && !edited && !redo;
   return (
     <Section title={t('handIn')}>
       <View style={styles.questions}>
@@ -201,6 +204,7 @@ function Work(props: {
             question={question}
             state={state}
             work={work}
+            maxScore={itemOf(props.lesson, day.homework, index)?.maxScore}
           />
         ))}
         <View style={styles.end}>
@@ -236,16 +240,14 @@ function Work(props: {
               {upToDate ? (
                 // The button was here: its place says that it worked.
                 <View testID="handedIn" accessibilityLiveRegion="polite">
-                  <HandInTime
-                    deadline={day.deadline}
-                    submittedAt={submittedAt}
-                  />
+                  <HandInTime day={day} submittedAt={submittedAt} />
                 </View>
               ) : (
                 <>
                   <Text testID="handInHint" variant="bodyMedium" style={muted}>
                     {[
-                      submittedAt && t('handedInEdited'),
+                      redo && !edited && t('redoHint'),
+                      submittedAt && edited && t('handedInEdited'),
                       missing.length > 0
                         ? t('stillMissing', { list: listMissing(missing, t) })
                         : sending.length > 0 && t('waitForFiles'),
@@ -258,12 +260,7 @@ function Work(props: {
                     testID="handIn"
                     mode="contained"
                     loading={handingIn}
-                    disabled={
-                      handingIn ||
-                      sending.length > 0 ||
-                      missing.length > 0 ||
-                      isEmpty(answers)
-                    }
+                    disabled={!work.ready}
                     onPress={() => void work.handIn()}
                   >
                     {t(

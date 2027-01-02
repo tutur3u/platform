@@ -11,7 +11,7 @@ export type ItemNotice = {
   id: string;
   createdAt: Date;
   read: boolean;
-  kind: 'report' | 'daily' | 'grade' | 'invoice';
+  kind: 'report' | 'daily' | 'homework' | 'grade' | 'invoice';
   /** True when the center corrected something it had already shared. */
   updated: boolean;
   childId: string;
@@ -63,6 +63,7 @@ function parseNotice(json: Json): Notice | null {
   if (
     kind !== 'report' &&
     kind !== 'daily' &&
+    kind !== 'homework' &&
     kind !== 'grade' &&
     kind !== 'invoice'
   ) {

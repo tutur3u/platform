@@ -309,6 +309,16 @@ it.each([
   expect(h.calls).toHaveLength(1);
 });
 
+it('tells parents that homework was returned', async () => {
+  const h = harness([[alert(1, [phone('ios')], { kind: 'homework' })]]);
+  expect(await h.run()).toMatchObject([
+    { outcome: 'ok', detail: { claimed: 1, delivered: 1 } },
+  ]);
+  expect(JSON.parse(String(h.sent()[0]?.init.body)).aps.alert.body).toBe(
+    'Homework was returned.'
+  );
+});
+
 it('words one, several and corrected updates differently', () => {
   const text = (count: number, updated: boolean, language: 'en' | 'vi') =>
     pushText({ kind: 'grade', count, updated }, language);

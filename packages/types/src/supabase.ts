@@ -10068,6 +10068,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      homework_returns: {
+        Row: {
+          answers_content: Json;
+          attempt: number;
+          id: string;
+          returned_at: string;
+          returned_by: string;
+          review_content: Json;
+          submission_id: string;
+          submitted_at: string;
+        };
+        Insert: {
+          answers_content: Json;
+          attempt: number;
+          id?: string;
+          returned_at?: string;
+          returned_by: string;
+          review_content: Json;
+          submission_id: string;
+          submitted_at: string;
+        };
+        Update: {
+          answers_content?: Json;
+          attempt?: number;
+          id?: string;
+          returned_at?: string;
+          returned_by?: string;
+          review_content?: Json;
+          submission_id?: string;
+          submitted_at?: string;
+        };
+        Relationships: [];
+      };
       homework_submission_files: {
         Row: {
           contact_id: string;
@@ -10129,6 +10162,8 @@ export type Database = {
           draft_content: Json | null;
           id: string;
           post_id: string;
+          returned_at: string | null;
+          review_content: Json | null;
           submitted_at: string | null;
           submitted_by: string | null;
           updated_at: string;
@@ -10141,6 +10176,8 @@ export type Database = {
           draft_content?: Json | null;
           id?: string;
           post_id: string;
+          returned_at?: string | null;
+          review_content?: Json | null;
           submitted_at?: string | null;
           submitted_by?: string | null;
           updated_at?: string;
@@ -10153,6 +10190,8 @@ export type Database = {
           draft_content?: Json | null;
           id?: string;
           post_id?: string;
+          returned_at?: string | null;
+          review_content?: Json | null;
           submitted_at?: string | null;
           submitted_by?: string | null;
           updated_at?: string;

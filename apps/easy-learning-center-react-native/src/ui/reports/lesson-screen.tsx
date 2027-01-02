@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
-import type { ClassDay } from '../../data/class-day';
-import { handInStatus } from '../../data/hand-in';
+import type { ClassDay, Question } from '../../data/class-day';
+import { handInStatus, isReturned, type Marks } from '../../data/hand-in';
 import type { DailyReport, Homework, Lesson } from '../../data/reports';
 import { useStrings } from '../../l10n/context';
 import { formatWeekday } from '../format';
@@ -15,7 +15,10 @@ import {
   doneKey,
   HandInStatusText,
   homeworkCount,
+  itemOf,
   markOf,
+  MarkStatus,
+  scoreOf,
 } from './parts';
 
 /** One lesson: what was taught, the teacher's words and the homework. */
@@ -35,6 +38,9 @@ export function LessonScreen(props: {
   const { homework, homeworkCompleted } = lesson;
   const count = homeworkCount(homework);
   const handIn = props.handIn?.handIn ? props.handIn : null;
+  const questions = props.day?.homework ?? [];
+  const questionOf = (item: Homework) =>
+    questions.find((_, index) => itemOf(lesson, questions, index) === item);
   return (
     <ScrollView
       testID="lessonScreen"
@@ -90,6 +96,8 @@ export function LessonScreen(props: {
               testID={`homework-${index}`}
               homework={item}
               handIn={handIn}
+              question={questionOf(item)}
+              marks={props.day?.marks}
               onPress={() => props.onHomework(item)}
             />
           ))
@@ -118,20 +126,38 @@ function HomeworkRow(props: {
   testID: string;
   homework: Homework;
   handIn: DailyReport['more'];
+  /** Known once the day was read in full. */
+  question: Question | undefined;
+  marks: Marks | undefined;
   onPress: () => void;
 }) {
   const { t } = useStrings();
   const { colors } = useBrandTheme();
   const lead = useLead();
-  const { homework } = props;
-  const mark = markOf(homework);
-  const waiting = homework.completed === null ? props.handIn : null;
+  const { handIn, homework, question } = props;
+  const waiting =
+    homework.completed === null && (!question || question.handIn)
+      ? handIn
+      : null;
+  const given = waiting && question && props.marks?.[question.id];
+  // A question that is done again waits for a new mark.
+  const counts =
+    waiting && given && (given.passed || isReturned(waiting)) ? given : null;
+  const mark = counts ? scoreOf(counts, homework.maxScore) : markOf(homework);
   return (
     <Row
       testID={props.testID}
       label={spoken(
         homework.title,
-        t(waiting ? handInStatus(waiting) : doneKey(homework.completed)),
+        t(
+          counts
+            ? counts.passed
+              ? 'passed'
+              : 'redo'
+            : waiting
+              ? handInStatus(waiting)
+              : doneKey(homework.completed)
+        ),
         mark && `${t('mark')}: ${mark}`
       )}
       onPress={props.onPress}
@@ -139,7 +165,9 @@ function HomeworkRow(props: {
       <View style={styles.line}>
         <View style={[lead, styles.item]}>
           <Text variant="bodyLarge">{homework.title}</Text>
-          {waiting ? (
+          {counts ? (
+            <MarkStatus mark={counts} />
+          ) : waiting ? (
             <HandInStatusText work={waiting} />
           ) : (
             <DoneStatus completed={homework.completed} />

@@ -19,7 +19,8 @@ import {
 } from '../../../../../reports/use-parent-app';
 import UserCard from './card';
 import type { HandedIn } from './data';
-import { HandInStatus, StartReports } from './hand-in-status';
+import { HandInStatus, isMarked, StartReports } from './hand-in-status';
+import { MarkingDialog } from './marking-dialog';
 
 interface Props {
   handedIn?: HandedIn;
@@ -88,6 +89,8 @@ export function UsersList({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {rows.map(({ recipient, report }) => {
           const target = app.targetOf(report);
+          const submittedAt = handedIn?.times[recipient.user_id];
+          const returned = handedIn?.returns[recipient.user_id];
           return (
             <div
               key={`post-${post.id}-${recipient.user_id}`}
@@ -95,14 +98,33 @@ export function UsersList({
             >
               <UserCard
                 handIn={handIn}
+                isHandedIn={Boolean(submittedAt)}
                 handedIn={
                   handIn &&
                   handedIn && (
                     <HandInStatus
                       deadline={deadline}
-                      submittedAt={handedIn.times[recipient.user_id]}
+                      items={homework.filter(({ id }) => handIn[id])}
+                      returned={returned}
+                      submittedAt={submittedAt}
                       timeZone={handedIn.timeZone}
-                    />
+                    >
+                      {submittedAt && post.id && post.group_id && (
+                        <MarkingDialog
+                          canMark={canUpdateUserGroupsPosts}
+                          groupId={post.group_id}
+                          handIn={handIn}
+                          isWaiting={!isMarked(submittedAt, returned?.at)}
+                          items={homework}
+                          key={submittedAt}
+                          name={recipient.recipient ?? ''}
+                          postId={post.id}
+                          timeZone={handedIn.timeZone}
+                          userId={recipient.user_id}
+                          wsId={wsId}
+                        />
+                      )}
+                    </HandInStatus>
                   )
                 }
                 homework={homework}

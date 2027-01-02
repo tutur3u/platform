@@ -35,7 +35,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const TOKEN = /^[A-Za-z0-9_:.-]{20,1024}$/u;
 
 type Language = 'en' | 'vi';
-type Kind = 'report' | 'daily' | 'grade' | 'invoice' | 'announcement';
+type Kind =
+  | 'report'
+  | 'daily'
+  | 'homework'
+  | 'grade'
+  | 'invoice'
+  | 'announcement';
 type Device = {
   token: string;
   platform: 'ios' | 'android';
@@ -73,6 +79,11 @@ const TEXT: Record<
       many: 'New daily reports are ready.',
       updated: 'A daily report was updated.',
     },
+    homework: {
+      new: 'Homework was returned.',
+      many: 'Homework was returned.',
+      updated: 'The marks of homework were updated.',
+    },
     grade: {
       new: 'A new grade is ready.',
       many: 'New grades are ready.',
@@ -99,6 +110,11 @@ const TEXT: Record<
       new: 'Có báo cáo ngày mới.',
       many: 'Có các báo cáo ngày mới.',
       updated: 'Báo cáo ngày vừa được cập nhật.',
+    },
+    homework: {
+      new: 'Giáo viên đã trả bài tập.',
+      many: 'Giáo viên đã trả bài tập.',
+      updated: 'Kết quả bài tập vừa được cập nhật.',
     },
     grade: {
       new: 'Có điểm mới.',
@@ -151,6 +167,7 @@ function parseAlert(value: unknown): Claimed | null {
   const kind = oneOf(row?.kind, [
     'report',
     'daily',
+    'homework',
     'grade',
     'invoice',
     'announcement',

@@ -1,4 +1,4 @@
-import type { ClassDay, Question } from '../data/class-day';
+import { type ClassDay, isClosed, type Question } from '../data/class-day';
 import {
   type Answer,
   type Answers,
@@ -63,8 +63,10 @@ function fitting(day: ClassDay, stored: Answers): Answers {
   const kinds = new Map(day.files.map(({ id, kind }) => [id, kind]));
   return Object.fromEntries(
     day.homework.flatMap(({ handIn, id }) => {
-      const answer = stored[id];
+      const closed = isClosed(day, id);
+      const answer = (closed ? day.answers : stored)?.[id];
       if (!handIn || !answer) return [];
+      if (closed) return [[id, answer]];
       const files = fileKinds.flatMap((kind) =>
         answer.files
           .filter((file) => kinds.get(file) === kind)
@@ -130,9 +132,29 @@ export class HomeworkWork extends Store<WorkState> {
   get missing(): Missing[] {
     const { answers, files } = this.getSnapshot();
     return missingParts(
-      this.day.homework,
+      // Questions keep their numbers; closed ones ask for nothing.
+      this.day.homework.map(({ handIn, id }) => ({
+        id,
+        handIn: isClosed(this.day, id) ? null : handIn,
+      })),
       answers,
       (id) => files.get(id)?.kind
+    );
+  }
+
+  /** Everything asked for is here, and differs from what was handed in. */
+  get ready(): boolean {
+    const { answers, edited, handingIn, sending, submittedAt } =
+      this.getSnapshot();
+    const open = Object.entries(answers).filter(
+      ([id]) => !isClosed(this.day, id)
+    );
+    return (
+      (edited || submittedAt === null) &&
+      !handingIn &&
+      sending.length === 0 &&
+      this.missing.length === 0 &&
+      !isEmpty(Object.fromEntries(open))
     );
   }
 
@@ -200,8 +222,7 @@ export class HomeworkWork extends Store<WorkState> {
 
   /** Hands the work in, once everything typed and sent is part of it. */
   readonly handIn = async (): Promise<void> => {
-    const { handingIn, sending } = this.getSnapshot();
-    if (handingIn || sending.length > 0 || this.missing.length > 0) return;
+    if (!this.ready) return;
     this.patch({ handingIn: true, failure: null });
     await this.save(true);
     this.patch({ handingIn: false });

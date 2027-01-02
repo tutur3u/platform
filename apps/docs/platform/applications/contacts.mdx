@@ -386,8 +386,26 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   that both parents of the child share, and continues on another phone. Work can
   be changed and handed in again. Two phones never overwrite each other: the
   later one is asked to load the newer work.
-- **What staff see:** whether and when each student handed in. The files and
-  answers are not shown in Contacts.
+- **What staff see:** whether and when each student handed in, and the answers and
+  files of every attempt, for anyone who can see the class post
+  (`view_user_groups_posts`).
+- **Marking:** staff with `update_user_groups_posts` mark each question as passed
+  or to do again, with an optional score and comment, then **Return work**. Every
+  question needs a result first. Marks typed so far stay while the page is open,
+  and are not saved until the work is returned.
+- **Returned work reaches parents at once:** with a notification, without
+  approval, because it answers one family's own work. Returning it does not send
+  the daily report again. If no parent can see the report at that moment, staff
+  are told so and the marks show once it is visible.
+- **Doing it again:** only questions that did not pass open again. A passed answer
+  stays as it was, and its files cannot be changed. Each attempt is kept with its
+  marks. Work that is done again is not labelled late.
+- **Correcting marks:** returning the same attempt again replaces its marks and
+  tells parents that they were updated. If the work or the homework changed while
+  staff were marking, nothing is saved and they are asked to look again.
+- **Done or not:** returned marks count for the student's overall result. A
+  question staff had already ticked by hand keeps that result. Questions of work
+  that was handed in leave the tick list, because marking gives their result.
 - **Changing homework already handed in:** staff are told how many students handed
   in. A question with handed-in work, and its post, cannot be deleted; deleting
   the whole class is still possible and keeps the work.
@@ -406,16 +424,21 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   allows three minutes and to 540 lines when it allows less, and removes the
   place from photos and videos. Android does not shrink videos, so a long one in
   high quality can pass 100 MB and is refused.
-- **Release order:** the website, then the migration, then Contacts and the app.
-  The website and older apps work with and without the migration.
+- **Release order:** the website and the `cron-control` worker, then the
+  migrations, then Contacts and the app. A worker that does not know notices about
+  returned homework rejects every alert claimed with one. The website and older
+  apps work with and without the migrations; older apps skip these notices.
 - **Default:** off with the other expanded education features.
 
 Regression coverage: `apps/database/supabase/tests/partner-parent-homework.sql`,
 `packages/users-core/src/lib/homework-hand-in.test.ts`,
 `packages/users-core/src/lib/posts/post-write.test.ts`,
 `apps/web/src/app/api/v1/partners/parent-homework.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/user-groups/[groupId]/posts/[postId]/homework/[userId]/route.test.ts`,
 `apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
-`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/hand-in.test.tsx`
+`apps/cron-control/src/partner-parent-push.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/hand-in.test.tsx`,
+`marking.test.tsx` alongside it,
 and `apps/easy-learning-center-react-native/test/homework.test.tsx`.
 
 ### Grades and exam comments
