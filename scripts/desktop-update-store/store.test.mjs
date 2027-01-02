@@ -46,6 +46,7 @@ const signAs =
   (record) =>
     sign(null, signedText(record), privateKey);
 const M3 = '100.64.0.3';
+const M3_6 = 'fd7a:115c:a1e0::3';
 const NAME = 'Tuturuuu (Dev).app';
 const HOUR = 3_600_000;
 const pem = (key, type) => key.export({ type, format: 'pem' }).toString();
@@ -120,7 +121,7 @@ async function setUp(t) {
   };
   const file = await makeOffer(record, signAs(ours), rule);
   await offerNow(at('store'), file);
-  const server = createStoreServer(at('store'), [M3]);
+  const server = createStoreServer(at('store'), [M3, M3_6]);
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const close = () =>
     new Promise((done) => {
@@ -413,6 +414,8 @@ test('the server gives out the three kinds of files and nothing else', async (t)
   ])
     assert.equal(await ask(path), 404, path);
   assert.equal(await ask('/offer', { method: 'PUT', headers: from }), 405);
+  const other = { headers: { 'x-forwarded-for': M3_6 } };
+  assert.equal(await ask('/offer', other), 200);
   // Nor to another device, or to the internet were it ever opened to it.
   for (const headers of [
     { ...from, 'tailscale-funnel-request': '?1' },

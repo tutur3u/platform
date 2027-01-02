@@ -85,6 +85,10 @@ const has = (value: unknown, fields: string): value is object =>
   value !== null &&
   Object.keys(value).sort().join(' ') === fields;
 
+/** An Ed25519 public key as text, with nothing before or after it. */
+const ONE_PUBLIC_KEY =
+  /^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/]{59}=\n-----END PUBLIC KEY-----\n?$/;
+
 /**
  * The offer in this file, if we signed it for exactly this app. The file is the
  * signature and then the record, so both always belong together.
@@ -92,7 +96,7 @@ const has = (value: unknown, fields: string): value is object =>
 export function readOffer(file: Buffer, rule: Rule, now: number): Offer {
   must(file.length > SIGNATURE && file.length <= OFFER_LIMIT);
   // Node would also take a private key here, and that must never be in an app.
-  must(rule.offerKey.startsWith('-----BEGIN PUBLIC KEY-----\n'));
+  must(ONE_PUBLIC_KEY.test(rule.offerKey));
   const key = createPublicKey(rule.offerKey);
   must(key.asymmetricKeyType === 'ed25519');
   const record = file.subarray(SIGNATURE);

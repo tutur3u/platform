@@ -161,8 +161,15 @@ test('a withdrawal is remembered, although it offers nothing new', (t) => {
 
 test('a private key can not stand in the rule of an app', () => {
   const whole = ours.privateKey.export({ type: 'pkcs8', format: 'pem' });
-  const wrong = { ...rule, offerKey: whole.toString() };
-  assert.throws(() => readOffer(fileOf({}), wrong, now), isRefused);
+  for (const offerKey of [
+    whole.toString(),
+    rule.offerKey + whole.toString(),
+    whole.toString() + rule.offerKey,
+  ])
+    assert.throws(
+      () => readOffer(fileOf({}), { ...rule, offerKey }, now),
+      isRefused
+    );
 });
 
 test('a list can not reach anything outside of the app', () => {

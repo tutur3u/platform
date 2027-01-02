@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url';
 
 const FILES = /^\/(?:offer|(?:lists|pieces)\/[a-f0-9]{64})$/;
 
+/** A device has one of each kind, and may come with either. */
+const ADDRESS = /^(100(\.\d{1,3}){3}|fd7a:115c:a1e0:[0-9a-f:]+)$/;
+
 export function createStoreServer(store, devices) {
   const allowed = new Set(devices);
   const server = createServer(async (request, response) => {
@@ -58,7 +61,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (
     !store?.startsWith('/') ||
     !/^[1-9]\d{3,4}$/.test(port ?? '') ||
-    !addresses.every((one) => /^100\.\d+\.\d+\.\d+$/.test(one))
+    !addresses.every((one) => ADDRESS.test(one))
   )
     throw new Error('Usage: serve.mjs STORE PORT ADDRESS[,ADDRESS]');
   createStoreServer(store, addresses).listen(Number(port), '127.0.0.1');
