@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {
+      "id": "nightly-files",
+      "enabled": true,
+      "prefix": "fixed/",
+      "condition": { "type": "Age", "maxAgeSeconds": 7776000 }
+    },
+    {
+      "id": "nightly-receipts",
+      "enabled": true,
+      "prefix": "publication-receipts/",
+      "condition": { "type": "Age", "maxAgeSeconds": 7776000 }
+    },
+    {
+      "id": "nightly-signed",
+      "enabled": true,
+      "prefix": "signed/",
+      "condition": { "type": "Age", "maxAgeSeconds": 7776000 }
+    }
+  ]
+}

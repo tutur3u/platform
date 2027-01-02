@@ -1,104 +1,169 @@
-# Nightly publication gateway
+# The gateway that publishes Tuturuuu (Nightly)
 
-The gateway is a separate, unpublished Worker with one R2 binding to
-`tuturuuu-desktop-nightly`. Deploy it only after its private decision service,
-caller workflow, ingress limits, recovery procedures and exact build tests are
-qualified. The publication job uses a GitHub OIDC token and has no R2 key. The
-`desktop-nightly-publish` GitHub environment must restrict deployments to
-protected `main`. Grant `id-token: write` to its publication job only. Bind the
-repository's numeric ID in `NIGHTLY_REPOSITORY_ID`. The exact workflow is
-`desktop-nightly-publish.yaml`; it and the environment require separate approval
-before provisioning.
+A small Worker is the only way from a workflow to the Nightly bucket. It has one
+R2 binding, no secret, and an address of its own on `workers.dev`. Downloads come
+from another Worker and don't depend on it. A merge deploys nothing.
 
-The gateway verifies the GitHub issuer signature and expiration, the dedicated
-audience, repository and numeric ID, environment subject, protected branch
-identity, exact workflow reference and commit, event and first attempt. The
-environment branch rule enforces branch protection on GitHub. The signed OIDC
-token supplies the workflow identity. The private authority must bind the exact
-run and workflow commit, version and source to the publication approval and to
-the reviewed signed-file and test proofs. It supplies expected sizes and
-SHA-256 digests for the exact bytes the gateway may store. A caller cannot
-supply its own authority record. [GitHub's OIDC reference](https://docs.github.com/en/actions/reference/security/oidc).
+Only the test place is used so far. `desktop-nightly-withdraw.yaml` tries it with
+`proof`. No workflow records, offers or confirms a Nightly through the gateway yet,
+and `still.mjs` refuses every offer.
 
-## Operations
+## Who may call
 
-| Keys | Reads | Writes |
+GitHub signs a token for one job, which lasts for minutes. `github-identity.mjs`
+accepts it only for this repository and its owner (by number), `main`, the
+environment `desktop-nightly-publish`, a runner of GitHub, a start by hand and the
+first try. The name of the workflow says what the job may do:
+
+| Workflow | Started by | May |
 | --- | --- | --- |
-| `fixed/1.1.BUILD/Tuturuuu-Nightly-macos-arm64.zip` and corresponding `.dmg` | GET | Create only, with `If-None-Match: *` and server-side SHA-256 verification |
-| `publication-receipts/1.1.BUILD.json` | GET | Create only, with `If-None-Match: *` and server-side SHA-256 verification |
-| `current/publication.json` | GET | Create if absent or replace using the ETag in the decision |
-| `current/latest.json` and `current/releases.json` | GET during legacy reconciliation | None |
+| `desktop-preview-release.yaml` | vhpx, or another run | record what it has signed |
+| `desktop-nightly-promotion.yaml` | vhpx | upload, offer and confirm |
+| `desktop-nightly-withdraw.yaml` | vhpx, or another run | withdraw and stop |
 
-There is no delete, list, arbitrary key, multipart operation or Stable bucket.
-The R2 binding enforces conditional writes. Size is bound to the authority's
-record and the payload checksum is passed to R2 for verification. Qualify the
-actual ingress request size against both app files. If either file exceeds that
-limit, keep publication held until a bounded multipart design is approved and
-tested. [R2 Workers binding](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/),
-[R2 conditional writes](https://developers.cloudflare.com/r2/api/s3/conditional-operations/).
+The clock of the daily run uses the same account as a person. So `clock` is only
+what the run says about itself. It can forbid a hotfix and allows nothing.
 
-The private authority reads the shared protected Nightly stop switch
-(`scripts/desktop-nightly-release/stop.json`) afresh. The gateway checks the
-decision again directly before a PUT. Unavailable validation, a missing switch,
-a stopped record or a changed decision refuses. The gateway records the build
-version, validated workflow run, decision ID, operation, outcome and HTTP
-status. It omits tokens, URLs, payload bytes, headers and dependency error
-messages. The signing gate reads the same switch before using the certificate.
+## What it can do
 
-## Retention and recovery
+| Request | Does |
+| --- | --- |
+| `GET /state` | says what is offered, known and blocked. Writes nothing |
+| `POST /record/VERSION` | keeps commit, sizes, checksums and news of a signed build, once |
+| `POST /ask/VERSION` | says whether the build may be offered now. Writes nothing |
+| `POST /files/VERSION/zip` or `dmg`, `PUT …/PART`, `POST …/complete` | creates `fixed/VERSION/…` from parts of 32 MiB |
+| `POST /offer/VERSION` | reads both stored files again and offers them |
+| `POST /confirm/VERSION` | says that an installed app has updated itself, so the offer stays |
+| `POST /withdraw/VERSION` | ends the offer, or blocks a version that was never offered |
+| `POST /stop` | ends publishing until a person lifts it by hand |
+| `GET /copy` | gives the whole state, for a copy outside the bucket. Writes nothing |
 
-Plan two bucket-lock rules scoped to `fixed/` and
-`publication-receipts/`. Leave `current/` outside both rules so withdrawal, the
-stop path and conditional publication can update the offer. Decide the retention
-window before provisioning. Locks apply to existing objects as well as new
-ones, allow creation at unused keys and take precedence over lifecycle deletion.
-The stricter of overlapping rules wins. An S3 write to a locked key can return
-`409 ObjectLockedByBucketPolicy` before the conditional check returns `412`.
-[Cloudflare R2 bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/).
+Every five minutes its timer withdraws an offer that nobody has confirmed for three
+hours. It needs no run of GitHub.
 
-After a lost or interrupted upload response, read the targeted key. Reuse it
-only when its full checksum and size match. A missing key allows another
-conditional create, which safely arbitrates with an upload still in flight.
-If only one of the two immutable files was created, retain it and retry creating
-the other. Offer waits for both. An existing key with other bytes stops the
-attempt. Allocate a fresh build number for a replacement, leaving the existing
-object for investigation. If a later design uses multipart, abandoned parts
-need a scoped abort or a tested lifecycle policy. They must not be treated as
-a completed object. [R2 consistency](https://developers.cloudflare.com/r2/reference/consistency/),
-[R2 uploads](https://developers.cloudflare.com/r2/objects/upload-objects/).
+It has no delete, no list and no free name. It builds the lists, the history and the
+time itself from the record. A caller names the version, the run that signed it
+and, for a hotfix, the whole commit.
 
-A normal withdrawal changes the mutable offer and records the withdrawn build.
-For an approved legal removal, stop publication and arrange an origin or route
-block for the exact version as soon as possible, including any affected cache.
-Use a separate, audited storage-administrator procedure. Wait out all applicable
-locks or obtain explicit authority to change the matching rules, remove the
-required objects, verify the public result, and restore the rules. The gateway
-has no operation for this procedure. Restore the rules before reopening writes.
-[Removing bucket-lock rules](https://developers.cloudflare.com/r2/buckets/bucket-locks/#remove-bucket-lock-rules-from-your-r2-bucket).
+- **Only signed files.** Size and SHA-256 have to be those of the record, at the
+  start, when the parts are joined and before the offer. The record belongs to
+  one run and never changes.
+- **Only tools that were read.** `approved.mjs` has the checksums of the signing
+  workflow and of every script it runs. The gateway compares them with the commit that
+  GitHub's token named, when a build is recorded and before it is offered. Without
+  that list nothing goes out.
+- **The yes comes first.** What `ask` decides is decided again before a file is taken,
+  before its parts are joined, and before the offer.
+- **Parts.** They are joined below `incoming/RUN/`. Then the file appears under its
+  real name in one write, which carries the SHA-256 and replaces nothing.
+- **One object.** All that is offered stands in `current/publication.json`, which is
+  replaced only if nobody changed it meanwhile. Without it, nothing is offered or
+  withdrawn. Never delete it: it knows every number that people had.
+- **Numbers.** A build is of today or the two days before in Vietnam, and higher
+  than every one that was offered or blocked. A day has one offer. A second one needs
+  the whole commit. A commit that was taken back never comes again.
+- **Withdrawn files stay.** Only the offer ends. The files keep their public address.
+- **Repeating.** A repeated request changes nothing, so a lost answer is asked again.
+- **Stopping.** `desktop-nightly-withdraw.yaml` with `stop` ends publishing within a
+  minute, also for an offer that runs at this moment. Only `by-hand.mjs … start` lifts
+  it. `stop.json` on `main` ends publishing at every step, and an unreadable
+  one does too. Withdrawing always works. GitHub may hand the gateway a text that is
+  five minutes old, so the jobs also ask the API of GitHub, right before the upload
+  and right before the offer. At both moments they also ask whether Canary took the
+  commit back and whether its approval still holds.
 
-## Deployment custody
+## Places
 
-Restrict production deployment and changes to the Worker, either service binding,
-or the bucket to the authorized release infrastructure administrators through the
-reviewed deployment path. Restrict writes through the public download Worker and
-revoke the legacy publisher's bucket credential at activation. The new gateway
-uses the bucket binding exclusively. Record deployment and binding changes in the
-release audit. Withdrawal has its own decision and works while publishing is
-stopped. The approved caller supplies an exact version, operation and hashes.
-The gateway confirms both immutable files before setting publication time.
+| | Worker | Bucket | Variable of the repository |
+| --- | --- | --- | --- |
+| For people | `tuturuuu-desktop-nightly-publish` | `tuturuuu-desktop-nightly` | `DESKTOP_NIGHTLY_GATEWAY` |
+| Test | `tuturuuu-desktop-nightly-publish-test` | `tuturuuu-desktop-nightly-test` | `DESKTOP_NIGHTLY_GATEWAY_TEST` |
 
-Choose and document a retention period before enabling the planned prefix locks.
-For a removal, record the two named authorizing people, exact object keys and
-digests, the route and cache checks, the narrowest lock change, actual removal
-results and restored protection. The release authority supplies the names and
-retention period before activation.
+The name of the Worker is also the audience of its tokens. So a token for one is
+worth nothing at the other. In the test place alone, the workflow that withdraws may
+do every step, for `proof.mjs`. Without the first variable the signing run skips its
+record, and the daily run fails before it opens a file.
 
-Before activation, qualify the real GitHub identity, exact operation authority
-and replay policy, durable controller and withdrawal operator, as well as the
-full-sized uploads and R2 conditional writes in Workers.
+`lock.json` keeps `fixed/`, `publication-receipts/` and `signed/` for 90 days, also
+from this Worker. `lifecycle.json` empties `incoming/` after a day. `current/` has
+no lock, or nothing could be withdrawn.
 
-An authorized withdrawal can also record a block for an exact version before
-its first offer. That block is carried forward by the canonical snapshot and
-prevents the blocked version from being offered. The authority supplies both
-approval records, explicitly recording absence when applicable. A publication
-decision requires an independently recorded signing decision.
+## Switching it on
+
+Each step needs the release authority. Do all of it for the test place first.
+`BUCKET` and `PLACE` are of the table above, and `PLACE` is `test` or `nightly`.
+
+0. Read the release tools at the commit that signs, and put what this prints into
+   `approved.mjs`. Every later change of those files needs a reading and a deploy.
+   The test place needs no list.
+
+   ```sh
+   node scripts/desktop-nightly-gateway/approve.mjs nightly COMMIT
+   ```
+
+1. Create the environment `desktop-nightly-publish` for `main` alone, without a
+   secret or a reviewer, before a workflow that names it is on `main`.
+2. Set the lock and the rule for `incoming/`, and read both back:
+
+   ```sh
+   wrangler r2 bucket lock set BUCKET --file scripts/desktop-nightly-gateway/lock.json
+   wrangler r2 bucket lock list BUCKET
+   wrangler r2 bucket lifecycle set BUCKET --file scripts/desktop-nightly-gateway/lifecycle.json
+   wrangler r2 bucket lifecycle list BUCKET
+   ```
+
+3. Make the Worker's files and deploy them from the new folder. Then read its
+   settings back: one bucket, no secret, and preview addresses off.
+
+   ```sh
+   node scripts/desktop-nightly-gateway/build.mjs PLACE NEW_FOLDER
+   cd NEW_FOLDER && cf deploy --prebuilt
+   ```
+
+4. Start the history once. The file holds every release that people were offered,
+   the newest first, and the numbers that nobody may get:
+   `{"releases": [{"version", "build", "source", "zip", "published", "withdrawn"}], "blocked": []}`.
+   For the test place both lists are empty.
+
+   ```sh
+   node scripts/desktop-nightly-gateway/by-hand.mjs PLACE import FILE < key.json
+   ```
+
+5. Set the variable of the repository to the Worker's address.
+6. Start `desktop-nightly-withdraw.yaml` with `proof: read`, and for the test place
+   then with `proof: write`. It sends files as large as the app and tries all that
+   the gateway has to refuse.
+7. For the test place, start it with `proof: leave`. It leaves an offer that nobody
+   confirms. After three hours `proof: read` has to say that it was withdrawn.
+
+The Worker for downloads has to know the longer history before `MOST` in
+`publication.mjs` is raised above 50.
+
+## By hand
+
+`by-hand.mjs` publishes and withdraws through the same rules with a key for the one
+bucket that lasts for hours. It keeps the same history, so the gateway and a person
+can take turns. Without a record it first reads both files as the signing run does,
+which needs macOS. `--github-is-down` counts only while the stop switch is unreadable.
+Say `confirm` after an installed app has updated itself.
+
+Runs that change an offer keep a copy of the state for 90 days as
+`nightly-state-…`. If `current/publication.json` is ever lost, take the newest one:
+`by-hand.mjs nightly restore COPY`. It replaces nothing and leaves publishing stopped.
+Withdraw by hand what was taken back after that copy, also by the timer, and block what
+was offered after it. Then say `start`.
+
+## The way back
+
+`desktop-nightly-withdraw.yaml` takes one version back. To end the access:
+
+- **No new offers:** `stop` in the workflow, `stop` in `stop.json`, or disable `desktop-nightly-promotion.yaml`
+  and cancel its runs. Withdrawing goes on.
+- **No writing at all:** delete the Worker. Downloads go on.
+
+Deleting the environment is no way to end it: GitHub creates a missing environment
+again for the next run, without its rule for `main`.
+
+A file that has to go for legal reasons stays under the lock. A storage
+administrator first blocks its address, then takes out the one rule, deletes the
+file, and puts the rule back.
