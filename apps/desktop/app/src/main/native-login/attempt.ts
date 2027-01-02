@@ -110,7 +110,11 @@ export function loginAttempt(
       cache: 'no-store',
       // The password goes to this address and nowhere else.
       redirect: 'error',
-      signal: AbortSignal.any([lifetime, AbortSignal.timeout(LIMIT_MS)]),
+      // What makes a session goes on after a cancel. Without its answer nobody
+      // could sign that session out.
+      signal: [LOGIN, EXCHANGE].includes(path)
+        ? AbortSignal.timeout(LIMIT_MS)
+        : AbortSignal.any([lifetime, AbortSignal.timeout(LIMIT_MS)]),
     });
     const isJson = answer.headers
       .get('content-type')

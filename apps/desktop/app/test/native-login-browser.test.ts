@@ -194,7 +194,8 @@ test('the port closes with the try: cancel, lock, close, change, another way', a
 });
 
 test('cancelled during the exchange, the new session is signed out', async (t) => {
-  const { answers, asked, back, press, stores, taken } = await inBrowser(t);
+  const form = await inBrowser(t);
+  const { answers, asked, back, inits, press, stores, taken } = form;
   stores[0]?.signIn('person@example.org');
   let arrive: (value: Response) => void = () => {};
   answers.push(
@@ -204,6 +205,8 @@ test('cancelled during the exchange, the new session is signed out', async (t) =
   await back();
   await until(() => asked.includes(EXCHANGE));
   press('cancel');
+  // The answer may still come: only with it can the session be signed out.
+  assert.equal(inits.at(-1)?.signal?.aborted, false);
   arrive(said({ success: true }));
   await until(() => stores[0]?.cleared === 1);
   assert.deepEqual(asked, [START, EXCHANGE, SIGN_OUT]);

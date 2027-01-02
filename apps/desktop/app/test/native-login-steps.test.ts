@@ -137,6 +137,9 @@ test('what has begun and is not used is signed out once', async () => {
   await end();
   await end();
   assert.deepEqual(paths(), [LOGIN, LEVEL, SIGN_OUT]);
+  // The password's answer may carry a session, so it is waited for too.
+  assert.equal(asked[0]?.init.signal?.aborted, false);
+  assert.equal(asked[1]?.init.signal?.aborted, true);
   const { init } = asked[2] ?? {};
   assert.equal(init?.method, 'POST');
   assert.equal(init?.body, undefined);
