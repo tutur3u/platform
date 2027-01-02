@@ -785,6 +785,7 @@ jobs:
   # Ends all reads by our own machines after a contradiction. It does not depend
   # on TURBO_CACHE_WRITER, because stored results outlive a disabled writer.
   # Only an operator can clear the stop (turbo-remote-cache.mdx).
+  # A lost stop turns the run on main red, because nothing else would show it.
   stop-shared-cache:
     needs: watch-snapshots
     if: >-
@@ -803,7 +804,6 @@ jobs:
       contents: read
       id-token: write
     timeout-minutes: 5
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
