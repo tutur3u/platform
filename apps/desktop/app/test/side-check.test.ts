@@ -14,7 +14,7 @@ const LIST: SideList = {
       text: 'Today',
       rows: [
         { id: 'one', text: 'Kế hoạch <b>&amp;</b>', menu: 'note', depth: 1 },
-        { id: 'two', text: 'Two', isFolded: true, letters: 'HA' },
+        { id: 'two', text: 'Two', isFolded: true, initials: 'HA' },
       ],
     },
     { id: 'archive', text: 'Archive', isFolded: true, rows: [] },
@@ -40,7 +40,7 @@ test('a list as agreed comes through, without fields that nobody knows', () => {
   const more = { ...LIST, url: 'https://example.com', html: '<b>' };
   assert.deepEqual(plain(sideListOf(more, 'notes')), LIST);
   assert.ok(sideListOf(withRow({ line: undefined }), 'notes'));
-  assert.ok(sideListOf(withRow({ letters: 'Ế' }), 'notes'));
+  assert.ok(sideListOf(withRow({ initials: 'Ế' }), 'notes'));
 });
 
 test('a list is refused as a whole for one wrong part', () => {
@@ -62,7 +62,7 @@ test('a list is refused as a whole for one wrong part', () => {
     ['half a character', withRow({ text: '\ud83d' })],
     ['a deep row', withRow({ depth: SIDE_LIMITS.depth + 1 })],
     ['an unknown icon', withRow({ icon: 'toString' })],
-    ['three letters', withRow({ letters: 'ABC' })],
+    ['three initials', withRow({ initials: 'ABC' })],
     ['a menu that is not there', withRow({ menu: 'constructor' })],
     ['an unknown mark', withRow({ end: { said: 'New', mark: 'old' } })],
     ['the same row twice', group([rows[0], rows[0]])],

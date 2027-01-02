@@ -5,13 +5,22 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import type { SideGroup, SideList } from '../../../../../src/shared/side/list';
+import type {
+  SideColour,
+  SideGroup,
+  SideList,
+  SideRow,
+} from '../../../../../src/shared/side/list';
+import type { Icon } from '../../../../../src/page/icons';
 import { onClear } from '../../this-mac';
 import type { Part } from './library';
 
+/** A folded sidebar shows nothing of a row without one of these. */
+type PanelRow = SideRow & ({ icon: Icon } | { colour: SideColour });
+
 export interface Panel {
   part: Part;
-  groups: SideGroup[];
+  groups: (Omit<SideGroup, 'rows'> & { rows: PanelRow[] })[];
   selected?: string;
   create?: SideList['create'];
   add?: () => void;

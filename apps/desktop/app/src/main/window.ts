@@ -331,7 +331,6 @@ export function windowContext(options: AppWindowOptions) {
   const toOwnPage = alive((place: string) => {
     if (/^\/chat\b/.test(place) && isStopped('lumen')) return;
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
-    if (!desk.isFirst && place === '/chat') bar.showList('chat');
     if (
       !desk.isFirst &&
       state.signedIn &&
@@ -529,6 +528,8 @@ export function windowContext(options: AppWindowOptions) {
       });
     },
     ...{ hasLumen, hasPages: ownPages !== null },
+    topView: () =>
+      (covers.front === ownPages && covers.view) || (atDesk ? desk.page : null),
     ...{ pins: () => pins?.all, side: options.side, store: options.store },
     ...{ offline: options.offline, unread: options.unread },
     open: openApp,

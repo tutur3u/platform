@@ -2,6 +2,7 @@ import type { Rectangle, View, WebContentsView } from 'electron';
 import { onLanguage } from '../language.ts';
 import { isLocked } from '../lock/state.ts';
 import { onColours, partLook } from '../theme/theme.ts';
+import { keepTopRoom, topRoom } from '../top-room.ts';
 import { TOP_ROOM } from '../window-top.ts';
 import { createPartView, partPage } from './part-view.ts';
 
@@ -14,7 +15,7 @@ export const EXPAND_ROOM = LEFT + SIZE + LEFT;
 
 const page = (icon: string) =>
   partPage(
-    `body[data-row] { display: flex; gap: ${LEFT}px; align-items: center; padding-inline: ${LEFT}px; height: ${TOP_ROOM}px; background: var(--background); box-shadow: inset 0 -1px var(--border); color: var(--foreground); app-region: drag; }
+    `body[data-row] { display: flex; gap: ${LEFT}px; align-items: center; padding-inline: ${LEFT}px; height: var(--top-room, ${TOP_ROOM}px); background: var(--background); box-shadow: inset 0 calc(-1 * var(--top-line, 1px)) var(--border); color: var(--foreground); app-region: drag; }
 strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600; }
 button { all: unset; app-region: no-drag; flex: none; display: grid; place-items: center; width: ${SIZE}px; height: ${SIZE}px; border-radius: 8px; color: var(--muted-foreground); cursor: var(--control-cursor, pointer); }
 button:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
@@ -65,11 +66,11 @@ export class ExpandView {
   ): void {
     if (edge === null) return this.#hide();
     this.#view ??= this.#make();
-    const y = (TOP_ROOM - SIZE) / 2;
+    const y = Math.round((topRoom() - SIZE) / 2);
     this.#at = { x: edge + LEFT, y, width: SIZE, height: SIZE };
     this.#title = row?.title ?? null;
     this.#view.setBounds(
-      row ? { x: edge, y: 0, width: row.width, height: TOP_ROOM } : this.#at
+      row ? { x: edge, y: 0, width: row.width, height: topRoom() } : this.#at
     );
     this.draw();
     if (this.#isShown) return;
@@ -142,6 +143,8 @@ export class ExpandView {
       },
     });
     const { webContents: contents } = view;
+    // A website has its title in this view, as high as the sidebar's strip.
+    keepTopRoom(contents);
     const mayAct = () => this.#view === view && this.#isShown && !isLocked();
     contents.ipc.on('expand:press', (_event, byKey: unknown) => {
       if (mayAct()) press(byKey === true);

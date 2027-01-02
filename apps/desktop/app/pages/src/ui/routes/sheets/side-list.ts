@@ -17,6 +17,13 @@ export interface InSide {
   selected?: string;
 }
 
+const ICON = {
+  sheets: 'Table',
+  slides: 'Presentation',
+  whiteboards: 'PenTool',
+  vision: 'Image',
+} as const satisfies Record<InSide['app'], string>;
+
 /** The items of one app as the shared sidebar of the window shows them. */
 export function itemsInSide(
   { app, rows, isFault, answers, clears, selected }: InSide,
@@ -50,6 +57,7 @@ export function itemsInSide(
             rows: rows.map(({ id, title, line }) => ({
               id,
               text: plain(title) || t('office.untitled'),
+              icon: ICON[app],
               line: plain(line) || undefined,
             })),
           },

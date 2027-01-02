@@ -24,7 +24,7 @@ test('the page gets every module it has, and nothing beside them', async () => {
   // The icons are drawn into the page before it leaves the app.
   assert.deepEqual(
     [...MODULES].sort(),
-    pages.filter((name) => name !== 'icons').sort()
+    pages.filter((name) => !['icons', 'named-icons'].includes(name)).sort()
   );
   for (const name of MODULES) {
     const source = readFileSync(folder(`src/page/${name}.ts`), 'utf8');

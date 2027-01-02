@@ -54,6 +54,7 @@ export function sideOf(
   const rowOf = (row: Shown): SideRow => ({
     id: row.id,
     text: plain(row.name) || t('ownNotes.untitled'),
+    icon: 'FileText',
     line: row.line || undefined,
     end: endOf(row),
     menu: notes.readOnly ? undefined : row.archived ? 'archived' : 'note',

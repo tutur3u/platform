@@ -121,6 +121,11 @@ export class Desk {
     this.view.addChildView(this.#front);
   }
 
+  /** The view in front: a screen of this Mac, or a message over it. */
+  get page(): WebContentsView {
+    return this.#front;
+  }
+
   get screen(): Screen {
     return this.#screen;
   }

@@ -266,7 +266,9 @@ test('folded, the edge of the sidebar meets the title bar in a square corner', (
   // The title bar ends with its own line, right above.
   assert.match(
     edge,
-    new RegExp(`inset: ${TOP_ROOM}px 0 0 auto; border-right:`)
+    new RegExp(
+      `inset: var\\(--top-room, ${TOP_ROOM}px\\) 0 0 auto; border-right:`
+    )
   );
   assert.doesNotMatch(edge, /radius|border-top/);
 });
