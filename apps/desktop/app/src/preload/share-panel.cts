@@ -86,11 +86,15 @@ function draw(): void {
   one<HTMLButtonElement>('[data-press=share]').disabled = !source;
 }
 
+function view(name: 'waiting' | 'pictures' | 'late' | 'refused'): void {
+  for (const node of document.querySelectorAll<HTMLElement>('[data-view]'))
+    node.hidden = node.dataset.view !== name;
+}
+ipcRenderer.on('share-panel:late', () => view('late'));
 ipcRenderer.on(
   'share-panel:pictures',
   (_event, next: SharePicture[] | null) => {
-    one('main').hidden = !next;
-    one('.refused').hidden = Boolean(next);
+    view(next ? 'pictures' : 'refused');
     pictures = next ?? [];
     draw();
   }
@@ -117,6 +121,10 @@ addEventListener('click', (event) => {
     event.target.closest<HTMLElement>('[data-press]')?.dataset.press;
   if (press === 'share') share();
   if (press === 'cancel') ipcRenderer.send('share-panel:done', null);
+  if (press === 'again') {
+    view('waiting');
+    ipcRenderer.send('share-panel:again');
+  }
   if (press === 'settings') ipcRenderer.send('share-panel:settings');
 });
 addEventListener('keydown', (event) => {

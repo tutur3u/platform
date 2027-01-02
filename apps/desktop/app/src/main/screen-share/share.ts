@@ -13,7 +13,7 @@ import type {
 import { isLocked, onLockNews, whileOpen } from '../lock/state.ts';
 import type { Foreground } from '../session.ts';
 import type { Strings } from '../strings.ts';
-import { openSharePanel } from './panel.ts';
+import { OPEN_MS, openSharePanel } from './panel.ts';
 import {
   MEET_BUTTONS,
   mayShareScreen,
@@ -29,6 +29,8 @@ const SILENCE_MS = 15_000;
 const STOP_MS = 1_500;
 /** The page goes on with a new choice, or with the sound, this soon. */
 const NEXT_MS = 10_000;
+/** The toolbar says that the panel is on its way, unless it is there by then. */
+const OPENING_MS = 500;
 /** A page that has not hidden its picture by then gets no panel. */
 const HIDE_MS = 1_000;
 /** The panel has left the screen, and every picture with it, this long after. */
@@ -73,6 +75,8 @@ type Share = {
   toolbar: ShareToolbar | null;
   /** The panel is open for something else to share. */
   isChanging: boolean;
+  /** The person could choose nothing, because the panel did not open. */
+  hadNoPanel: boolean;
   /** Called once the page says that the others see nothing any more. */
   hidden: ((request: unknown) => void) | null;
   /** Closes the panel, if it is open. */
@@ -189,6 +193,7 @@ export class ScreenShare {
       window: null,
       toolbar: null,
       isChanging: false,
+      hadNoPanel: false,
       hidden: null,
       panel: new AbortController(),
       forget() {
@@ -298,8 +303,10 @@ export class ScreenShare {
     if (!share.choice) {
       const parent = BaseWindow.getFocusedWindow();
       const choice = parent && (await this.#askForChoice(parent, share));
+      share.hadNoPanel = choice === 'failed';
       if (
         !choice ||
+        choice === 'failed' ||
         !this.#is(share, 'choosing') ||
         !this.#may(contents, contents.getURL(), true)
       )
@@ -310,22 +317,26 @@ export class ScreenShare {
       if (this.#is(share, 'choosing')) this.#close(share);
     }, SILENCE_MS);
     share.isGiven = true;
-    answer(streamsOf(share.choice, share.choice.sound && share.offersSound));
+    // Never the sound with it: macOS may ask the person about that first, and a
+    // page that waits for the answer would look like one that is silent.
+    answer(streamsOf(share.choice, false));
   }
 
   /** Null: the person does not want to share after all. */
   #askForChoice(
     parent: BaseWindow | null,
-    { offersSound, choice, panel }: Share
-  ): Promise<ShareChoice | null> {
-    return whileOpen(
+    { offersSound, choice, panel }: Share,
+    mayShow?: () => Promise<boolean>
+  ): Promise<ShareChoice | null | 'failed'> {
+    return whileOpen<ShareChoice | null | 'failed'>(
       (locked) =>
         openSharePanel(
           parent,
           this.#text,
           offersSound,
           { sound: choice?.sound === true, motion: choice?.motion === true },
-          AbortSignal.any([locked, panel.signal])
+          AbortSignal.any([locked, panel.signal]),
+          mayShow
         ),
       null
     );
@@ -356,6 +367,7 @@ export class ScreenShare {
     const { offersSound } = share;
     if (!offersSound) share.choice.sound = false;
     share.hadSound = share.choice.sound;
+    if (share.choice.sound) this.#awaitSound(share);
     share.window = new ShareWindow(contents, text, () => this.stop());
     share.toolbar = openShareToolbar(text, this.#stateOf(share), (act) => {
       if (this.#is(share, 'live')) this.#press(share, act);
@@ -388,10 +400,10 @@ export class ScreenShare {
     const share = this.#share;
     if (share?.contents !== contents || share.id !== id) return 'failed';
     if (share.step === 'live') return 'failed';
-    const { choice, step } = share;
+    const { choice, hadNoPanel, step } = share;
     this.#drop();
     // The panel has said already what was missing, if anything was.
-    if (step === 'choosing' && !choice) return 'cancelled';
+    if (step === 'choosing' && !choice && !hadNoPanel) return 'cancelled';
     const access = systemPreferences.getMediaAccessStatus('screen');
     console.info('[screen] The capture did not start:', name, message, access);
     return 'failed';
@@ -440,11 +452,14 @@ export class ScreenShare {
     // What the person wants counts at once. Off also holds for a capture that
     // is still on its way: it is refused, or the page stops it as it comes.
     share.choice.sound = !share.choice.sound;
-    if (share.choice.sound && !share.adding) {
-      share.adding = 'wanted';
-      share.addTimer = setTimeout(() => this.#added(share, false), NEXT_MS);
-    }
+    if (share.choice.sound && !share.adding) this.#awaitSound(share);
     this.#tell(share);
+  }
+
+  /** The page may take the sound now. Without it the picture goes on. */
+  #awaitSound(share: Share): void {
+    share.adding = 'wanted';
+    share.addTimer = setTimeout(() => this.#added(share, false), NEXT_MS);
   }
 
   #added(share: Share, isOn: boolean): void {
@@ -519,24 +534,37 @@ export class ScreenShare {
   }
 
   /**
-   * The others see a shared window until something else is chosen, and nothing
-   * of a shared screen, because the panel is on it.
+   * The others see what is shared until something else is chosen. Of a shared
+   * screen they see nothing while the panel is on it, and no sooner: its page can
+   * take long to start.
    */
   async #change(share: Share): Promise<void> {
     if (share.isChanging || !this.#goesOn(share)) return;
     share.isChanging = true;
-    const hides = share.choice?.id.startsWith('screen:') === true;
-    const mayAsk = !hides || (await this.#hide(share));
-    const choice =
-      mayAsk && this.#goesOn(share)
-        ? await this.#askForChoice(null, share)
-        : null;
+    const isScreen = share.choice?.id.startsWith('screen:') === true;
+    let hides = false;
+    const opening = setTimeout(
+      () => share.toolbar?.say(this.#text.shareOpening, OPEN_MS),
+      OPENING_MS
+    );
+    const answer = await this.#askForChoice(null, share, async () => {
+      if (!this.#goesOn(share)) return false;
+      hides = isScreen;
+      if (hides && !(await this.#hide(share))) return false;
+      clearTimeout(opening);
+      share.toolbar?.say('');
+      return this.#goesOn(share);
+    });
+    clearTimeout(opening);
+    const choice = answer === 'failed' ? null : answer;
     if (!choice && hides) {
-      if (mayAsk) await new Promise((resolve) => setTimeout(resolve, SHOW_MS));
+      await new Promise((resolve) => setTimeout(resolve, SHOW_MS));
       if (this.#goesOn(share)) share.contents.send('share:show');
     }
     share.isChanging = false;
-    if (!choice || !this.#goesOn(share)) return;
+    if (!this.#goesOn(share)) return;
+    if (answer === 'failed') share.toolbar?.say(this.#text.shareNotChanged);
+    if (!choice) return;
     const { contents } = share;
     this.#setNext({ contents, choice, until: Date.now() + NEXT_MS });
     contents.send('share:again');
