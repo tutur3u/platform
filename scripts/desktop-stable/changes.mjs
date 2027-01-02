@@ -69,7 +69,6 @@ const OWN = [
 export const NEW_SINCE_111 = [
   'mira-messages',
   'mira-message-box',
-  'meet-share-screen',
   'records-edit',
   'memories-edit',
   'projects-manage',
@@ -77,6 +76,8 @@ export const NEW_SINCE_111 = [
   'says-it-was-updated',
   'lock-after-a-day',
   'chat-details-stay',
+  'update-notice-only-when-needed',
+  'update-password-again',
 ];
 /** Changes of the source that are true here as they stand. */
 const KEPT = [

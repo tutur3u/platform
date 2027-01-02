@@ -1,17 +1,18 @@
 // Usage: cleanup.mjs, with ARTIFACT_IDS and JOB_RESULTS as JSON, or
 // `GITHUB_RUN_ID=RUN cleanup.mjs kept` by a person, only after checking the
 // signing run and all its repeats for a successful receipt or an active run.
-// Deletes the private files of this run and looks at each of them again. With a
-// receipt the release stays and the successor goes. When both were signed and
-// only a check failed, both stay locked, so that the checks can be repeated
-// without another signing. Only a person with written authorization may
-// remove the pair by hand with `kept`.
+// Deletes the private files of this run and looks at each of them again. Once
+// both were signed, they stay locked: after a receipt, because the trial on
+// fresh Macs updates to the successor, and after a failed check, so that the
+// checks can be repeated without another signing. GitHub expires the successor
+// after two days. Only a person with written authorization may remove the
+// pair of a failed run by hand with `kept`.
 // Otherwise no app stays. It runs from the commit that started the run, may run again after a
 // failure and works after every limit, but a late end is red.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { requestFrom, OLDER, RELEASE, SUCCESSOR } from './contract.mjs';
+import { IDLE_CASES, requestFrom, SUCCESSOR, UPGRADES } from './contract.mjs';
 import { ask, assertNotPublic } from './not-public.mjs';
 import { assertApproval } from './one-off.mjs';
 import { lostMac, RECEIPT, recheckRuns } from './signed-run.mjs';
@@ -40,24 +41,17 @@ export function filesOf(run) {
       ])
     ),
     ...Object.fromEntries(
-      [...Object.keys(OLDER), RELEASE.version].map((from) => [
-        `stable-pictures-${from}-${run}`,
-        'upgrade',
-      ])
+      UPGRADES.map((from) => [`stable-pictures-${from}-${run}`, 'upgrade'])
     ),
     ...Object.fromEntries(
-      ['draft', 'answer', 'clean'].map((one) => [
-        `stable-pictures-idle-${one}-${run}`,
-        'idle',
-      ])
+      IDLE_CASES.map((one) => [`stable-pictures-idle-${one}-${run}`, 'idle'])
     ),
     [`stable-receipt-${run}`]: 'receipt',
   };
 }
 
-/** What a failed check leaves. Somebody who cancels a run wants it all gone. */
+/** Both signed files. Somebody who cancels a run wants it all gone. */
 export const keptOf = (run, results) =>
-  results.receipt !== 'success' &&
   results.sign === 'success' &&
   results.permit === 'success' &&
   !Object.values(results).includes('cancelled')
@@ -66,15 +60,12 @@ export const keptOf = (run, results) =>
 
 /** What may not stay. Pictures are locked and show made-up entries only. */
 export function doomedOf(run, results) {
-  const always = [
+  const kept = keptOf(run, results);
+  if (results.receipt === 'success') kept.push(`stable-receipt-${run}`);
+  return [
     `stable-unsigned-release-${run}`,
     `stable-unsigned-successor-${run}`,
     `stable-candidate-successor-${run}`,
-  ];
-  if (results.receipt === 'success') return always;
-  const kept = keptOf(run, results);
-  return [
-    ...always,
     `stable-candidate-release-${run}`,
     `stable-receipt-${run}`,
   ].filter((name) => !kept.includes(name));
@@ -275,7 +266,11 @@ async function afterRun() {
   );
   for (const { id, name } of deleted) console.log(`Gone: ${name} (${id})`);
   for (const name of keptOf(GITHUB_RUN_ID, results))
-    console.log(`Kept without a receipt, not for publishing: ${name}`);
+    console.log(
+      results.receipt === 'success'
+        ? `Kept: ${name}`
+        : `Kept without a receipt, not for publishing: ${name}`
+    );
   await assertNotPublic(ask);
   console.log(`The website does not have ${SUCCESSOR.version}`);
   // Even a missing or expired approval must not prevent deletion.

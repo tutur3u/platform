@@ -11,7 +11,7 @@ import {
   checkReceipt,
   readBuild,
 } from '../desktop-publish/proof.mjs';
-import { RECHECK_LIMITS, RELEASE, SUCCESSOR } from './contract.mjs';
+import { IDLE_CASES, RECHECK_LIMITS, RELEASE, SUCCESSOR } from './contract.mjs';
 import { APP_TREE } from './release-source.mjs';
 import { repeatReceipt } from './recheck-receipt.mjs';
 import {
@@ -24,7 +24,7 @@ import {
 } from './recheck.mjs';
 import { assertSigned, RECHECK, SIGNING, TRIALS } from './signed-run.mjs';
 
-const now = () => Date.parse('2027-01-03T07:00:00Z');
+const now = () => Date.parse('2027-01-04T07:00:00Z');
 const tools = 'c'.repeat(40);
 const head = 'd'.repeat(40);
 const signing = {
@@ -71,7 +71,7 @@ const approval = {
     tools_sha: tools,
     result: 'yes',
   })),
-  valid_from: '2027-01-03T06:00:00Z',
+  valid_from: '2027-01-04T06:00:00Z',
   until: RECHECK_LIMITS,
 };
 const green = Object.fromEntries(RECHECKS.map((name) => [name, 'success']));
@@ -117,10 +117,10 @@ const report = (run, names) => ({
         : 'success',
     completed_at:
       run !== origin
-        ? '2027-01-03T08:00:00Z'
+        ? '2027-01-04T08:00:00Z'
         : name === made.at(-1)
-          ? '2027-01-02T12:00:00Z'
-          : '2027-01-02T11:00:00Z',
+          ? '2027-01-03T12:00:00Z'
+          : '2027-01-03T11:00:00Z',
   })),
 });
 const publish = {
@@ -153,9 +153,9 @@ function fixture(change = () => {}) {
     RELEASE_APPROVAL_ID: digest(text),
     RELEASE_RECHECK: text,
     JOB_RESULTS: JSON.stringify(green),
-    DRAFT_FINDINGS: '[]',
-    CLEAN_FINDINGS: '[]',
-    ANSWER_FINDINGS: '[]',
+    ...Object.fromEntries(
+      IDLE_CASES.map((one) => [`${one.toUpperCase()}_FINDINGS`, '[]'])
+    ),
   };
   const own = {
     ...origin,
@@ -172,7 +172,7 @@ function fixture(change = () => {}) {
     id: Number(file.id),
     expired: false,
     workflow_run: { id: 10 },
-    expires_at: '2027-01-04T11:59:00Z',
+    expires_at: '2027-01-05T11:59:00Z',
   }));
   const signed = report(origin, [
     ...common,
@@ -235,7 +235,7 @@ test('the complete signing record and exact approval admit a fresh run', async (
   const { gate, env } = fixture();
   await gate('admit');
   const facts = await gate();
-  assert.equal(facts.deadline, Date.parse('2027-01-04T11:59:00Z'));
+  assert.equal(facts.deadline, Date.parse('2027-01-05T11:59:00Z'));
   const out = outputsOf(env.RELEASE_RECHECK, facts);
   for (const part of ['release', 'successor'])
     for (const key of ['id', 'tar', 'sealed'])
@@ -418,11 +418,11 @@ test('the earlier of the later signing plus 48 hours, artifact expiry and the ap
     ...RELEASE,
     source,
   });
-  assert.equal(original.deadline, Date.parse('2027-01-04T12:00:00Z'));
-  f.files[1].expires_at = '2027-01-04T10:59:59Z';
+  assert.equal(original.deadline, Date.parse('2027-01-05T12:00:00Z'));
+  f.files[1].expires_at = '2027-01-05T10:59:59Z';
   await assert.rejects(f.gate());
   const late = fixture();
-  for (const job of late.signed.jobs) job.completed_at = '2027-01-02T10:00:00Z';
+  for (const job of late.signed.jobs) job.completed_at = '2027-01-03T10:00:00Z';
   await assert.rejects(late.gate());
   for (const limit of ['try', 'close']) {
     const end = Date.parse(RECHECK_LIMITS[limit]);
@@ -437,7 +437,7 @@ test('the earlier of the later signing plus 48 hours, artifact expiry and the ap
   );
   await assert.rejects(
     fixture((v) => {
-      v.until.close = '2027-01-05T00:00:00Z';
+      v.until.close = '2027-01-06T00:00:00Z';
     }).gate()
   );
   let calls = 0;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {
   CHECKS,
-  OLDER,
+  IDLE_CASES,
   RELEASE,
+  UPGRADES,
   WITHDRAWN,
 } from '../desktop-stable/contract.mjs';
 import { receiptFrom } from '../desktop-stable/receipt.mjs';
@@ -173,10 +174,8 @@ export function checkBuild(run, report, value, repeat) {
     'Confirm the approval before the checks',
     'Write the receipt',
     'Delete the private files',
-    ...[...Object.keys(OLDER), RELEASE.version].map(
-      (v) => 'From ' + v + ' to the next version'
-    ),
-    ...['draft', 'answer', 'clean'].map((s) => 'Idle update with ' + s),
+    ...UPGRADES.map((v) => 'From ' + v + ' to the next version'),
+    ...IDLE_CASES.map((s) => 'Idle update with ' + s),
   ];
   assert.deepEqual(names.sort(), expected.sort());
 }

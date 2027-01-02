@@ -54,6 +54,12 @@ export const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 /** Whole seconds, as the approvals want it. */
 const secondOf = (time) =>
   new Date(time).toISOString().replace(/\.\d{3}Z$/u, 'Z');
+/** A repetition ends before the signed files go, with an hour for its receipt. */
+function repeatUntil(deadline) {
+  const close = Math.min(Date.parse(RECHECK_LIMITS.close), deadline);
+  const last = Math.min(Date.parse(RECHECK_LIMITS.try), close - 60 * MINUTE);
+  return { try: secondOf(last), close: secondOf(close) };
+}
 const reviewsOf = (reviewers, request, more = {}) =>
   reviewers.map((reviewer) => ({
     reviewer,
@@ -86,7 +92,7 @@ export function oneOffText({ tools, claim, reviewers }, now = Date.now()) {
   return text;
 }
 
-/** `facts` are `signing`, `tools_changed`, `failed` and `earlier`. */
+/** `facts` are `signing`, `tools_changed`, `failed`, `earlier` and `deadline`. */
 export function recheckText(
   { tools, claim, reason, reviewers, facts },
   now = Date.now(),
@@ -110,7 +116,7 @@ export function recheckText(
     reason,
     earlier: facts.earlier,
     valid_from: secondOf(now),
-    until: RECHECK_LIMITS,
+    until: repeatUntil(facts.deadline),
   };
   const reviews = reviewsOf(reviewers, request, {
     decision_sha256: sha256(JSON.stringify(value)),
@@ -205,6 +211,10 @@ async function signingOf(run) {
     )
   );
   const claim = assertSigner(found, jobs, run, SOURCE);
+  const made = ['release', 'successor'].map((part) => {
+    const name = `stable-candidate-${part}-${run}`;
+    return [part, files.artifacts.find((one) => one.name === name)];
+  });
   const logs = jobs.jobs
     .filter(({ name }) => name.startsWith('Sign and notarize'))
     .map(({ id }) => api(`actions/jobs/${id}/logs`))
@@ -216,26 +226,25 @@ async function signingOf(run) {
     claim_id: claim,
     approval_id: saidIn(logs, 'RELEASE_APPROVAL_ID'),
     files: Object.fromEntries(
-      ['release', 'successor'].map((part) => {
-        const name = `stable-candidate-${part}-${run}`;
-        const file = files.artifacts.find((one) => one.name === name);
-        return [
-          part,
-          {
-            id: String(file?.id),
-            tar: saidIn(logs, `${part}_tar`),
-            sealed: saidIn(logs, `${part}_sealed`),
-          },
-        ];
-      })
+      made.map(([part, file]) => [
+        part,
+        {
+          id: String(file?.id),
+          tar: saidIn(logs, `${part}_tar`),
+          sealed: saidIn(logs, `${part}_sealed`),
+        },
+      ])
     ),
   };
-  return { found, jobs, signing };
+  const gone = Math.min(
+    ...made.map(([, file]) => Date.parse(file?.expires_at))
+  );
+  return { found, jobs, signing, gone };
 }
 
 async function factsFor(run, tools) {
-  const { found, jobs, signing } = await signingOf(run);
-  const { failed } = assertSigned(found, jobs, {
+  const { found, jobs, signing, gone } = await signingOf(run);
+  const { failed, deadline: kept } = assertSigned(found, jobs, {
     ...{ id: run, dispatch: signing.dispatch_sha, ...RELEASE },
     ...{ claim: signing.claim_id, source: SOURCE },
   });
@@ -250,7 +259,8 @@ async function factsFor(run, tools) {
     run,
     { run: null, files: {} }
   );
-  return { signing, failed, earlier, tools_changed };
+  const deadline = Math.min(kept, gone);
+  return { signing, failed, earlier, tools_changed, deadline };
 }
 
 /** The sums that a trial of a public version has said about what it opened. */

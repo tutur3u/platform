@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   assertNotPublic,
@@ -53,18 +54,25 @@ const ask = (files, change = {}, answer = undefined) => {
 };
 const namesIn = (left) => [...left.values()].map(({ name }) => name).sort();
 
-test('the release and its receipt stay after a green run, and pictures', async () => {
+test('both signed files, the receipt and pictures stay after a green run', async () => {
   const { left, done } = ask(all);
-  assert.equal((await done).length, 3);
+  assert.equal((await done).length, 2);
   assert.deepEqual(namesIn(left), [
     'stable-candidate-release-42',
+    // The trial on fresh Macs comes after this run and updates to it.
+    'stable-candidate-successor-42',
     'stable-pictures-1.0.0-42',
     'stable-pictures-1.0.3-42',
     'stable-pictures-1.1.0-42',
     'stable-pictures-1.1.1-42',
+    'stable-pictures-1.1.1-idle-42',
+    'stable-pictures-1.1.1-quit-42',
+    'stable-pictures-1.1.1-reopen-42',
+    'stable-pictures-1.1.1-restart-42',
     'stable-pictures-1.1.2-42',
     'stable-pictures-idle-answer-42',
     'stable-pictures-idle-clean-42',
+    'stable-pictures-idle-deleted-42',
     'stable-pictures-idle-draft-42',
     'stable-receipt-42',
   ]);
@@ -73,6 +81,32 @@ test('the release and its receipt stay after a green run, and pictures', async (
 const candidates = ['release', 'successor'].map(
   (part) => `stable-candidate-${part}-42`
 );
+const workflow = (name) =>
+  readFileSync(
+    new URL(`../../.github/workflows/${name}.yaml`, import.meta.url),
+    'utf8'
+  );
+test('a green first run keeps all that the trial on fresh Macs downloads, locked', async () => {
+  const wanted = [
+    ...workflow('desktop-stable-place').matchAll(/artifact-ids: (.+)/gu),
+  ].map(([, from]) => {
+    const [, part] = /^\$\{\{ inputs\.(\w+)_id \}\}$/u.exec(from) ?? [];
+    return `stable-candidate-${part}-42`;
+  });
+  assert.deepEqual([...new Set(wanted)].sort(), candidates);
+  const { left, done } = ask(all);
+  await done;
+  const names = namesIn(left);
+  for (const name of wanted) assert.ok(names.includes(name), `${name} is gone`);
+  assert.ok(!names.some((name) => name.includes('unsigned')));
+  // What stays under these names is only the folder with the encrypted copy.
+  const [, upload] =
+    workflow('desktop-stable-one-off').match(
+      /name: stable-candidate-\$\{\{ matrix\.part \}\}-\$\{\{ github\.run_id \}\}\n +path: (.+)\n/u
+    ) ?? [];
+  assert.equal(upload, '${{ runner.temp }}/sealed/');
+});
+
 test('a failed check leaves both signed files, and nothing else', async () => {
   for (const change of [
     { receipt: 'failure' },
@@ -84,7 +118,7 @@ test('a failed check leaves both signed files, and nothing else', async () => {
     const names = namesIn(left).filter((name) => !name.includes('pictures'));
     assert.deepEqual(names, candidates);
   }
-  assert.deepEqual(keptOf(run, green), []);
+  assert.deepEqual(keptOf(run, green), candidates);
 });
 
 test('no app stays when it was not signed or somebody stopped the run', async () => {
@@ -166,7 +200,7 @@ test('a missing list or number is no proof', async () => {
   const unlisted = ask(all, {}, lost);
   await assert.rejects(unlisted.done, /may still be there/u);
   // What is known goes even then.
-  assert.ok(!namesIn(unlisted.left).some((name) => name.includes('successor')));
+  assert.ok(!namesIn(unlisted.left).some((name) => name.includes('unsigned')));
   const short = (method, path) =>
     path.includes('/runs/')
       ? { status: 200, value: { total_count: 9, artifacts: [] } }
@@ -185,7 +219,7 @@ test('a deletion that fails once is repeated, and one that lasts is red', async 
   };
   const { left, done } = ask(all, {}, once);
   await done;
-  assert.ok(!namesIn(left).some((name) => name.includes('successor')));
+  assert.ok(!namesIn(left).some((name) => name.includes('unsigned')));
   const never = (method) =>
     method === 'DELETE' ? { status: 403, value: null } : null;
   await assert.rejects(ask(all, {}, never).done, /may still be there/u);
@@ -279,7 +313,7 @@ test('a second attempt finishes what the first one began', async () => {
   await assert.rejects(ask(rest).done, /was never there/u);
   const { left, done } = ask(rest, { attempt: '2' });
   await done;
-  assert.ok(!namesIn(left).some((name) => name.includes('successor')));
+  assert.ok(!namesIn(left).some((name) => name.includes('unsigned')));
 });
 
 test('unknown, renamed and doubled files are red', async () => {
@@ -287,7 +321,7 @@ test('unknown, renamed and doubled files are red', async () => {
   const { left, done } = ask([...all, more]);
   await assert.rejects(done, /unknown file/u);
   assert.ok(left.has('900'));
-  const twin = { id: 901, name: 'stable-candidate-successor-42' };
+  const twin = { id: 901, name: 'stable-unsigned-successor-42' };
   const doubled = ask([...all, twin]);
   await assert.rejects(doubled.done, /there twice/u);
   assert.ok(!doubled.left.has('901'));

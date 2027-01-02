@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { filesOf } from './cleanup.mjs';
-import { CHECKS, OLDER, RELEASE } from './contract.mjs';
+import { CHECKS, UPGRADES } from './contract.mjs';
 
 const workflow = readFileSync(
   new URL(
@@ -349,10 +349,10 @@ test('the private successor is made once, checked and never kept for long', () =
       `stable-unsigned-${part}`,
       `stable-candidate-${part}`,
     ]),
-    ...[...Object.keys(OLDER), RELEASE.version].map(
-      (from) => `stable-pictures-${from}`
+    ...UPGRADES.map((from) => `stable-pictures-${from}`),
+    ...['draft', 'answer', 'clean', 'deleted'].map(
+      (one) => `stable-pictures-idle-${one}`
     ),
-    ...['draft', 'answer', 'clean'].map((one) => `stable-pictures-idle-${one}`),
     'stable-receipt',
   ].map((name) => `${name}-\${{ github.run_id }}`);
   assert.deepEqual([...names].sort(), made.sort());
@@ -371,10 +371,19 @@ test('the private successor is made once, checked and never kept for long', () =
 });
 
 test('each older version is replaced on a Mac of its own', () => {
-  assert.match(
-    jobs.upgrade,
-    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0', '1\.1\.1', '1\.1\.2'\]$/mu
-  );
+  const all = [
+    ...['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2'],
+    ...['1.1.1-restart', '1.1.1-quit', '1.1.1-idle', '1.1.1-reopen'],
+  ];
+  assert.deepEqual(UPGRADES, all);
+  const list = all.map((from) => `'${from}'`).join(', ');
+  assert.ok(jobs.upgrade.includes(`\n        from: [${list}]\n`));
+  // These have no start without a network and no way back of their own.
+  for (const text of ['use.mjs offline', 'use.mjs back'])
+    assert.match(
+      steps('upgrade')[at('upgrade', text)],
+      /^ {8}if: .*!contains\(matrix\.from, '-'\)/mu
+    );
   assert.match(jobs.upgrade, /^ {6}fail-fast: false$/mu);
   const order = [
     'use.mjs check',
@@ -397,7 +406,10 @@ test('each older version is replaced on a Mac of its own', () => {
 test('fresh Macs check both signed files before each idle case', () => {
   assert.match(jobs.idle, /^ {4}runs-on: macos-26$/mu);
   assert.match(jobs.idle, /^ {6}fail-fast: false$/mu);
-  assert.match(jobs.idle, /^ {8}scenario: \[draft, answer, clean\]$/mu);
+  assert.match(
+    jobs.idle,
+    /^ {8}scenario: \[draft, answer, clean, deleted\]$/mu
+  );
   assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.2'$/mu);
   assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
   assert.doesNotMatch(

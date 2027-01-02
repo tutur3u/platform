@@ -109,18 +109,22 @@ test('a hidden match is captured before input and remains a distinct finding', a
     assert.deepEqual(report[0].position, match.position);
     assert.ok(report[0].proof);
     verifyFindings({
+      deleted: [],
       clean: report,
       draft: [],
       answer: [...report, ANSWER_FINDING],
     });
     assert.throws(() =>
       verifyFindings({
+        deleted: [],
         clean: [],
         draft: [],
         answer: [ANSWER_FINDING, ...report],
       })
     );
-    assert.throws(() => verifyFindings({ clean: report, draft: [] }));
+    assert.throws(() =>
+      verifyFindings({ deleted: [], clean: report, draft: [] })
+    );
     // No input or repeated screen capture during the quiet interval.
     await trial.run({ preparing: false, previous, probe: null });
     assert.deepEqual(trial.pictures, [0]);
@@ -457,7 +461,12 @@ test('a clipped match needs the entire intersection for all five hits', async ()
   assert.deepEqual(previous, [clipped]);
   const report = findingsOf(previous);
   assert.match(report[0].proof, /five points/u);
-  verifyFindings({ clean: report, draft: [], answer: [ANSWER_FINDING] });
+  verifyFindings({
+    deleted: [],
+    clean: report,
+    draft: [],
+    answer: [ANSWER_FINDING],
+  });
   for (const change of [
     { sampled: [] },
     { chatHits: 4 },
@@ -471,6 +480,7 @@ test('a clipped match needs the entire intersection for all five hits', async ()
     await stops(trial({ ...clipped, ...change }), 'match uncertain');
     assert.throws(() =>
       verifyFindings({
+        deleted: [],
         clean: [{ ...report[0], ...change }],
         draft: [],
         answer: [ANSWER_FINDING],
@@ -505,7 +515,12 @@ test('no part in the window or on screen needs separate evidence', async () => {
     assert.match(report[0].finding, /outside the visible window/u);
     assert.match(report[0].proof, /No part/u);
     assert.doesNotMatch(report[0].proof, /five points/u);
-    verifyFindings({ clean: [], draft: report, answer: [ANSWER_FINDING] });
+    verifyFindings({
+      deleted: [],
+      clean: [],
+      draft: report,
+      answer: [ANSWER_FINDING],
+    });
     assert.throws(() => findingsOf([{ ...row, position: match.position }]));
     await stops(scene({ ...reading, matches: [row] }), 'click', {
       probe: null,

@@ -7,7 +7,7 @@ export const LABELS = [
   'Sign in to continue',
 ];
 export const RULE =
-  'Only before the first input proof in prepare(), allow up to 10 seconds for the question field to come to the front. Log every reading and elapsed time. After a complete reading, read again only with fieldHit false and no visible match. An uncertain match in such a reading is logged and decides nothing. A visible match stops immediately. An incomplete reading decides nothing and may be read again, also in arm() and during idle observation, for up to 5 seconds. It never extends the 10 seconds. If no complete reading comes in that time, the trial stops. Timeout means NOT TESTED. Apply the full rule as soon as the field is in front. Apart from an incomplete reading, never retry the visibility check in arm() or during idle observation. In the deciding reading a match that is proven hidden may continue. Everything else stops. Ask for the question field centre three times in one reading, waiting 0.3 seconds between calls. Discard the first answer. If the second or third answer is missing or they identify different elements, the reading is incomplete. Judge only the third answer. Accept only the field itself or a hit whose accessibility parents reach that same field. A broken chain or unknown role counts as covered. On a miss log only the hit and parent roles for that path. Each match must belong to a page other than Chat. Intersect its bounds with those of its window and the single screen. Require Chat in front at the centre and four corners of the intersection. Record an empty intersection separately with all three bounds. Require a real click, keyboard focus, typing and clearing in that field. After each click, typed character and deletion in the input proof, check focus and the exact expected value in the named question field every 0.2 seconds for up to 5 seconds per input. Apply the same check for an empty field after the final activity key in the clean case. The app must be in front in the same reading. Never repeat the input. Lock a picture of each complete reading with a match during preparation. Record every match in the deciding reading as a finding.';
+  'Only before the first input proof in prepare(), allow up to 10 seconds for the question field to come to the front. Log every reading and elapsed time. After a complete reading, read again only with fieldHit false and no visible match. An uncertain match in such a reading is logged and decides nothing. A visible match stops immediately. An incomplete reading decides nothing and may be read again, also in arm() and during idle observation, for up to 5 seconds. It never extends the 10 seconds. If no complete reading comes in that time, the trial stops. Timeout means NOT TESTED. Apply the full rule as soon as the field is in front. Apart from an incomplete reading, never retry the visibility check in arm() or during idle observation. In the deciding reading a match that is proven hidden may continue. Everything else stops. Ask for the question field centre three times in one reading, waiting 0.3 seconds between calls. Discard the first answer. If the second or third answer is missing or they identify different elements, the reading is incomplete. Judge only the third answer. Accept only the field itself or a hit whose accessibility parents reach that same field. A broken chain or unknown role counts as covered. On a miss log only the hit and parent roles for that path. Each match must belong to a page other than Chat. Intersect its bounds with those of its window and the single screen. Require Chat in front at the centre and four corners of the intersection. Record an empty intersection separately with all three bounds. Require a real click, keyboard focus, typing and clearing in that field. After each click, typed character and deletion in the input proof, check focus and the exact expected value in the named question field every 0.2 seconds for up to 5 seconds per input. Apply the same check for an empty field after the final activity key in the clean and deleted cases. The app must be in front in the same reading. Never repeat the input. Lock a picture of each complete reading with a match during preparation. Record every match in the deciding reading as a finding.';
 const FINDING = 'text of another page is still readable behind the chat';
 
 const rectangle = (box) =>
@@ -267,11 +267,17 @@ export const ANSWER_FINDING = Object.freeze({
 });
 
 export function verifyFindings(reports) {
-  assert.deepEqual(Object.keys(reports).sort(), ['answer', 'clean', 'draft']);
+  assert.deepEqual(Object.keys(reports).sort(), [
+    'answer',
+    'clean',
+    'deleted',
+    'draft',
+  ]);
   assert.deepEqual(reports.answer.at(-1), ANSWER_FINDING);
   for (const report of [
     reports.draft,
     reports.clean,
+    reports.deleted,
     reports.answer.slice(0, -1),
   ]) {
     const rows = report.map(({ finding, proof, ...row }) => row);

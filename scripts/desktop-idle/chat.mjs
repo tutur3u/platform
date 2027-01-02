@@ -10,11 +10,19 @@ import {
   writing,
 } from './proof.mjs';
 
-export async function chatOf(started) {
+/** `project` is the one that Chat shows, if it is not the first. */
+export async function chatOf(started, project) {
   const session = await until(120, () => sessionNow(started, NEWER));
   need(session, 'The signed engine of this start is missing', NOT_TESTED);
   const get = async (path) => {
-    const { status, value } = await call(session, 'GET', path, undefined, 4000);
+    const { status, value } = await call(
+      session,
+      'GET',
+      path,
+      undefined,
+      4000,
+      project
+    );
     if (missingChat(path, status)) return null;
     need(
       status === 200 && value !== null,
