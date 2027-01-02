@@ -24,3 +24,21 @@ export function checkOwnerSwitches(env) {
   )
     throw new Error('Incomplete owner delivery settings');
 }
+
+// GitHub fixes the value of every repository variable when a run starts, and a
+// workflow token cannot read variables. This tag is the switch that a running
+// job can read: while it exists, delivery is on.
+export const DELIVERY_TAG = 'tags/switch/canary-owner-on';
+
+/** Reads the switch now. A missing tag or any unclear answer stops delivery. */
+export async function requireDelivery(read) {
+  let answer;
+  try {
+    answer = await read('git/ref/' + DELIVERY_TAG);
+  } catch {
+    // Reported below like a missing tag.
+  }
+  if (answer?.ref === 'refs/' + DELIVERY_TAG) return;
+  console.error('Owner delivery is switched off, or its switch is unreadable');
+  throw new Error('Owner delivery is off');
+}

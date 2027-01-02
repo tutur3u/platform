@@ -655,7 +655,7 @@ Scheduled admission caps GitHub API requests at 120 and numbering at 102 after
 selection, with one Vietnam-day page. Register reads use up to 13 requests per
 check when older active runs must be checked separately. Comparing different commits
 can require a Git fetch. For two ticks and one build, budget 476 requests with delivery
-and receiver off, 570 with receiver only, or 810 with delivery on. Delayed or external
+and receiver off, 570 with receiver only, or 814 with delivery on. Delayed or external
 arrivals can raise hourly use. Workflows share the repository's 1,000-request hourly quota.
 An older green source requires matching release inputs. List computed paths in
 `ci-green.mjs`. Deployments locate earlier signing and approval jobs. Assisted builds
@@ -669,8 +669,28 @@ timeout. Added reviewers can hold the queue until about two days of ticks fill i
 Give withdrawals a route past waiting ticks. If a manual Canary was cancelled before
 runner assignment, ticks can refuse for two hours. For an approval cancelled before starting,
 verify it never wrote, reconcile the feed and device receipt, and use a fresh manual Canary.
-To stop, disable and read back `CANARY_OWNER_ENABLED`, pause the clock, reject approvals
-and reconcile outcomes before clearing `CANARY_CLOCK_ENABLED`.
+To stop, delete the delivery tag, disable and read back `CANARY_OWNER_ENABLED`, pause the
+clock, reject approvals and reconcile outcomes before clearing `CANARY_CLOCK_ENABLED`.
+
+A run keeps the values that the repository variables had when it started, so
+`CANARY_OWNER_ENABLED` stops only later runs. The tag `switch/canary-owner-on` also stops
+a run in progress. The approval job reads it right before the signing step, right before
+the publishing step and again right before it replaces the feed. A missing tag or an
+unclear answer stops delivery. Withdrawals do not need the tag. Both switches must be on
+for a delivery. Only administrators can create or delete this tag.
+
+```bash
+# Stop, also for a run in progress
+gh api -X DELETE repos/tutur3u/platform/git/refs/tags/switch/canary-owner-on
+# Allow delivery
+gh api repos/tutur3u/platform/git/refs -f ref=refs/tags/switch/canary-owner-on \
+  -f sha="$(gh api repos/tutur3u/platform/commits/main --jq .sha)"
+# Read: 404 means off
+gh api repos/tutur3u/platform/git/ref/tags/switch/canary-owner-on --jq .ref
+```
+
+A stop before the publishing step needs no reconciliation. One inside that step counts
+as an uncertain delivery, so reconcile the feed before the next run.
 
 ### Isolated signing trial
 
