@@ -74,6 +74,11 @@ export function PostApprovalActions({
     await queryClient.invalidateQueries({
       queryKey: ['workspace-posts', wsId],
     });
+    // Approving a result can approve its class post too, which changes what
+    // parents can receive for every student of that post.
+    await queryClient.invalidateQueries({
+      queryKey: ['parent-app', wsId],
+    });
     if (onCompleted) {
       await onCompleted();
     } else {

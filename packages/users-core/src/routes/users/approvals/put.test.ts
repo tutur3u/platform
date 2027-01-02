@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  approvePendingPost: vi.fn(),
+  approvePendingPosts: vi.fn(),
   createAdminClient: vi.fn(),
   getPermissions: vi.fn(),
   getWorkspaceUserLinkForUser: vi.fn(),
@@ -10,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   privateRpc: vi.fn(),
   updatePostCheck: vi.fn(),
   verifySecret: vi.fn(),
+}));
+
+vi.mock('../../../lib/approve-pending-post', () => ({
+  approvePendingPost: mocks.approvePendingPost,
+  approvePendingPosts: mocks.approvePendingPosts,
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -60,6 +67,8 @@ const reviewedCheck = {
     group_id: 'group-1',
     homework_content: [homeworkItem],
     notes: null,
+    post_approval_status: 'APPROVED',
+    review_revision: 7,
     title: 'Unit 1',
   },
   user_id: 'recipient-1',
@@ -71,6 +80,7 @@ describe('Contacts approval mutation handler', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.approvePendingPost.mockResolvedValue(true);
     mocks.normalizeWorkspaceId.mockResolvedValue('workspace-1');
     mocks.getPermissions.mockResolvedValue({
       containsPermission: (permission: string) =>
@@ -233,6 +243,28 @@ describe('Contacts approval mutation handler', () => {
   it('approves the content the approver saw, on that revision only', async () => {
     expect((await decide({ reviewed })).status).toBe(200);
     expect(updateBuilder.eq).toHaveBeenCalledWith('review_revision', 4);
+  });
+
+  it('approves the post together with the result, and never on a rejection', async () => {
+    expect((await decide({ reviewed })).status).toBe(200);
+    expect(mocks.approvePendingPost).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'post-1',
+      reviewedCheck.user_group_posts,
+      'workspace-user-1'
+    );
+    mocks.approvePendingPost.mockClear();
+    mocks.updatePostCheck.mockResolvedValue({ data: [], error: null });
+    await decide({ action: 'reject', reason: 'Fix it', reviewed });
+    expect(mocks.approvePendingPost).not.toHaveBeenCalled();
+  });
+
+  it('leaves the result pending when its post changed meanwhile', async () => {
+    mocks.approvePendingPost.mockResolvedValue(false);
+    const response = await decide({ reviewed });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ code: 'post_changed' });
+    expect(update).not.toHaveBeenCalled();
   });
 
   it.each([

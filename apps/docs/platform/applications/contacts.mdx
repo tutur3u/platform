@@ -293,8 +293,11 @@ selected child and opens each one with its class records.
 - **Staff preview:** Contacts shows the parts of a report in the order, words and
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
-- **Approval:** a class post appears once it is approved, or once this student's
-  result on it is, because the approvals page decides on both together. When expanded editing and post
+- **Approval:** a class post appears once it is approved. Approving one student's
+  result also approves the pending post it belongs to, because the approver
+  decides on both together; **Approve all** does the same for every post it
+  covers. A rejected post stays rejected, and rejecting or unapproving a result
+  leaves the post as it is. When expanded editing and post
   approval are on and the editor lacks `approve_posts`, changing a post puts it and
   its results back to pending; changing one student's comment or homework puts
   back that result only. Reports the family already has keep their copy.

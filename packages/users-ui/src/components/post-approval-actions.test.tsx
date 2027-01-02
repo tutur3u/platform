@@ -112,6 +112,24 @@ describe('PostApprovalActions marker state', () => {
     ).toBeDefined();
   });
 
+  it('reads the parent app status again, as the post may be approved too', async () => {
+    const { client } = renderActions(
+      <PostApprovalActions
+        approvalStatus="PENDING"
+        itemId="post-1:user-1"
+        wsId="workspace-1"
+      />
+    );
+    const status = ['parent-app', 'workspace-1', ['daily/post-1/user-2']];
+    client.setQueryData(status, []);
+
+    fireEvent.click(screen.getByRole('button', { name: 'actions.approve' }));
+
+    await waitFor(() =>
+      expect(client.getQueryState(status)?.isInvalidated).toBe(true)
+    );
+  });
+
   it('reconciles its marker when refreshed server props change', async () => {
     const { rerender, client } = renderActions(
       <PostApprovalActions

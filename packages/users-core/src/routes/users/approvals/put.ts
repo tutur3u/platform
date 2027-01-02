@@ -2,6 +2,10 @@ import {
   hasReportFeedback,
   REPORT_FEEDBACK_REQUIRED,
 } from '../../../features/reports/report-feedback';
+import {
+  approvePendingPost,
+  approvePendingPosts,
+} from '../../../lib/approve-pending-post';
 import { postReviewDigest } from '../../../lib/post-review-digest';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -22,7 +26,7 @@ import {
   type ApprovalRouteParams,
   cancelQueuedPostEmails,
   hasPostEmailBeenSent,
-  type PostApprovalCheckWithGroup,
+  type PendingPostCheck,
   parsePostApprovalItemId,
   type ReviewedPostCheck,
 } from './shared';
@@ -95,7 +99,7 @@ async function getPostCheckInWorkspace(
     .schema('private')
     .from('user_group_post_checks')
     .select(
-      'post_id, user_id, approval_status, is_completed, notes, homework_results, review_revision, user_group_posts!inner(title, content, notes, homework_content, group_id, workspace_user_groups!inner(ws_id))'
+      'post_id, user_id, approval_status, is_completed, notes, homework_results, review_revision, user_group_posts!inner(title, content, notes, homework_content, post_approval_status, review_revision, group_id, workspace_user_groups!inner(ws_id))'
     )
     .eq('post_id', parsedItem.postId)
     .eq('user_id', parsedItem.userId)
@@ -299,6 +303,17 @@ export async function handlePutApprovalsRequest(
         ) {
           return NextResponse.json(POST_CHANGED, { status: 409 });
         }
+        if (
+          action === 'approve' &&
+          !(await approvePendingPost(
+            sbAdmin,
+            postCheck.parsedItem.postId,
+            item.user_group_posts,
+            actorWorkspaceUserId
+          ))
+        ) {
+          return NextResponse.json(POST_CHANGED, { status: 409 });
+        }
         // The decision cannot race an edit of the result it was made on.
         const { data, error } = await privateDb
           .from('user_group_post_checks')
@@ -353,7 +368,7 @@ export async function handlePutApprovalsRequest(
         let query = privateDb
           .from('user_group_post_checks')
           .select(
-            'post_id, user_id, user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
+            'post_id, user_id, user_group_posts!inner(group_id, post_approval_status, review_revision, workspace_user_groups!inner(ws_id))'
           )
           .eq('user_group_posts.workspace_user_groups.ws_id', wsId)
           .eq('approval_status', 'PENDING');
@@ -364,8 +379,13 @@ export async function handlePutApprovalsRequest(
         const { data, error } = await query;
         if (error) throw error;
 
-        for (const row of (data ??
-          []) as unknown as PostApprovalCheckWithGroup[]) {
+        // A post edited meanwhile stays on the list with its results.
+        const rows = await approvePendingPosts(
+          sbAdmin,
+          (data ?? []) as unknown as PendingPostCheck[],
+          actorWorkspaceUserId
+        );
+        for (const row of rows) {
           const { error: updateError } = await privateDb
             .from('user_group_post_checks')
             .update(approvalUpdate('approve', actorWorkspaceUserId))
@@ -373,7 +393,7 @@ export async function handlePutApprovalsRequest(
             .eq('user_id', row.user_id);
           if (updateError) throw updateError;
         }
-        approvedPosts = (data ?? []).length > 0;
+        approvedPosts = rows.length > 0;
       }
     } else {
       if (!parsePostApprovalItemId(itemId!)) {
