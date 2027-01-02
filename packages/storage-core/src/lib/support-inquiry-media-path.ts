@@ -27,6 +27,7 @@ export type SupportInquiryMediaDecision =
 
 export interface SupportInquiryMediaRequester {
   userId: string | null | undefined;
+  /** True only for a verified staff session that may open the inquiries page. */
   isStaff?: boolean;
 }
 
@@ -66,8 +67,8 @@ export function hasUnsafeSupportInquiryPathSyntax(raw: string): boolean {
 
 /**
  * Authorizes a requester to sign attachments for a support inquiry.
- * Only the authenticated inquiry creator is permitted; inquiries without a
- * non-null creator_id are denied.
+ * The authenticated inquiry creator and staff who may open the inquiries page
+ * are permitted; inquiries without a non-null creator_id are denied.
  */
 export function authorizeSupportInquiryMediaRequester(input: {
   requester: SupportInquiryMediaRequester;
@@ -83,7 +84,10 @@ export function authorizeSupportInquiryMediaRequester(input: {
   if (!isSafeIdentifier(input.creatorId)) {
     return { ok: false, reason: 'missing_creator' };
   }
-  if (input.requester.userId !== input.creatorId) {
+  if (
+    input.requester.isStaff !== true &&
+    input.requester.userId !== input.creatorId
+  ) {
     return { ok: false, reason: 'forbidden_requester' };
   }
   return { ok: true };
