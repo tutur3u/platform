@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 import test, { type TestContext } from 'node:test';
+import { set } from '../src/main/offline/gate.ts';
 import { exchangeVal } from '../src/main/val/transport.ts';
 
 const token = 'synthetic.fixture.only';
@@ -159,6 +160,35 @@ test('preflight abort sends nothing', async (t) => {
   f.controller.abort();
   assert.deepEqual(await f.start(), { kind: 'not sent' });
   assert.equal(f.sent.length, 0);
+});
+
+test('in Offline mode nothing is sent, and what is under way ends', async (t) => {
+  t.after(() => set(false));
+  for (const [action, ended] of [
+    [chat, 'uncertain'],
+    [list, 'failed'],
+  ] as const) {
+    set(false);
+    const f = fixture(t);
+    const result = f.start(action);
+    assert.equal(f.sent.length, 1);
+    f.headers(200, action === list ? 'application/json' : undefined);
+    set(true);
+    assert.equal(f.request.destroy.mock.callCount(), 1);
+    assert.equal(f.response.destroy.mock.callCount(), 1);
+    f.data(frame('late', 'stop') + done);
+    assert.deepEqual(await result, { kind: ended });
+    assert.deepEqual(f.progress, []);
+
+    const next = fixture(t);
+    assert.deepEqual(await next.start(action), { kind: 'not sent' });
+    assert.equal(next.sent.length, 0);
+    // Off again, it works as before.
+    set(false);
+    void next.start(action);
+    assert.equal(next.sent.length, 1);
+    next.controller.abort();
+  }
 });
 
 test('cancellation destroys both streams and fences late callbacks', async (t) => {

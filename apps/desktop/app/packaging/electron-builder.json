@@ -48,7 +48,8 @@
       "ElectronSquirrelPreventDowngrades": true,
       "LSFileQuarantineEnabled": true,
       "NSCameraUsageDescription": "Tuturuuu Meet uses the camera when you turn on video in a meeting.",
-      "NSMicrophoneUsageDescription": "Tuturuuu Meet uses the microphone when you speak in a meeting."
+      "NSMicrophoneUsageDescription": "Tuturuuu uses the microphone when you speak in a meeting or dictate a message.",
+      "NSAudioCaptureUsageDescription": "Tuturuuu Meet uses the sound of this Mac when you choose to share it in a meeting."
     }
   }
 }

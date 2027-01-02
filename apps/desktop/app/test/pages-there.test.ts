@@ -17,12 +17,15 @@ const { LEFT_OUT, programsIn } = (await import(
   new URL('programs.mjs', PACKAGING).href
 )) as typeof import('../packaging/programs.mjs');
 const hook = (await import(new URL('pages-there.mjs', PACKAGING).href)) as {
-  default(context: { packager: { projectDir: string } }): void;
+  default(context: {
+    packager: { projectDir: string; config: { appId: string } };
+  }): Promise<void>;
+  onlyDevThere(app: string, id: string): Promise<void>;
   pagesThere(folder: string): void;
   licencesThere(app: string): void;
 };
 
-test('an app without its own pages is never packed', (t) => {
+test('an app without its own pages is never packed', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'pages-'));
   t.after(() => rmSync(folder, { recursive: true }));
   const put = (name: string, text: string) =>
@@ -51,10 +54,48 @@ test('an app without its own pages is never packed', (t) => {
     'utf8'
   );
   assert.equal(JSON.parse(builder).beforePack, './packaging/pages-there.mjs');
-  assert.throws(
-    () => hook.default({ packager: { projectDir: folder } }),
+  const config = { appId: 'com.tuturuuu.desktop.nightly' };
+  await assert.rejects(
+    hook.default({ packager: { projectDir: folder, config } }),
     /apps\.json/
   );
+});
+
+test('a page for Dev alone is packed in no other version', async (t) => {
+  const build = (channel: string, pages: string[]) => {
+    const app = mkdtempSync(join(tmpdir(), 'only-dev-'));
+    t.after(() => rmSync(app, { recursive: true }));
+    for (const folder of ['pages', 'shared/apps', 'shared/news'])
+      mkdirSync(join(app, 'dist', folder), { recursive: true });
+    const put = (path: string, text: string) =>
+      writeFileSync(join(app, path), text);
+    put('package.json', '{"type":"module"}');
+    put('dist/pages/apps.json', JSON.stringify(pages));
+    put('dist/shared/news/entries.js', `export const CHANNEL = '${channel}';`);
+    put(
+      'dist/shared/apps/only-in-dev.js',
+      "export const ONLY_IN_DEV = ['finance'];"
+    );
+    return app;
+  };
+  const id = (channel: string) => `com.tuturuuu.desktop.${channel}`;
+  const others = ['nightly', 'canary', 'stable', 'canary.trial', 'sandbox'];
+  for (const name of others) {
+    const made = name.split('.')[0]!;
+    await hook.onlyDevThere(build(made, ['notes']), id(name));
+    // The page is in it all the same.
+    await assert.rejects(
+      hook.onlyDevThere(build(made, ['notes', 'finance']), id(name)),
+      /Only Tuturuuu \(Dev\) may have these: finance/
+    );
+    // Built as Dev, whatever pages it says it has.
+    for (const pages of [['notes'], ['notes', 'finance']])
+      await assert.rejects(
+        hook.onlyDevThere(build('dev', pages), id(name)),
+        /may not be built as Dev/
+      );
+  }
+  await hook.onlyDevThere(build('dev', ['notes', 'finance']), id('dev'));
 });
 
 test('an app is packed only with a list of licences that names its programs', (t) => {

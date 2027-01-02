@@ -2,6 +2,7 @@
 // `whole` puts the pinned engine into the app of the build job and reads all of
 // it again, without credentials. `sign` signs and notarizes that app and writes
 // the four files of a release. Nothing is published.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
   lstatSync,
@@ -33,7 +34,8 @@ import {
 } from '../desktop-nightly/release-files.mjs';
 import { TEAM } from '../desktop-nightly/signature.mjs';
 import { requestFrom } from './contract.mjs';
-import { engine } from './engine-pin.mjs';
+import { codeHashOf } from './engine-identity.mjs';
+import { engine } from './engine.mjs';
 import { inspect, sha256 } from './inspect.mjs';
 import { pathsIn } from './transport.mjs';
 
@@ -68,16 +70,34 @@ async function whole() {
   await inspect(app, request, 'whole');
 }
 
+/**
+ * The app compares its engine with these two before each start, and its own
+ * signature covers them. So they come after the engine is signed and before the
+ * app is.
+ */
+function recordEngine() {
+  const program = readFileSync(join(app, ENGINE));
+  for (const [key, value] of Object.entries({
+    TuturuuuEngineSHA256: sha256(program),
+    TuturuuuEngineCDHash: codeHashOf(app),
+  }))
+    run(
+      ...['plutil', '-insert', key, '-string', value],
+      join(app, 'Contents/Info.plist')
+    );
+}
+
 async function sign() {
   if (process.env.APPLE_TEAM_ID !== TEAM)
     throw new Error('This is the team of somebody else');
   // Read again, because this step is the first one with the credentials.
-  await inspect(app, request, 'whole');
+  const before = await inspect(app, request, 'whole');
   mkdirSync(paths.release, { mode: 0o700 });
   await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {
     await signStandaloneApp(app, {
       identifier: IDENTIFIER,
       entitlements: ENTITLEMENTS,
+      afterNestedSigning: recordEngine,
       programs: {
         [ENGINE]: {
           identifier: ENGINE_IDENTIFIER,
@@ -88,7 +108,8 @@ async function sign() {
     console.log(
       'Checking the signatures of the app, its helpers and the engine'
     );
-    await inspect(app, request, 'signed');
+    // Signing may change the signature of the engine and nothing in it.
+    assert.equal(await inspect(app, request, 'signed'), before);
     const stage = join(temp, 'image');
     mkdirSync(stage);
     run('ditto', app, join(stage, `${PRODUCT}.app`));

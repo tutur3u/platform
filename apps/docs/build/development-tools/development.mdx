@@ -208,10 +208,10 @@ Base64URL padding while continuing to reject invalid characters. urllib3 2.8.0
 bounds chunk-size lines and fixes HTTPS proxy TLS configuration and Deflate
 streaming. Proxy-specific trust settings belong in `proxy_ssl_context` and the
 proxy identity options; destination TLS settings are separate. These dependencies
-are reached through Supabase Auth/MSAL and Requests, respectively. A locked CI
-environment does not establish the version in an already deployed Modal image:
-`app.py` has a separate floating `.pip_install(...)` recipe. Verify that image's
-resolved versions during the separately authorized deployment process.
+are reached through Supabase Auth/MSAL and Requests, respectively. The Modal
+image in `app.py` installs from the same `uv.lock`, but a deployed image keeps
+its versions until the next authorized deployment. Verify that image's resolved
+versions during that deployment.
 
 To complete the initial setup, please restart your IDE so that it can recognize the newly installed dependencies. Additionally, some recommended VS Code Extensions may only work after restarting your IDE.
 

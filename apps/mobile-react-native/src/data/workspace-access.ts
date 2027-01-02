@@ -1,5 +1,9 @@
 import type { SecurityChallenge } from '../auth/security-check';
+import type { homePreferences } from '../features/dashboard/homePreferences';
+import type { MessageKey } from '../l10n';
 import type { AuthorizedOptions } from './authorized';
+import type { KeptAdds } from './kept-adds';
+import type { KeptEntries } from './kept-entries';
 
 /**
  * What every feature needs to reach the servers. A feature with a server of its
@@ -7,11 +11,17 @@ import type { AuthorizedOptions } from './authorized';
  * `services.ts`. Only these addresses are ever sent the person's token.
  */
 export interface ServerAccess extends AuthorizedOptions {
+  readonly homeLayout?: typeof homePreferences;
   readonly apiBase: string;
   readonly tasksBase: string;
+  readonly financeBase: string;
   readonly calendarBase: string;
   readonly challenge: SecurityChallenge;
   readonly newId: () => string;
+  /** New events that are not confirmed, kept while the app is closed. */
+  readonly keptAdds: KeptAdds;
+  /** New habit entries that are not confirmed, kept the same way. */
+  readonly keptEntries: KeptEntries;
 }
 
 /**
@@ -26,6 +36,15 @@ export interface WorkspaceAccess extends ServerAccess {
   /** Call it when the server answers that the person must sign in again. */
   readonly sessionEnded: () => void;
 }
+
+/** What signing `userId` out would delete from this phone, in words. */
+export const keptWork = async (
+  { keptAdds, keptEntries }: Pick<ServerAccess, 'keptAdds' | 'keptEntries'>,
+  userId: string
+): Promise<readonly MessageKey[]> =>
+  (
+    await Promise.all([keptAdds.unsaved(userId), keptEntries.unsaved(userId)])
+  ).flat();
 
 /** The start of every address that may be sent the person's token. */
 const ownAddresses = (server: ServerAccess): string[] =>

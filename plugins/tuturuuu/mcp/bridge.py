@@ -160,6 +160,9 @@ class ReadBridge:
         for row in data:
             if not isinstance(row, dict):
                 raise BridgeError("Unsupported workspace response.")
+            # Guests reach single boards, never the whole workspace.
+            if row.get("access_type") != "member":
+                continue
             result.append({"id": workspace_uuid(row.get("id")), "name": safe_name(row.get("name"))})
         return result
 

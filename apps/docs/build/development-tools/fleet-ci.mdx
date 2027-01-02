@@ -13,7 +13,7 @@ mirrors the command a GitHub workflow runs for the same check:
 | Shard | Workflow | Notes |
 | --- | --- | --- |
 | `type-check` | `type-check.yaml` | Builds workspace packages; never on the local host |
-| `unit-0` to `unit-3` | `turbo-unit-tests.yaml` | Same planner as CI shards; Web suites get a disposable Redis |
+| `unit-0` to `unit-5` | `turbo-unit-tests.yaml` | Same planner as CI shards; Web suites get a disposable Redis |
 | `root-scripts-0` to `root-scripts-2` | `turbo-unit-tests.yaml` | The complete root suite, split with `--test-shard` |
 | `oxlint`, `oxfmt` | `oxc-check.yaml` | Workspace binaries at the workflow's pinned versions |
 | `i18n` | `i18n-check.yaml` | Sort, translation, key parity and namespace checks |

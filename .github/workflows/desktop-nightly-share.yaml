@@ -1,0 +1,91 @@
+name: Check screen sharing of Tuturuuu (Nightly)
+run-name: Check screen sharing of Tuturuuu (Nightly) from run ${{ inputs.signing_run }}
+
+# Shares made-up windows from a signed Nightly on hosted Macs before anybody is
+# offered it. The website is a stand-in on that Mac, so nobody signs in and no
+# room is used. It builds, signs and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Number of the run that signed the app
+        required: true
+        type: string
+      source_sha:
+        description: All 40 characters of the commit that the app was built from
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the zip, from the summary of that run
+        required: true
+        type: string
+      cipher_sha256:
+        description: SHA-256 of the encrypted file, from the summary of that run
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: desktop-nightly-share
+  cancel-in-progress: false
+
+jobs:
+  share:
+    name: Share the screen (${{ matrix.os }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    environment: desktop-stable-check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+      CIPHER_SHA256: ${{ inputs.cipher_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-signed-${{ inputs.signing_run }}
+          run-id: ${{ inputs.signing_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key. It is handed on to age alone.
+      - name: Open the signed app
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs recover
+      - name: Unpack the app and build the made-up windows
+        run: |
+          mkdir -p "$RUNNER_TEMP/signed-use/shown"
+          ditto -x -k "$RUNNER_TEMP/Nightly.zip" "$RUNNER_TEMP/opened"
+          clang -fobjc-arc -framework Cocoa -framework CoreGraphics -o "$RUNNER_TEMP/signed-use/stage" scripts/desktop-nightly-share/stage.m
+      - name: Share the screen
+        timeout-minutes: 8
+        run: node scripts/desktop-nightly-share/check.mjs "$RUNNER_TEMP/opened/Tuturuuu (Nightly).app" "${SOURCE_SHA:?}"
+      - name: Lock the pictures
+        id: seal
+        if: always()
+        run: node scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: nightly-share-${{ matrix.os }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

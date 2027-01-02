@@ -31,14 +31,13 @@ import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
 import { OTHER_LIST } from '../desktop-stable/feed.mjs';
 import {
   appNow,
-  LUMEN_ITEM,
   need,
   NEWER,
   openNew,
   TARGET,
 } from '../desktop-stable/made-up.mjs';
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
-import { assertProvenance } from '../desktop-stable/source-pin.mjs';
+import { assertProvenance } from '../desktop-stable/release-source.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
 import { checkChat, findingsOf, LABELS } from './visibility.mjs';
 import { chatOf } from './chat.mjs';
@@ -139,11 +138,6 @@ const composer = (app, expected) =>
 let observations;
 async function page(app, preparing = false) {
   possible(app.hands('front'), 'The app lost focus');
-  if (!env.SIGNING_RUN) {
-    possible(app.hasOnly(field, `^(${LABELS.join('|')})$`), 'Chat is obscured');
-    assertNoPrompt();
-    return;
-  }
   try {
     observations = await checkChat({
       preparing,
@@ -190,11 +184,11 @@ async function prepare(app) {
   // Start on this Mac never opens a web app. Leave the initial Settings
   // overlay before going directly to the private chat. Go > Chat would open the
   // team chat of the website, which needs an account.
-  if (app.shows('^AI models and keys$', 0))
+  if (app.shows('^' + NEWER.settings[0][0] + '$', 0))
     possible(app.hands('press', '^Close$'), 'Cannot leave Settings');
   if (app.shows('^Version 1\\.1\\.99 is ready$', 1))
     possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
-  possible(app.hands('menu', ...LUMEN_ITEM), 'Cannot open the private chat');
+  possible(app.hands('menu', ...NEWER.menu), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
   await page(app, true);
   return chatOf(app);
@@ -213,7 +207,7 @@ async function arm(app) {
       'Draft not in the composer'
     );
   } else run(PATHS.hands, 'key', '124');
-  if (env.SIGNING_RUN && which === 'clean' && !composer(app, '')) {
+  if (which === 'clean' && !composer(app, '')) {
     console.log('Chat proof failed', 'clearing');
     possible(false, 'Clean composer is not empty');
   }
@@ -328,10 +322,10 @@ await stage('automatic idle update', async () => {
     if (answer && !released) await answer.release();
   }
 });
-if (env.SIGNING_RUN)
-  appendFileSync(
-    env.GITHUB_OUTPUT,
-    `${which}=${JSON.stringify(findingsOf(observations))}\n`
-  );
+// Only a repeat reads this, and puts it into its receipt.
+appendFileSync(
+  env.GITHUB_OUTPUT,
+  `${which}=${JSON.stringify(findingsOf(observations))}\n`
+);
 console.log(`PASS idle ${which}`);
 process.exit(0);

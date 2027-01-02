@@ -168,7 +168,7 @@ test('behind the lock nothing starts and nothing may be changed', async (t) => {
 test("only Chat's page reaches Lumen's data", () => {
   const names = ['records.list', 'graph.map', 'remembered.notes'];
   for (const name of names) {
-    // Notes, Tools and Contacts share a document with Chat, but not its place.
+    // Tools shares a document with Chat, but not its place.
     for (const app of SHARED_APPS) {
       assert.equal(mayAsk('apps', app, name, {}, 'chat'), true, name);
       for (const at of ['', 'apps', 'notes', 'tools', 'contacts'] as const)
@@ -179,4 +179,13 @@ test("only Chat's page reaches Lumen's data", () => {
     assert.equal(mayAsk('settings', 'settings', name, {}), false, name);
     assert.equal(mayAsk('search', 'search', name, {}), false, name);
   }
+});
+
+test('project lookup cannot move to a replacement session with identical credentials', async (t) => {
+  const { now, service, host, page, engine } = await aHost(t);
+  const asked = engine();
+  now.onAsk = () => {
+    service.session = { ...asked };
+  };
+  await assert.rejects(host.project(page(), asked), code('offline'));
 });

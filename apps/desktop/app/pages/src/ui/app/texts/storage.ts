@@ -1,12 +1,20 @@
-/** Settings, Sync and storage: where each app saves, and what opens without the internet. */
+/** Settings, Sync and Storage: Offline mode, where each app saves, and what opens without the internet. */
 export const en = {
-  'place.storage': 'Sync and storage',
+  'place.sync': 'Sync',
+  'place.words.sync':
+    'sync and storage, synced synchronise offline mode internet network account',
+  'place.storage': 'Storage',
   'place.words.storage':
-    'Lumen chat sync synced storage saved save account offline internet data this mac',
+    'sync and storage, Mira Lumen chat saved save account internet data this mac',
+  'sync.hint':
+    'What you save only on this Mac isn’t synced to your account.',
   'storage.both':
     'An app with both places opens in the one chosen at the top of the sidebar.',
   'storage.privacy':
     'Anyone who uses your macOS account can see what you save on this Mac.',
+  'storage.offlineMode': 'Offline mode',
+  'storage.offlineHint':
+    'Tuturuuu connects to nothing on the internet and shows what’s saved on this Mac.',
   'storage.apps': 'Apps',
   'storage.says.account': 'In your account: needs internet.',
   'storage.says.needsAccount': 'Needs an account and internet.',
@@ -21,13 +29,21 @@ export const en = {
 } as const;
 
 export const vi: Record<keyof typeof en, string> = {
-  'place.storage': 'Đồng bộ và lưu trữ',
+  'place.sync': 'Đồng bộ',
+  'place.words.sync':
+    'đồng bộ và lưu trữ, chế độ ngoại tuyến mạng internet tài khoản',
+  'place.storage': 'Lưu trữ',
   'place.words.storage':
-    'Lumen trò chuyện đồng bộ lưu trữ lưu tài khoản ngoại tuyến mạng internet dữ liệu máy này',
+    'đồng bộ và lưu trữ, Mira Lumen trò chuyện lưu tài khoản internet dữ liệu máy này',
+  'sync.hint':
+    'Những gì bạn chỉ lưu trên máy Mac này không được đồng bộ lên tài khoản.',
   'storage.both':
     'Ứng dụng có ở cả hai nơi sẽ mở ở nơi bạn chọn ở đầu thanh bên.',
   'storage.privacy':
     'Bất cứ ai dùng tài khoản macOS của bạn đều có thể xem dữ liệu bạn lưu trên máy này.',
+  'storage.offlineMode': 'Chế độ ngoại tuyến',
+  'storage.offlineHint':
+    'Tuturuuu không kết nối với internet và chỉ hiện những gì đã lưu trên máy này.',
   'storage.apps': 'Ứng dụng',
   'storage.says.account': 'Trong tài khoản: mở khi có mạng.',
   'storage.says.needsAccount': 'Cần tài khoản. Mở khi có mạng.',

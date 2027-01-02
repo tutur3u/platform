@@ -1,6 +1,6 @@
 ---
 title: Tasks fleet cockpit
-updatedAt: '2026-11-21'
+updatedAt: '2027-01-01'
 description: The Fleet view and fleet card face for boards that track agent work, read from first-class task fields.
 audience: users
 ---
@@ -12,7 +12,7 @@ It is a read-only board view over a board's existing tasks, through the same
 permission-gated task source as the other views. Slice 1 adds no database
 migration and no endpoint.
 
-## Scope and default
+## Web scope and default
 
 - **Where:** a board offers the Fleet view when any of its tasks carries a fleet
   signal: a fleet label (`needs-user`, `state:`, `owner:` or `product:`), a
@@ -114,18 +114,78 @@ The CLI field flags and output are documented in the [SDK reference](/reference/
   DecisionCard, Timeline and CapacityPanel components. The web components live in
   `@tuturuuu/ui/custom/fleet`.
 
+## Desktop
+
+In a private Desktop build with native workspace Tasks enabled, select your
+personal workspace and choose **Tasks → Fleet**. All open tasks remains the
+default. The Fleet view is available even when the board has no agent labels.
+It excludes tasks kept only on the device and tasks assigned from other
+workspaces. Team workspaces and builds that open Tasks on the website keep
+their existing navigation.
+
+Choose a board or search by task number, subject or available owner. The
+filters use the open rows already read by Tasks. Counts describe those rows,
+including the same partial-list limits. A missing decision flag is unknown.
+The **Blocked** filter uses explicit task metadata. The lightweight list
+omits relationship blockers. **In review** and **CI running** include the
+corresponding Fleet status labels, even on a list marked active.
+During refresh the page can show the last read, including its owner and
+triage data. The encrypted list saved across restarts keeps task titles
+and numbers and excludes those extra fields.
+
+Expand one row to check the current owner, last update, request and evidence
+references. The detail read checks the personal workspace, board, list and
+task again. A moved or unavailable task needs a fresh list. **Open task**
+opens the existing reader. Fleet does not submit answers, send messages or
+modify tasks.
+
+### Activity on Desktop
+
+Choose **Activity** to inspect a snapshot of the fleet. The app requests
+`GET /api/v1/workspaces/:wsId/mastermind/fleet` on opening and on an explicit
+**Refresh**. Changes in Tasks do not trigger activity reads. The website
+checks the session, fleet owner and personal workspace. Desktop requires
+the same workspace ID in a private, non-cacheable response with a server
+time. An unavailable service or a refusal of this extra access leaves the
+task view usable. The app keeps no offline copy of Activity.
+
+The snapshot time comes from the publisher. A snapshot over two minutes
+old or from an offline coordinator is marked out of date. The status counts
+come from the publisher. A machine with a partial or missing thread list
+can leave fewer searchable threads. Check **Machines** for coverage and
+**Releases** for the reported main branch, production and migration status
+and any incidents. Missing release data stays unknown.
+
+**Questions** shows ordinary questions and the latest recorded answer for
+each matching ID. A receipt names the answer revision. Pickup means the
+recipient received that revision. It gives no evidence that the work ran
+or finished. Use Mastermind to review the full request and answer it.
+Desktop excludes sign-in, design review and secret requests, raw reply
+text, addresses and account information. Locking or leaving the account
+clears the view.
+
 ## Intentional exceptions and later slices
 
-- Approve and steer decision cards, the activity timeline merged with fleet
+- On the web, approve and steer decision cards, the activity timeline merged with fleet
   events, and the machines and capacity panel are designed but not in Slice 1.
   They arrive with the fleet event ingestion slice. Only `manage_mastermind`
   holders will be able to approve or steer.
 - Done-card archiving after 24 hours is done by the board sync, not the view;
   the view only hides closed lists and caps Recently done.
-- Fleet is a board view (`?view=fleet`), not a new route, so the navigation menu
+- On the web, Fleet is a board view (`?view=fleet`), not a new route, so the navigation menu
   is unchanged.
 
 ## Regression coverage
+
+- `apps/desktop/app/test/places-fleet-activity.test.ts` covers the owner
+  route, scope and cache checks, bounded responses, receipt matching and
+  late answers across lock and account changes. The Activity journey in
+  `pages/test/own-tasks-both.test.tsx` checks user-initiated reads, stale and
+  partial snapshots, release information and access loss.
+- Desktop exercises scoped reads, missing fields, account changes and evidence
+  in `apps/desktop/app/test/places-fleet.test.ts`. Triage and the native
+  opening and access-refusal journey are in `pages/test/own-tasks-fleet.test.ts`
+  and `pages/test/own-tasks-both.test.tsx` under the same app.
 
 - `packages/sdk/src/cli/task-fleet-fields.test.ts`: field writes, blocker
   direction and retries, and CLI output.

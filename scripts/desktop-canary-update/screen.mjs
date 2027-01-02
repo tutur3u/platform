@@ -24,6 +24,7 @@ export const SCREEN = {
   description: at('Description', `${PAGES}/app/texts/forms.ts`),
   saved: at('Saved on this Mac', `${PAGES}/app/texts/forms.ts`),
   savedDocs: at('Saved on this Mac', `${PAGES}/app/texts/office.ts`),
+  ask: at('Ask a question', `${PAGES}/app/texts/chat.ts`),
   whatsNew: at('What’s new', `${PAGES}/i18n/en.ts`),
   close: at('Close', `${PAGES}/i18n/en.ts`),
 };

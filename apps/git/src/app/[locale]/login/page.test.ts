@@ -25,11 +25,11 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSession: mocks.getSatelliteAppSession,
 }));
 
-vi.mock('next/headers', () => ({
+vi.mock('@tuturuuu/start-bridge/next/headers', () => ({
   headers: mocks.headers,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   redirect: mocks.redirect,
 }));
 

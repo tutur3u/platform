@@ -236,8 +236,12 @@ jobs:
         env:
           TASKS_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 scripts/ci/tasks-native-artifact.py seal apps/tasks --receipt "$RUNNER_TEMP/tasks-native-artifact.json"
-      - name: Serve the exact offline fallback from the emitted Worker
-        timeout-minutes: 4
+      - name: Install Chromium for the emitted Worker checks
+        timeout-minutes: 5
+        working-directory: apps/web
+        run: bun x --no-install playwright install --with-deps chromium
+      - name: Check the offline fallback and link pages of the emitted Worker
+        timeout-minutes: 6
         run: bun run --cwd apps/tasks test:runtime
       - name: Confirm the runtime check left the sealed output unchanged
         env:
@@ -386,9 +390,14 @@ jobs:
           fi
       - name: Run owning Calendar tests
         run: bun run --cwd apps/calendar test
+      # Test runs these two suites in full for the same commit, in the merge queue
+      # and on main. A first main run leaves them to Test while staging
+      # publication is off. Pull requests, reruns and manual runs keep them.
       - name: Run owning Web tests
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.run_attempt > 1 || vars.WAVE1_STAGING_PUBLISH_ENABLED != 'false'
         run: bun run --cwd apps/web test
       - name: Run owning shared Tasks tests
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main' || github.run_attempt > 1 || vars.WAVE1_STAGING_PUBLISH_ENABLED != 'false'
         run: bun run --cwd packages/tasks-ui test
       - name: Discover and qualify emitted Worker config
         id: output
@@ -593,9 +602,10 @@ jobs:
       ((inputs.production-tasks-only == true &&
       ((inputs.independent-tasks-release != true && github.ref == 'refs/heads/production' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
-      (inputs.independent-tasks-release == true && github.ref == 'refs/heads/main' &&
+      (inputs.independent-tasks-release == true &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/tasks/')) &&
       github.event_name == 'workflow_dispatch' &&
-      github.workflow_ref == 'tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@refs/heads/main'))) ||
+      github.workflow_ref == format('tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@{0}', github.ref)))) ||
       (inputs.production-tasks-only != true && needs.check-ci.result == 'success' &&
       needs.check-ci.outputs.should_run == 'true' && toJSON(fromJSON(needs.check-ci.outputs.affected_jobs || '{}').tasks) != 'false'))) &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
@@ -607,7 +617,7 @@ jobs:
       contents: read
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-      TRUSTED: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      BRANCH_TRUSTED: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://tasks-ci.supabase.invalid' }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_tasks_ci_placeholder' }}
       NEXT_PUBLIC_APP_URL: https://tasks.tuturuuu.com
@@ -629,6 +639,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      - name: Decide whether this run seals a production artifact
+        run: node scripts/ci/release-tag-trust.mjs tasks
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Generate build metadata
         env:

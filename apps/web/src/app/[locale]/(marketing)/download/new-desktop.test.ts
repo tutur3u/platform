@@ -14,7 +14,6 @@ import {
   type NewDesktopPackage,
   type NewDesktops,
   NO_NEW_DESKTOP,
-  parseNewest,
   systemFor,
 } from './new-desktop';
 import { downloadMain } from './sections';
@@ -245,38 +244,39 @@ describe('the processor of a Mac', () => {
 
 describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const copy = messages[locale].desktop_download;
-  const app = copy.new_desktop;
-  const tar = (version: string) => app.lumen_tar.replace('{version}', version);
-  const sentences = [
-    'native_gaps',
-    'native_research_export',
-    'native_memories',
-    'native_ai_keys',
-    'lumen_tar',
-    'lumen_samples',
-    'lumen_link',
-    'lumen_keep',
-    'replaces',
-    'lumen_data',
-    'lumen_cloud',
-    'password_store',
-    'password_store_required',
-    'lumen_link_computer',
-    'earlier_beta',
-    'no_lumen',
-    'no_ai_keys',
-    'no_updates',
-    'no_tar_export',
-    'memories_read_only',
-  ] as const;
+  const { before, new_desktop: app } = copy;
+  const own = (text: string, version: string) =>
+    text.replaceAll('**', '').replace('{version}', version);
+  const tar = (version: string) => own(before.lumen_tar, version);
+  const sentences = {
+    native_update: before.update_inside,
+    native_gaps: before.update_by_hand,
+    native_replaces: app.native_replaces,
+    native_tar: before.tar_first,
+    native_memories: before.memories,
+    native_ai_keys: before.keys_locked,
+    lumen_tar: before.lumen_tar,
+    lumen_samples: before.lumen_samples,
+    lumen_link: before.lm_link,
+    lumen_keep: app.lumen_keep,
+    replaces: app.replaces,
+    lumen_data: app.lumen_data,
+    lumen_cloud: app.lumen_cloud,
+    password_store: app.password_store,
+    password_store_required: before.password_store,
+    lumen_link_computer: before.lm_link_computer,
+    earlier_beta: app.earlier_beta,
+    no_ai_keys: before.missing_keys,
+    no_updates: before.missing_updates,
+    no_tar_export: before.missing_research,
+    memories_read_only: before.missing_memories,
+  } as const;
 
   it('shows nothing of the new app while it is off', () => {
     for (const visitor of [appleSilicon, unnamedMac, intelMac]) {
       const { main, hrefs, texts, pick } = read(visitor, locale);
       for (const text of [
-        ...sentences.map((key) =>
-          key === 'lumen_tar' ? tar(mac.version) : app[key]
-        ),
+        ...Object.values(sentences).map((text) => own(text, mac.version)),
         app.intel_mac,
         copy.known_issues,
         copy.lead.no_account,
@@ -361,12 +361,11 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(first!.closest('details')).toBeNull();
     expect(first!.id).toBe('before-macos');
     expect(texts('#before-macos h3')).toEqual([`Mac · ${issues}`]);
-    // A warning about losing data stands first and in bold.
-    expect(texts('#before-macos p')).toEqual([
+    // A warning about losing data stands first.
+    expect(texts('#before-macos>ul>li')).toEqual([
       tar(mac.version),
-      app.lumen_link,
+      own(before.lm_link, mac.version),
     ]);
-    expect(texts('#before-macos strong')).toEqual([tar(mac.version)]);
     expect(windows!.id).toBe('before-windows');
     expect(texts('#before-windows .dl-sum')).toEqual([oldSum]);
     // Every file with a warning leads to it, in the list too.
@@ -420,98 +419,24 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(facts(intelMac)).toEqual([other, apple]);
   });
 
-  it.each([appleSilicon, unnamedMac, intelMac])(
-    'puts the installer after the native limitations for %o',
-    (visitor) => {
-      const item = NEW_DESKTOP.macos!;
-      for (const version of ['1.1.0', '1.1.1']) {
-        apps = {
-          ...apps,
-          macos: { ...mac, version, limits: limitsOf(item, version) },
-        };
-        const { main, hrefs } = read(visitor, locale);
+  it('keeps the download of 1.1 behind what to read first', () => {
+    for (const version of ['1.1.0', '1.1.1', '1.1.2']) {
+      const limits = limitsOf(NEW_DESKTOP.macos!, version);
+      apps = { ...apps, macos: { ...mac, version, limits } };
+      for (const visitor of [appleSilicon, unnamedMac, intelMac]) {
+        const { hrefs } = read(visitor, locale);
         expect(hrefs('a')).toContain('#before-macos');
-        expect(hrefs('a').filter((href) => href === mac.url)).toHaveLength(1);
-        const note = main.querySelector('#before-macos')!;
-        const link = note.querySelector('a')!;
-        expect(link.getAttribute('href')).toBe(mac.url);
-        const preceding = note.cloneNode(true) as Element;
-        preceding.querySelector('.dl-links')!.remove();
-        const tarWarning =
-          version === '1.1.0' ? app.native_research_export : tar(version);
-        expect(note.textContent).not.toContain(
-          version === '1.1.0' ? tar(version) : app.native_research_export
-        );
-        if (version !== '1.1.0') {
-          expect(note.textContent).not.toContain(app.native_memories);
-          expect(note.textContent).not.toContain(app.native_ai_keys);
-        }
-        for (const text of [
-          tarWarning,
-          ...(version === '1.1.0'
-            ? [app.native_memories, app.native_ai_keys]
-            : []),
-          app.native_gaps,
-          app.native_details,
-          app.native_library,
-        ]) {
-          expect(preceding.textContent).toContain(text);
-          expect(note.textContent!.indexOf(text)).toBeLessThan(
-            note.textContent!.indexOf(link.textContent!)
-          );
-        }
+        // Once in the open, and once in the steps of an update.
+        expect(hrefs('#before-macos a').slice(0, 2)).toEqual([
+          mac.url,
+          mac.url,
+        ]);
+        expect(hrefs('a').filter((href) => href === mac.url)).toHaveLength(2);
       }
     }
-  );
+  });
 
-  const restorePath = '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg';
-  it.each(['1.0.0', '1.1.0', '1.1.1'])(
-    'offers a separate Apple silicon restore download only for 1.1.0 (Stable %s)',
-    (version) => {
-      const offer = parseNewest('macos', {
-        name: 'Tuturuuu',
-        processor: 'arm64',
-        macos: '13.0',
-        version,
-        files: {
-          image: {
-            name: 'Tuturuuu-macos-arm64.dmg',
-            sha256: mac.sha256,
-            size: mac.size,
-          },
-        },
-      })!;
-      apps = {
-        ...apps,
-        macos: {
-          ...offer,
-          limits: limitsOf(NEW_DESKTOP.macos!, version),
-        },
-      };
-      const { main, hrefs } = read(appleSilicon, locale);
-      if (version !== '1.1.0') {
-        expect(hrefs('a')).not.toContain(restorePath);
-        expect(main.textContent).not.toContain(app.native_restore);
-        expect(main.textContent).not.toContain(app.native_restore_download);
-        return;
-      }
-      const note = main.querySelector('#before-macos')!;
-      expect(hrefs('a').filter((href) => href === restorePath)).toHaveLength(1);
-      const restore = note.querySelector(`a[href="${restorePath}"]`)!;
-      expect(restore.textContent).toBe(app.native_restore_download);
-      const steps =
-        restore.parentElement?.previousElementSibling?.textContent ?? '';
-      expect(steps).toBe(app.native_restore);
-      // These are the desktop app's own menu names and warning, in order.
-      const inApp = {
-        en: /File → Go back to a copy → Newest copy for 1\.0\. This copy excludes later changes\. Then reinstall 1\.0\.0\.$/,
-        vi: /Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1\.0\. Bản sao không có các thay đổi về sau\. Sau đó, cài lại bản 1\.0\.0\.$/,
-      };
-      expect(steps).toMatch(inApp[locale]);
-    }
-  );
-
-  it('limits the research export warning to the Mac Stable offer', () => {
+  it('says nothing about Stable 1.1 for other systems', () => {
     const version = '1.1.0';
     apps = {
       macos: null,
@@ -519,15 +444,18 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       windows: { ...packages.windows, version },
       linux: { ...packages.linux, version },
     };
-    const { main } = read(intelMac, locale);
-    expect(main.querySelector(`a[href="${restorePath}"]`)).toBeNull();
-    expect(main.textContent).not.toContain(app.native_restore);
+    const { main, hrefs } = read(intelMac, locale);
+    expect(hrefs('a').join()).not.toContain('/desktop/download/1.0.0/');
     expect(main.querySelector('#before-macosIntel')?.textContent).toContain(
       tar(version)
     );
-    expect(main.textContent).not.toContain(app.native_research_export);
-    expect(main.textContent).not.toContain(app.native_memories);
-    expect(main.textContent).not.toContain(app.native_ai_keys);
+    for (const text of [
+      before.tar_first,
+      before.title_back,
+      own(before.memories, version),
+      own(before.keys_locked, version),
+    ])
+      expect(main.textContent).not.toContain(text);
   });
 
   it('keeps the cautious TAR warning on a 1.0.3 offer', () => {
@@ -536,8 +464,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     const { main } = read(appleSilicon, locale);
     expect(main.textContent).toContain(tar(version));
     expect(tar(version)).toContain('Tuturuuu 1.0.3');
-    expect(main.textContent).not.toContain(app.native_research_export);
-    expect(main.textContent).not.toContain(app.native_memories);
+    for (const text of [before.tar_first, own(before.memories, version)])
+      expect(main.textContent).not.toContain(text);
   });
 
   const mac100 = {
@@ -575,17 +503,16 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       apps = { ...apps, [system]: { ...packages[detected], version, limits } };
       const { main, texts } = read({ detected, architecture }, locale);
       const within = (el?: Element | null) =>
-        sentences
-          .filter((key) =>
-            el?.textContent?.includes(
-              key === 'lumen_tar' ? tar(version) : app[key]
-            )
-          )
+        Object.entries(sentences)
+          .filter(([, text]) => el?.textContent?.includes(own(text, version)))
+          .map(([key]) => key)
           .sort();
       const places: Record<string, readonly string[]> = expected;
       const list = (...parts: (readonly string[] | undefined)[]) =>
         parts.flatMap((part) => part ?? []).sort();
-      const [older, second] = main.querySelectorAll('.dl-fold');
+      const [older, second] = main.querySelectorAll(
+        '[aria-labelledby=know] .dl-fold'
+      );
       expect(within(main.querySelector(`#before-${system}`))).toEqual(
         list(places.open)
       );

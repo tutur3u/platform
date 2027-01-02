@@ -1,6 +1,7 @@
 import { getInventoryActorContext } from '@tuturuuu/inventory-core/actor';
 import { createInventoryAuditLog } from '@tuturuuu/inventory-core/audit';
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
+import { BundleCurrencyError } from '@tuturuuu/inventory-core/commerce/bundle-currency';
 import {
   deleteBundle,
   InvalidInventoryBundleComponentTargetError,
@@ -66,6 +67,13 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json(
         { message: 'Invalid inventory bundle component target' },
         { status: 400 }
+      );
+    }
+
+    if (error instanceof BundleCurrencyError) {
+      return NextResponse.json(
+        { code: error.code, message: error.message },
+        { status: 409 }
       );
     }
 

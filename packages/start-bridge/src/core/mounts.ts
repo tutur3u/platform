@@ -1,4 +1,5 @@
 import { normalizeBasePath } from '@tuturuuu/start-bridge/base-path';
+import { isLocalDevUrl } from '@tuturuuu/start-bridge/dev-server';
 import type { MountIsolationConfig } from './mount-isolation';
 
 /**
@@ -23,7 +24,9 @@ export interface AppMountConfig {
   basePath?: string;
   /**
    * Unlisted hosts (previews, `*.workers.dev`, local tunnels): `root`
-   * (default) serves them at `/`; `reject` answers 404.
+   * (default) serves them at `/`; `reject` answers 404. The local dev server
+   * serves its own loopback addresses at `/` either way; a built Worker never
+   * does (`isLocalDevUrl`).
    */
   unknownHost?: 'root' | 'reject';
   /**
@@ -75,7 +78,7 @@ export function resolveAppBase(
   }
   if (config.rootHosts.some((h) => h.toLowerCase() === host))
     return { mode: 'root', basePath: '' };
-  return config.unknownHost === 'reject'
+  return config.unknownHost === 'reject' && !isLocalDevUrl(url)
     ? null
     : { mode: 'root', basePath: '' };
 }

@@ -68,7 +68,6 @@ test('migrated shared hooks no longer import the deprecated Supabase browser cli
     'packages/tasks-ui/src/calendar/components/task-list-form.tsx',
     'packages/ui/src/components/ui/finance/wallets/walletId/wallet-role-access.tsx',
     'packages/ui/src/components/ui/legacy/calendar/settings/hour-settings.tsx',
-    'packages/tasks-ui/src/tu-do/boards/boardId/task-form.tsx',
     'packages/tasks-ui/src/tu-do/boards/workspace-projects-client-page.tsx',
     'packages/tasks-ui/src/tu-do/drafts/draft-convert-dialog.tsx',
     'packages/tasks-ui/src/tu-do/my-tasks/task-list-with-completion.tsx',

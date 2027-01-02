@@ -7,6 +7,7 @@ import {
 } from '@tuturuuu/auth/csrf';
 import { UPSKII_NATIVE_PATH } from '@tuturuuu/internal-api/upskii-native';
 import { type NextRequest, NextResponse } from 'next/server';
+import { isDesktopAccountAction } from '@/lib/auth/desktop-account-action';
 
 /**
  * Routes that may receive an unsafe cookie-bearing request from another site
@@ -28,6 +29,15 @@ export const WEB_SESSION_CLEARING_PATHS: ReadonlySet<string> = new Set([
   '/api/auth/logout',
   '/api/v1/auth/accounts/logout',
   '/api/v1/auth/accounts/logout-all',
+]);
+
+/**
+ * The desktop app calls these itself, without a page and so without an origin.
+ * Each route checks the same signal again and verifies the session.
+ */
+export const WEB_DESKTOP_ACTION_PATHS: ReadonlySet<string> = new Set([
+  '/api/auth/logout',
+  '/api/v1/auth/mfa/totp/complete',
 ]);
 
 /**
@@ -90,6 +100,11 @@ export function guardWebApiCsrf(
   }: { configuredOrigin: string; mode?: CsrfMode }
 ): NextResponse | null {
   if (mode === 'off') return null;
+  if (
+    WEB_DESKTOP_ACTION_PATHS.has(req.nextUrl.pathname) &&
+    isDesktopAccountAction(req)
+  )
+    return null;
 
   const verdict =
     req.nextUrl.pathname.replace(/\/+$/u, '') === UPSKII_NATIVE_PATH

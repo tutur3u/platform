@@ -7,8 +7,22 @@ import type {
   HabitTrackerInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
 import {
+  isMissingReceiptFunction,
+  recordEntryWithReceipt,
+  SETTLED_ENTRY_REQUEST_HASH,
+} from './entry-receipts';
+import { HabitTrackerError } from './errors';
+import {
+  assertAddsOnly,
+  chosenPlan,
+  isMissingColumn,
+  isPlanTooLong,
+  planColumns,
+  planNotReady,
+  planTooLong,
+} from './plan';
+import {
   getTrackerOrThrow,
-  HabitTrackerError,
   mapEntryRow,
   mapTrackerRow,
   sanitizeEntryValues,
@@ -36,23 +50,33 @@ const isUniqueViolation = (error: PostgrestError) => error?.code === '23505';
  * not exist. Keyed writes then fall back to the previous behaviour instead of
  * failing every request.
  */
-const isMissingKeyColumn = (error: PostgrestError) =>
-  error?.code === '42703' || error?.code === 'PGRST204';
+const isMissingKeyColumn = isMissingColumn;
 
+/**
+ * Mira gives the same key whenever it makes its template again, so for these an
+ * archived habit does not count. Every other key names one habit for good.
+ */
+const namesTemplate = (creationKey: string) => creationKey.startsWith('mira:');
+
+/** The habit made with this key. An archived one counts too, also as paused. */
 async function findTrackerByCreationKey(
   supabase: TypedSupabaseClient,
   wsId: string,
   actorUserId: string,
   creationKey: string
 ): Promise<KeyedLookup<HabitTracker>> {
-  const { data, error } = await supabase
+  let query = supabase
     .from('workspace_habit_trackers')
     .select('*')
     .eq('ws_id', wsId)
     .eq('created_by', actorUserId)
-    .filter('creation_key', 'eq', creationKey)
-    .eq('is_active', true)
-    .is('archived_at', null)
+    .filter('creation_key', 'eq', creationKey);
+  if (namesTemplate(creationKey)) {
+    query = query.eq('is_active', true).is('archived_at', null);
+  }
+  const { data, error } = await query
+    .order('archived_at', { ascending: false, nullsFirst: true })
+    .limit(1)
     .maybeSingle();
   if (isMissingKeyColumn(error)) return { row: null, columnMissing: true };
   if (error) throw new HabitTrackerError('Failed to load habit tracker', 500);
@@ -64,15 +88,19 @@ async function findTrackerByCreationKey(
 
 /**
  * Creates a tracker. With `creation_key`, at most one active tracker exists per
- * workspace creator and key; a repeat or a lost race returns that tracker.
+ * workspace creator and key; a repeat or a lost race returns that tracker. An
+ * app that repeats after the habit was archived gets the archived one back.
  */
 export async function createHabitTracker(
   supabase: TypedSupabaseClient,
   wsId: string,
   actorUserId: string,
-  input: KeyedTrackerInput
+  input: KeyedTrackerInput,
+  // Without the person's own day, no day on earth is further ahead than this.
+  today = new Date(Date.now() + 864e5).toISOString().slice(0, 10)
 ): Promise<{ tracker: HabitTracker; created: boolean }> {
   const payload: KeyedTrackerInput = sanitizeTrackerInput(input);
+  const plan = chosenPlan(planColumns(payload));
   let creationKey = payload.creation_key;
   if (creationKey) {
     const existing = await findTrackerByCreationKey(
@@ -84,6 +112,7 @@ export async function createHabitTracker(
     if (existing.row) return { tracker: existing.row, created: false };
     if (existing.columnMissing) creationKey = undefined;
   }
+  if (plan.plan_history) assertAddsOnly(undefined, plan.plan_history, today);
   const insertPayload: TrackerInsert & { creation_key?: string } = {
     name: payload.name,
     description: payload.description ?? null,
@@ -109,6 +138,7 @@ export async function createHabitTracker(
     ws_id: wsId,
     created_by: actorUserId,
     ...(creationKey ? { creation_key: creationKey } : {}),
+    ...plan,
   };
   const { data, error } = await supabase
     .from('workspace_habit_trackers')
@@ -125,6 +155,10 @@ export async function createHabitTracker(
     );
     if (winner.row) return { tracker: winner.row, created: false };
   }
+  if (isPlanTooLong(error, plan)) throw planTooLong();
+  if (Object.keys(plan).length > 0 && isMissingColumn(error)) {
+    throw planNotReady();
+  }
   if (error) {
     throw new HabitTrackerError('Failed to create habit tracker', 500);
   }
@@ -134,37 +168,6 @@ export async function createHabitTracker(
     created: true,
   };
 }
-
-type ReceiptOutcome = { entry_id: string | null; replayed: boolean };
-// Typed locally: generated function types mark every argument non-null, but
-// the function accepts NULL note and primary value, which this writer sends.
-// It also keeps the writer compiling against declarations predating the
-// migration, like the key columns above.
-type ReceiptRpc = (
-  fn: 'record_habit_tracker_entry_with_receipt',
-  args: {
-    p_ws_id: string;
-    p_tracker_id: string;
-    p_user_id: string;
-    p_idempotency_key: string;
-    p_request_hash: string;
-    p_entry_kind: string;
-    p_entry_date: string;
-    p_occurred_at: string;
-    p_values: Json;
-    p_primary_value: number | null;
-    p_note: string | null;
-    p_tags: string[];
-  }
-) => PromiseLike<{ data: ReceiptOutcome[] | null; error: PostgrestError }>;
-
-/**
- * The receipt function from migration 20261025125500. Until it reaches an
- * environment, PostgREST reports it missing and keyed writes fall back to the
- * unkeyed path instead of failing every request.
- */
-const isMissingFunction = (error: PostgrestError) =>
-  error?.code === 'PGRST202' || error?.code === '42883';
 
 /** SHA-256 of the operation body, binding a receipt to what was requested. */
 async function entryRequestHash(body: unknown) {
@@ -224,25 +227,27 @@ export async function createHabitTrackerEntry(
       note,
       tags,
     ]);
-    const rpc = (supabase.rpc as unknown as ReceiptRpc).bind(supabase);
-    const { data, error } = await rpc(
-      'record_habit_tracker_entry_with_receipt',
-      {
-        p_ws_id: wsId,
-        p_tracker_id: trackerId,
-        p_user_id: actorUserId,
-        p_idempotency_key: idempotencyKey,
-        p_request_hash: requestHash,
-        p_entry_kind: entryKind,
-        p_entry_date: sanitized.entry.entry_date,
-        p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
-        p_values: values,
-        p_primary_value: sanitized.primaryValue ?? null,
-        p_note: note,
-        p_tags: tags,
-      }
-    );
-    if (!isMissingFunction(error)) {
+    if (requestHash === SETTLED_ENTRY_REQUEST_HASH) {
+      throw new HabitTrackerError(
+        'Habit entry request digest is reserved',
+        409
+      );
+    }
+    const { data, error } = await recordEntryWithReceipt(supabase, {
+      p_ws_id: wsId,
+      p_tracker_id: trackerId,
+      p_user_id: actorUserId,
+      p_idempotency_key: idempotencyKey,
+      p_request_hash: requestHash,
+      p_entry_kind: entryKind,
+      p_entry_date: sanitized.entry.entry_date,
+      p_occurred_at: sanitized.entry.occurred_at ?? new Date().toISOString(),
+      p_values: values,
+      p_primary_value: sanitized.primaryValue ?? null,
+      p_note: note,
+      p_tags: tags,
+    });
+    if (!isMissingReceiptFunction(error)) {
       if (error?.code === 'P0409') {
         throw new HabitTrackerError(
           'This operation key was already used for a different entry',
@@ -269,6 +274,10 @@ export async function createHabitTrackerEntry(
         replayed: outcome.replayed,
       };
     }
+    throw new HabitTrackerError(
+      'Keyed habit entry creation is unavailable',
+      503
+    );
   }
 
   const occurredAt = sanitized.entry.occurred_at ?? new Date().toISOString();

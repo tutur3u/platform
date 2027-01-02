@@ -3,12 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { engine } from './engine-pin.mjs';
+import { engineNotices, notices } from '../desktop-canary/licences.mjs';
+import { engine } from './engine.mjs';
 
-export const noticeHash =
-  '6eb5da7464951759a28385e45087b0d53dab5edbae4fc99da7bcfe5009969efc';
-const sectionHash =
-  'a9880b4a94618ec91da664cab2fc169b800ef812971e75f185a32b6795599359';
+/** The texts that the engine holds. A copy of them comes with Canary's tools. */
+export const noticeHash = notices.sha256;
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const title = 'Open-source notices for Lumen ';
 const programs = 'Programs in this app:\n';
@@ -34,21 +33,15 @@ function contents(js) {
 }
 export function checkedText(bytes) {
   assert.ok(
-    bytes.length === 1167253 && hash(bytes) === noticeHash,
+    bytes.length === notices.size && hash(bytes) === noticeHash,
     'Unexpected Lumen notices'
   );
   const text = bytes.toString('utf8');
-  assert.ok(text.startsWith(title + engine.name + '\n') && text.includes(line));
+  assert.ok(text.startsWith(title) && text.includes(line));
   return text;
 }
 function addition() {
-  const text = checkedText(
-    Buffer.from(
-      JSON.parse(
-        readFileSync(new URL('./lumen-notices.json', import.meta.url), 'utf8')
-      )
-    )
-  );
+  const text = checkedText(engineNotices());
   // The engine introduction describes the standalone app. Keep the licence groups.
   return (
     '\n' +
@@ -113,6 +106,7 @@ export function verifyArchive(bytes) {
   });
   verifyModule(read('dist/pages/assets/licences.js'));
 }
+/** Finds the engine's own contents, checks the texts in them and returns their sum. */
 export function engineSection(data, layout) {
   const matches = layout
     .split(/^\s*Section\s*$/mu)
@@ -126,12 +120,12 @@ export function engineSection(data, layout) {
   const size = Number(/^\s*size (0x[\da-f]+)\s*$/imu.exec(matches[0])?.[1]);
   assert.ok(
     Number.isSafeInteger(offset) &&
-      size === 10153679 &&
+      Number.isSafeInteger(size) &&
+      size > 0 &&
       offset + size <= data.length,
     'Invalid Bun section'
   );
   const section = data.subarray(offset, offset + size);
-  assert.ok(hash(section) === sectionHash, 'Unexpected engine section');
   const begin = section.indexOf(title);
   const end = section.indexOf(0, begin);
   assert.ok(
@@ -139,14 +133,14 @@ export function engineSection(data, layout) {
     'Missing or duplicate Lumen notices'
   );
   checkedText(section.subarray(begin, end));
+  return hash(section);
 }
 export function verifyEngine(file) {
   const bytes = readFileSync(file);
-  engineSection(
-    bytes,
-    execFileSync('/usr/bin/otool', ['-l', file], { encoding: 'utf8' })
-  );
-  return hash(bytes);
+  const layout = execFileSync('/usr/bin/otool', ['-l', file], {
+    encoding: 'utf8',
+  });
+  return { sum: hash(bytes), contents: engineSection(bytes, layout) };
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const path = 'dist/pages/assets/licences.js';

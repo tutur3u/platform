@@ -11,6 +11,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { githubApi, requireAppReleaseCi } from './independent-release-ci.mjs';
+import {
+  mainFixture,
+  QUEUE_RUN,
+  queueFixture,
+  REFUSED,
+  testAnswers,
+} from './queue-test-proof-fixture.mjs';
 
 const source = 'a'.repeat(40);
 const repository = { full_name: 'tutur3u/platform' };
@@ -41,7 +48,7 @@ const jobs = [
   ...[
     'Root script tests (24)',
     coverage,
-    ...[0, 1, 2, 3].map((n) => `Unit test shard (${n})`),
+    ...[0, 1, 2, 3, 4, 5].map((n) => `Unit test shard (${n})`),
     'Oxlint Lint Check',
     'Oxfmt Format Check',
   ].map(job),
@@ -114,6 +121,66 @@ for (const state of ['missing', 'skipped', 'superseded']) {
     );
   });
 }
+
+// Main's Test run is unfinished and no earlier commit has evidence.
+function unfinishedMain(change = () => {}, later = () => {}) {
+  const queue = queueFixture(source);
+  const main = mainFixture(source);
+  change(queue, main);
+  let reads = 0;
+  return requireAppReleaseCi({
+    appDir: 'apps/web',
+    source,
+    gh: ([, url]) => {
+      const path = url.replace('repos/tutur3u/platform/', '');
+      if (path.includes('status=success')) return { workflow_runs: [] };
+      if (path.includes('turbo-unit-tests.yaml/runs?head_sha') && ++reads > 1)
+        later(main);
+      const answer = testAnswers(queue, main, source)[path];
+      if (answer) return structuredClone(answer);
+      assert.doesNotMatch(path, /turbo-unit-tests/u);
+      return path.endsWith('/jobs?per_page=100')
+        ? { jobs }
+        : { workflow_runs: [run] };
+    },
+    git: ([command, flag]) => {
+      if (command === 'ls-tree' && flag === '--name-only') return 'apps/web\n';
+      return command === 'show' ? '{"name":"@tuturuuu/web"}' : '';
+    },
+  });
+}
+
+test('the queue run proves Test while the main run of the same commit is unfinished', () => {
+  const finished = (main) =>
+    Object.assign(main.run, { status: 'completed', conclusion: 'success' });
+  for (const later of [undefined, finished])
+    assert.deepEqual(
+      unfinishedMain(undefined, later)['turbo-unit-tests.yaml'],
+      {
+        source,
+        id: QUEUE_RUN,
+      }
+    );
+});
+
+for (const [name, change] of Object.entries(REFUSED)) {
+  test(`an app release is refused with ${name}`, () => {
+    assert.throws(
+      () => unfinishedMain(change),
+      /No passing turbo-unit-tests.yaml evidence/u
+    );
+  });
+}
+
+test('an app release is refused when the main run fails during the check', () => {
+  assert.throws(
+    () =>
+      unfinishedMain(undefined, (main) =>
+        Object.assign(main.run, { status: 'completed', conclusion: 'failure' })
+      ),
+    /No passing turbo-unit-tests.yaml evidence/u
+  );
+});
 
 test('a newer red security check defeats an older, successful run', () => {
   assert.throws(

@@ -7,7 +7,7 @@ import {
   verifyArchive,
   engineSection,
 } from './licences.mjs';
-import { engine } from './engine-pin.mjs';
+import { engine } from './engine.mjs';
 
 function packed(js, file = 'assets/licences.js') {
   const list = Buffer.from(
@@ -66,6 +66,6 @@ test('a missing, ambiguous, truncated or different Bun section blocks signing', 
     assert.throws(() => engineSection(Buffer.alloc(0), layout));
   assert.throws(
     () => engineSection(Buffer.alloc(10153679), part),
-    /Unexpected engine section/u
+    /Missing or duplicate Lumen notices/u
   );
 });

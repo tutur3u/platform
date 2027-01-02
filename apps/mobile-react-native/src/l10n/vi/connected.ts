@@ -35,14 +35,13 @@ export const viConnected = {
   connectedCheckCancelled: 'Đã hủy kiểm tra bảo mật. Chưa gửi thông tin nào.',
   connectedCheckRejected: 'Kiểm tra bảo mật không được chấp nhận. Hãy thử lại.',
   connectedConfigMissing: 'Phiên bản này chưa được thiết lập. Thiếu: {names}.',
-  connectedKeptTitle: 'Đừng gỡ cài đặt ứng dụng',
-  connectedKeptBody:
-    'Dữ liệu từ phiên bản trước vẫn được giữ trên điện thoại này. Một số mục có thể chưa được gửi và phiên bản này chưa hiển thị được. Gỡ cài đặt sẽ xóa dữ liệu đó.',
   connectedAccount: 'Tài khoản',
   connectedSwitchWorkspace: 'Đổi không gian làm việc',
   connectedSignOutTitle: 'Đăng xuất?',
   connectedSignOutBody:
     'Phiên đăng nhập trên điện thoại này sẽ kết thúc. Dữ liệu từ phiên bản trước vẫn được giữ lại.',
+  connectedSignOutLoses:
+    'Điện thoại này vẫn đang giữ {items}. Đăng xuất sẽ xóa khỏi điện thoại này.',
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên điện thoại này, nhưng chưa kết nối được máy chủ để xác nhận.',
   signOutIncomplete:
@@ -54,8 +53,9 @@ export const viConnected = {
   connectedTooMany: 'Quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.',
   connectedUntitledTask: 'Công việc chưa có tên',
   taskFormBoard: 'Bảng',
-  taskUnnamedPerson: 'Người chưa có tên',
+  unnamedPerson: 'Người chưa có tên',
   taskNotSaved: 'Chưa lưu. {reason}',
+  taskNotMoved: 'Chưa chuyển. {reason}',
   taskOffline: 'Bạn đang ngoại tuyến. Hãy thử lại khi có mạng.',
   taskUnconfirmed:
     'Máy chủ chưa xác nhận đã lưu. Kiểm tra kết nối rồi thử lại. Không có gì bị lưu hai lần.',
@@ -91,9 +91,25 @@ export const viConnected = {
   taskListsFailed: 'Không tải được danh sách của bảng này.',
   taskFormattedDescription:
     'Mô tả này có định dạng. Hãy chỉnh sửa trên tuturuuu.com.',
+  taskCommentUnconfirmed:
+    'Máy chủ chưa xác nhận bình luận của bạn. Hãy thử lại. Nếu bình luận đã có thì sẽ không được gửi hai lần.',
+  taskCommentChanged:
+    'Bình luận này đã được sửa ở nơi khác và hiện nội dung mới. Lưu lại để thay bằng nội dung của bạn.',
+  taskMovedElsewhere: 'Chưa chuyển. Người khác đã chuyển công việc này trước.',
+  taskListClosed: 'Chưa chuyển. Danh sách này không còn nhận công việc.',
+  taskSavingWait: 'Đang lưu. Chờ một chút.',
+  taskNoneLoaded: 'Chưa có trong số công việc đã tải',
+  taskOtherWorkspaces:
+    'Công việc từ không gian làm việc khác không hiển thị ở đây.',
   taskConflictTitle: 'Đã thay đổi ở nơi khác',
   taskConflictBody:
     'Có người đã sửa cùng công việc này trong lúc bạn chỉnh sửa. Chưa có gì được lưu. Nội dung hiện tại là:',
   taskConflictReplace: 'Dùng bản của tôi',
+  accountRetryDays: 'Thử lại sau {count} ngày.',
+  accountRetryHours: 'Thử lại sau {count} giờ.',
+  accountRetryMinutes: 'Thử lại sau {count} phút.',
+  appearanceNotKept: 'Chưa lưu. Điện thoại này không giữ được lựa chọn.',
+  connectedSessionOver: 'Phiên đăng nhập đã kết thúc.',
+  connectedSignInLosesText: 'Nội dung bạn chưa lưu sẽ bị mất.',
   connectedVersion: 'Phiên bản {version} ({build})',
 } as const;

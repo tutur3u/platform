@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
+import { assertMayBePrivate } from '@/lib/habit-trackers/access';
 import {
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readQuery,
 } from '@/lib/habit-trackers/route-utils';
-import {
-  habitTrackerInputSchema,
-  habitTrackerListQuerySchema,
-} from '@/lib/habit-trackers/schemas';
+import { habitTrackerInputSchema } from '@/lib/habit-trackers/schemas';
 import { listHabitTrackerCards } from '@/lib/habit-trackers/service';
 import { createHabitTracker } from '@/lib/habit-trackers/writes';
 
@@ -20,25 +19,22 @@ export async function GET(
 ) {
   try {
     const { wsId: rawWsId } = await params;
-    const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
-      request,
-      rawWsId
-    );
-    const url = new URL(request.url);
-    const query = habitTrackerListQuerySchema.parse({
-      scope: url.searchParams.get('scope') ?? undefined,
-      userId: url.searchParams.get('userId') ?? undefined,
-    });
-    const scope = query.scope ?? 'self';
+    const { user, sbAdmin, wsId, access } =
+      await createHabitTrackerRouteContext(request, rawWsId);
+    const { scope, userId, options } = readQuery(request);
     const response = await listHabitTrackerCards(
       sbAdmin,
       wsId,
       user.id,
       scope,
-      query.userId
+      userId,
+      options
     );
 
-    return NextResponse.json(response);
+    return NextResponse.json({
+      ...response,
+      supports_private: response.supports_plan && access.takesPrivate,
+    });
   } catch (error) {
     return habitTrackerErrorResponse(error);
   }
@@ -50,16 +46,16 @@ export async function POST(
 ) {
   try {
     const { wsId: rawWsId } = await params;
-    const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
-      request,
-      rawWsId
-    );
+    const { user, sbAdmin, wsId, access } =
+      await createHabitTrackerRouteContext(request, rawWsId);
     const body = habitTrackerInputSchema.parse(await request.json());
+    assertMayBePrivate(body, access);
     const { tracker, created } = await createHabitTracker(
       sbAdmin,
       wsId,
       user.id,
-      body
+      body,
+      readQuery(request).options.today
     );
 
     return NextResponse.json(

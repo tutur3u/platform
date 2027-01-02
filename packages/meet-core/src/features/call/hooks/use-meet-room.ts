@@ -600,7 +600,7 @@ export function useMeetRoom({
     stateRef,
     resetPublisher,
   });
-  const { setBandwidthMode, getBandwidthMode } = useAdaptiveSenderBandwidth({
+  const senderBandwidth = useAdaptiveSenderBandwidth({
     peer: publishPcRef,
     senders: sendersRef,
     state: stateRef,
@@ -659,8 +659,8 @@ export function useMeetRoom({
   return {
     ...actions,
     updateActivityPresence,
-    setBandwidthMode,
-    getBandwidthMode,
+    setBandwidthMode: senderBandwidth.setBandwidthMode,
+    getBandwidthMode: senderBandwidth.getBandwidthMode,
     adoptPreview: async (stream) => {
       if (!mediaAllowed()) {
         for (const track of stream?.getTracks() ?? []) track.stop();
@@ -695,6 +695,6 @@ export function useMeetRoom({
     remoteStreams,
     dismissMiraSpokenMissed,
     state,
-    ...lockRoomMediaControls(localControls, stateRef),
+    ...lockRoomMediaControls(localControls, stateRef, senderBandwidth.refresh),
   };
 }

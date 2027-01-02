@@ -1,0 +1,290 @@
+name: Sign Tuturuuu (Nightly)
+run-name: nightly-sign ${{ inputs.build }} ${{ inputs.source_sha }}
+
+# Builds and signs one reviewed commit of the Nightly app, by hand only. The
+# workflow and every script that decides or signs come from main. The reviewed
+# commit is an input: it is built without credentials, and the signing job never
+# runs a file of it. The approval is scripts/desktop-nightly-release/approvals/BUILD.json on
+# main, for one commit, one build number and one run.
+# The repository is public, so an app leaves a Mac only encrypted. Nothing is
+# published here, and no app is offered an update.
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: All 40 characters of the approved commit
+        required: true
+        type: string
+      build:
+        description: Build number of the approval
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-preview-release
+  queue: max
+  cancel-in-progress: false
+
+env:
+  NIGHTLY_SOURCE_SHA: ${{ inputs.source_sha }}
+  NIGHTLY_BUILD: ${{ inputs.build }}
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  admit:
+    name: Admit this run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Only the first try by hand on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
+            .github/workflows
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the approval, the commit and the build number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-nightly-release/approval.mjs check
+
+  # Runs code of the reviewed commit. It has no secret, no environment, no shared
+  # cache and no saved sign-in to GitHub.
+  build:
+    name: Build without credentials
+    needs: admit
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Read the tools from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          sparse-checkout: |
+            .github/workflows
+            scripts
+            apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
+          persist-credentials: false
+      - name: Read the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: source
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/desktop-preview/
+            /scripts/desktop-canary/prepare.mjs
+            /apps/desktop/app/
+            /apps/*/src/app/**/page.*
+            /apps/lumen/app/src/find/match.ts
+            /apps/lumen/app/src/domain/words.ts
+            /apps/lumen/app/src/domain/unicode.ts
+            /packages/worlds/src/
+            /packages/utils/src/app-mounts.ts
+            /packages/ui/src/components/ui/custom/satellite-workspace-section.tsx
+          persist-credentials: false
+      - name: Require a hosted Apple silicon Mac and pinned Node
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          bash tools/scripts/desktop-targets/intel/beta/node.sh
+      - name: Test these scripts and stage Tuturuuu (Nightly)
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$NIGHTLY_SOURCE_SHA"
+          node --test tools/scripts/desktop-nightly-release/*.test.mjs tools/scripts/desktop-stable/pinned-source.test.mjs
+          node source/scripts/desktop-preview/stage.mjs "$RUNNER_TEMP/nightly"
+          node tools/scripts/desktop-nightly-release/make.mjs
+      - name: Fetch the pinned Bun and Electron
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Build the app and its pages and package them unsigned
+        working-directory: ${{ runner.temp }}/nightly/apps/desktop/app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
+        run: bash "$GITHUB_WORKSPACE/tools/scripts/desktop-nightly-release/build.sh"
+      - name: Read the unsigned app and pack it
+        id: pack
+        run: node tools/scripts/desktop-nightly-release/pack.mjs "$RUNNER_TEMP/nightly/apps/desktop/app/release/mac-arm64/Tuturuuu (Nightly).app"
+      - name: Encrypt it for the signing job
+        run: |
+          set -euo pipefail
+          node tools/scripts/desktop-canary/ci-transport.mjs tool
+          node tools/scripts/desktop-nightly-release/transport.mjs lock-unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/unsigned.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  # A fresh Mac with main alone: no package install, no file of the reviewed
+  # commit but the finished app, and that app is never started.
+  sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
+    name: Sign and notarize Nightly
+    needs: [admit, build]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-beta
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      zip_sha256: ${{ steps.seal.outputs.zip_sha256 }}
+      dmg_sha256: ${{ steps.seal.outputs.dmg_sha256 }}
+      cipher_sha256: ${{ steps.seal.outputs.cipher_sha256 }}
+    env:
+      BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
+    steps:
+      - name: Read the tools from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
+            .github/workflows
+          persist-credentials: false
+      - name: Require a hosted Apple silicon Mac and pinned Node
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          bash scripts/desktop-targets/intel/beta/node.sh
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-nightly-release/approval.mjs check
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - run: node scripts/desktop-nightly-release/transport.mjs try-locks
+      - name: Fetch the pinned encrypted engine
+        env:
+          NIGHTLY_ENGINE_URL: ${{ secrets.NIGHTLY_ENGINE_URL }}
+        run: node scripts/desktop-nightly-release/transport.mjs engine
+      - name: Open the app of this run and the engine
+        env:
+          CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs open-unsigned
+      - name: Put the engine into the app and read all of it
+        run: node scripts/desktop-nightly-release/sign.mjs whole
+      - name: Check everything again before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-nightly-release/approval.mjs check
+      - name: Sign, notarize and staple
+        env:
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node scripts/desktop-nightly-release/sign.mjs sign
+      - name: Recheck after notarization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-nightly-release/approval.mjs check
+      - name: Encrypt the signed app
+        id: seal
+        run: node scripts/desktop-nightly-release/transport.mjs lock-signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/Nightly.zip.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  verify:
+    name: Read back the sealed Nightly
+    needs: sign
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Read the tools from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
+            .github/workflows
+          persist-credentials: false
+      - name: Require a hosted Apple silicon Mac and pinned Node
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          bash scripts/desktop-targets/intel/beta/node.sh
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-nightly-release/approval.mjs check
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-signed-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Authenticate and open this run's sealed result
+        env:
+          ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}
+          DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
+          CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs recover
+      - run: node scripts/desktop-nightly-release/sign.mjs verify
+      - name: Say which files these are
+        env:
+          ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}
+          DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
+          CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
+        run: printf 'build %s\nsource %s\nzip %s\ndmg %s\nencrypted %s\n' "$NIGHTLY_BUILD" "$NIGHTLY_SOURCE_SHA" "$ZIP_SHA256" "$DMG_SHA256" "$CIPHER_SHA256" >> "$GITHUB_STEP_SUMMARY"

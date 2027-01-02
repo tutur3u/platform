@@ -5,7 +5,7 @@ import { useLandingReducedMotion as useReducedMotion } from '../shared/use-landi
 import { ArrowRight, type LucideIcon } from '@tuturuuu/icons/lucide';
 import { cn } from '@tuturuuu/utils/format';
 import { motion } from 'framer-motion';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type { ReactNode } from 'react';
 
 /**

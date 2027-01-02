@@ -64,6 +64,7 @@ const sendSchema = z.object({
   /** The record these words were saved as before. Kept only while the answer is written. */
   record: z.string().min(1).max(160).optional(),
 });
+const warmSchema = z.strictObject({ provider: z.string().min(1).max(120), model: z.string().min(1).max(200) });
 const runSchema = z.strictObject({ run: z.uuid().optional() });
 
 export function chatRoutes(store: ChatStore, generation: GenerationService, audit?: (event: AuditInput) => void, changes?: Pick<ChatChanges, 'sending' | 'answered'>, from?: Pick<QuestionPictures, 'holds' | 'load'>,
@@ -115,6 +116,15 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         return store.newTitle(generation, params.id!, shown, locale, signal, day);
       },
     },
+    {
+      // A chat was opened or its model chosen. The page never waits for this.
+      method: 'POST', path: '/api/chat/warm', bodyLimit: 512,
+      handle: async ({ body }) => {
+        const input = warmSchema.safeParse(body);
+        if (!input.success) throw new LumenError('invalid_request');
+        return { warm: await generation.warm(input.data.provider, input.data.model) };
+      },
+    },
     // A late navigation cleanup must never delete a completed conversation.
     { method: 'DELETE', path: '/api/chat/:id/draft', handle: ({ params }) => runs.holds(params.id!) ? { ok: true } : store.discardDraft(params.id!) },
     { method: 'DELETE', path: '/api/chat/:id', handle: ({ params }) => { runs.drop(params.id!); return store.remove(params.id!); } },
@@ -138,6 +148,10 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         return { ok: true };
       },
     })),
+    {
+      method: 'POST', path: '/api/chat/:id/kept', bodyLimit: 2 * 1_024 * 1_024,
+      handle: ({ params, body }) => { free(params.id!); return store.keepAnswer(params.id!, body); },
+    },
     {
       method: 'POST', path: '/api/chat/:id/send',
       // Not tied to the request: the page can be left, reloaded or closed, and the answer is still written and stored.

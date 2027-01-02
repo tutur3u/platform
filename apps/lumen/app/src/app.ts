@@ -29,6 +29,7 @@ import { RetentionService } from './insights/retention';
 import { insightsRoutes, withAudit } from './server/insights-routes';
 import { macViewer, type NativeKeyViewer, noViewer } from './secrets/key-viewer';
 import { Autopilot } from './mind/autopilot';
+import type { WorkTurn } from './mind/desktop-work';
 import { sealDismissed } from './mind/overview';
 import { type Picker, systemPicker } from './mind/picker';
 import { importRoutes } from './server/import-routes';
@@ -146,6 +147,8 @@ export interface AppOptions {
   checkedRoot?: ReturnType<typeof checkedFile>;
   onRecovery?: (projectId: string | null, copyId: string) => void;
   pauseBackground?: boolean;
+  /** With `pauseBackground`: the background work of this project may run while this is open. Clean-ups stay paused. */
+  workTurn?: WorkTurn;
   /** Replaced in tests. */
   keychain?: Keychain;
   /** The keys read so far, for a process that opens the same data folder again and again. */
@@ -189,6 +192,8 @@ export interface AppOptions {
   runShown?: Run;
   /** Speech on this computer. Projects share the one of the root, and with it one copy of each model. */
   speech?: LocalSpeech;
+  /** What Ollama and LM Studio are busy with. Projects share the list of the root. */
+  localJobs?: LocalJobs;
 }
 
 function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFile>, onCopy: (copyId: string) => void, migrated?: (from: number, to: number) => void) {
@@ -226,6 +231,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     const projects = projectRoutes(catalog, trash, preferences, root, (folder) => catalog.using(folder, () => openProject(folder, {
       ...options,
       speech: root.speech,
+      localJobs: root.localJobs,
       logsPath: options.logsPath === ':memory:' ? ':memory:' : undefined,
       updateRunner: options.updateRunner ?? updateRuntime(home),
     }, { store: root.store, secrets: root.secrets, home })));
@@ -287,7 +293,8 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   if (!options.pauseBackground) dropLeftOut(store);
   const audit = new AuditStore(db, home);
   const secrets = back?.secrets ?? new SecretStore(home, options.keychain, undefined, undefined, options.keyReads);
-  const keys = new ProjectKeys(store, secrets, first?.secrets, options.pauseBackground);
+  const { workTurn } = options;
+  const keys = new ProjectKeys(store, secrets, first?.secrets, workTurn ? () => !workTurn.open : options.pauseBackground);
   const copies = new KeyCopies(first?.store ?? store, first?.home ?? home, (folder) => new SecretStore(folder, options.keychain));
   const logger = new Logger(options.logsPath ?? logsPath(home), {
     manualRetention: true,
@@ -306,7 +313,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   };
   const builtin = new BuiltinEmbeddings(home, first?.home);
   const runtimes = new RuntimeSetup(home);
-  const jobs = new LocalJobs((entity, state) => {
+  const jobs = (options.localJobs ?? new LocalJobs()).sharing((entity, state) => {
     audit.append({ actor: 'system', action: 'local_ai.job_finished', entity,
       outcome: state.state === 'failed' ? state.error : state.state, afterRef: state.state === 'done' ? state.model : undefined });
   });
@@ -316,7 +323,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   const studio = new LmStudio(toServers, command,
     options.localFetch ? undefined : freeMemory, guard);
   const ollama = new OllamaRun(toServers, guard);
-  const proof = new RunsHere(() => shared.staysHere, options.localLink ?? (command && ((port, signal) => command.link(port, signal))), toServers);
+  const proof = new RunsHere(() => shared.staysHere, options.localLink ?? (command && ((port, signal) => command.link(port, signal))), toServers, undefined, Boolean(workTurn));
   // Behind a stand-in for the cloud the list would still come from the real address.
   const catalog = new ModelCatalog(home, options.listFetch ?? (options.fetch ? async () => { throw new Error('No list behind a stand-in'); } : undefined), options.pauseBackground);
   const left = (provider: string) => catalog.wanted(provider);
@@ -369,7 +376,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   shared.hereNow = () => { recordings.stayHere(); voice.stayHere(); outgoing.stop(); };
   const speaker = options.speaker ?? new Speaker(options.pauseBackground ? { supported: false } : {});
   if (!options.pauseBackground) sealDismissed(store);
-  const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings, undefined, options.pauseBackground);
+  const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings, undefined, options.pauseBackground && !workTurn, workTurn);
   generation.daily = mind.daily;
   changes.daily = dailyCost(store, generation, usage, mind.daily);
   const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch }, options.desktopPicker);
@@ -435,7 +442,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     return () => from.leaving.delete(tell);
   });
   const start = () => {
-    if (options.pauseBackground) return;
+    if (options.pauseBackground) return void (workTurn && mind.start());
     mind.start();
     embeddings.start();
     void originals.catchUp();
@@ -468,7 +475,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   };
   if (options.autopilot) start();
   return {
-    db, store, secrets, copies, mind, generation, audit, logger, profileFill, speech,
+    db, store, secrets, copies, mind, generation, audit, logger, profileFill, speech, localJobs: jobs,
     // Audio chunks share normal loopback authentication. The relay records one audit event per session.
     routes: [...withAudit(routes, audit, logger, (id) => data.history.latest(id)?.id), ...voice.routes, ...recordingRoutes(recordings), ...keptSoundRoutes(kept, (event) => audit.append(event), recordings), ...readAloudRoutes(speaker)],
     start, stop,

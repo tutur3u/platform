@@ -28,10 +28,12 @@ import {
 export const SIGNERS = {
   'desktop-intel-beta.yaml': [/^Sign and notarize Intel Beta$/u],
   'desktop-stable-one-off.yaml': [/^Sign and notarize\b/u],
+  'desktop-stable-promotion.yaml': [/^sign$/u],
   'desktop-nightly-release.yaml': [
     /^Sign and notarize the Mac app$/u,
     /^(?:canary-sign|signed-keychain-trial)$/u,
   ],
+  'desktop-preview-release.yaml': [/^Sign and notarize Nightly$/u],
   'desktop-beta.yaml': [/^Sign and stage the macOS beta$/u],
   'lumen-release.yaml': [/^Sign and notarize the Mac app$/u],
   'lumen-linux-release.yaml': [/^Sign and notarize the Mac app$/u],

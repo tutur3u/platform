@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useSyncExternalStore } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -16,11 +16,14 @@ import {
 import type { ServerAccess } from '../data/workspace-access';
 import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
-import { ThemeProvider, useTheme } from '../ui';
+import type { AppearanceStore } from '../state/appearance-store';
+import { PictureHosts, ThemeProvider, useTheme } from '../ui';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
+import { DraftsProvider } from './shell/DraftsContext';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
 import { Shell } from './shell/Shell';
+import { SignInHoldContext } from './shell/signInHold';
 
 export interface ConnectedServices {
   readonly auth: AuthService;
@@ -28,8 +31,10 @@ export interface ConnectedServices {
   readonly server: ServerAccess;
   readonly challenge: SecurityChallenge;
   readonly providers: ProviderAvailability;
+  readonly pictureHosts: readonly string[];
   readonly missingConfig: readonly string[];
-  readonly keptData: boolean;
+  readonly appearance: AppearanceStore;
+  /** The language of the phone, as far as the app has it. */
   readonly locale: Locale;
   readonly version: { readonly name: string; readonly build: string };
 }
@@ -41,12 +46,21 @@ export function ConnectedApp({
   readonly services: ConnectedServices;
   readonly features?: readonly ConnectedFeature[];
 }) {
-  const dark = useColorScheme() === 'dark';
+  const { appearance } = services;
+  const { language, theme } = useSyncExternalStore(
+    appearance.subscribe,
+    appearance.getSnapshot
+  );
+  const phone = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const mode = theme === 'auto' ? phone : theme;
+  const locale = language === 'auto' ? services.locale : language;
   return (
     <SafeAreaProvider>
-      <ThemeProvider mode={dark ? 'dark' : 'light'}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <Root services={services} features={features} />
+      <ThemeProvider mode={mode}>
+        <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+        <PictureHosts value={services.pictureHosts}>
+          <Root services={services} features={features} locale={locale} />
+        </PictureHosts>
       </ThemeProvider>
     </SafeAreaProvider>
   );
@@ -55,15 +69,22 @@ export function ConnectedApp({
 function Root({
   services,
   features,
+  locale,
 }: {
   readonly services: ConnectedServices;
   readonly features: readonly ConnectedFeature[];
+  readonly locale: Locale;
 }) {
   const theme = useTheme();
-  const { session, locale } = services;
-  const { ready, user, controller, notice } = useSyncExternalStore(
+  const { session } = services;
+  const { ready, user, controller, notice, refused } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot
+  );
+  const { holdSignIn } = session;
+  const signInHold = useMemo(
+    () => ({ refused, holdSignIn }),
+    [refused, holdSignIn]
   );
   if (!ready) {
     return (
@@ -79,19 +100,22 @@ function Root({
   }
   if (user && controller) {
     return (
-      <>
-        <Shell
-          key={user.id}
-          user={user}
-          controller={controller}
-          server={services.server}
-          features={features}
-          keptData={services.keptData}
-          version={services.version}
-          locale={locale}
-          onSessionEnded={session.expire}
-          onSignOut={() => void session.signOut()}
-        />
+      <DraftsProvider value={session.drafts}>
+        <SignInHoldContext value={signInHold}>
+          <Shell
+            key={user.id}
+            user={user}
+            controller={controller}
+            server={services.server}
+            appearance={services.appearance}
+            features={features}
+            version={services.version}
+            locale={locale}
+            onSessionEnded={session.expire}
+            onSignInAgain={session.signInAgain}
+            onSignOut={() => void session.signOut()}
+          />
+        </SignInHoldContext>
         {services.challenge instanceof TurnstileChallenge ? (
           <SecurityCheckHost
             challenge={services.challenge}
@@ -99,7 +123,7 @@ function Root({
             body={getMessages(locale).taskCheckBody}
           />
         ) : null}
-      </>
+      </DraftsProvider>
     );
   }
   return (
@@ -109,7 +133,6 @@ function Root({
       providers={services.providers}
       missingConfig={services.missingConfig}
       notice={notice}
-      keptData={services.keptData}
       locale={locale}
     />
   );

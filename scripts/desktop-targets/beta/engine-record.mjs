@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { engine } from '../../desktop-stable/engine-pin.mjs';
+import { versionOf } from './identity.mjs';
 
 const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -29,9 +30,9 @@ function checked({ target, receipt, version, program, expectedCommit }) {
     assert.equal(version, null);
     return {};
   }
-  const commit = target === 'darwin-x64' ? expectedCommit : source;
+  const commit = target === 'linux-x64' ? source : expectedCommit;
   assert.match(commit, /^[0-9a-f]{40}$/u);
-  assert.equal(version, '0.7.3');
+  assert.equal(version, versionOf(target));
   assert.equal(receipt.commit, commit);
   assert.equal(receipt.target, target);
   assert.deepEqual(receipt.contract, {
@@ -57,7 +58,9 @@ function checked({ target, receipt, version, program, expectedCommit }) {
   const notices = bytes.toString('utf8', start, end);
   assert.ok(
     notices.includes('='.repeat(78)) &&
-      /^Open-source notices for Lumen (?:service|0\.7\.3)\r?\n/u.test(notices),
+      ['service', version].includes(
+        notices.slice(title.length).split(/\r?\n/u, 1)[0]
+      ),
     'Unexpected service notices'
   );
   return {

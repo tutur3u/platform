@@ -16,9 +16,12 @@ test.build_configurations.each do |config|
   settings['TEST_TARGET_NAME'] = app.name
   settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.tuturuuu.accountcheck.tests'
   settings['SWIFT_VERSION'] = '5.0'
+  settings['TARGETED_DEVICE_FAMILY'] = '1,2'
 end
-FileUtils.cp(File.join(__dir__, 'AccountCheckTests.swift'), project.path.dirname)
-test.add_file_references([project.main_group.new_file('AccountCheckTests.swift')])
+%w[AccountCheckTests.swift HabitsCheckTests.swift].each do |file|
+  FileUtils.cp(File.join(__dir__, file), project.path.dirname)
+  test.add_file_references([project.main_group.new_file(file)])
+end
 project.save
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, test, launch_target: true)

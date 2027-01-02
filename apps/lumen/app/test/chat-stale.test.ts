@@ -32,6 +32,8 @@ beforeEach(() => {
   temp = temporaryHome();
   store = new Store(openDatabase(':memory:'));
   const usage = new UsageStore(store.db, new ModelCatalog(temp.home));
+  // Without a record there is nothing to search or plan, and a message goes as normal chat.
+  store.createRecords('default-notes', [{ title: 'Saved' }]);
   chats = new ChatStore(store, usage);
   studio = new Studio(store, () => 100);
   thread = chats.create({ scope }).id;

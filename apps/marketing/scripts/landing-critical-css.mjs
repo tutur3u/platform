@@ -89,7 +89,9 @@ export function landingCriticalCss(appRoot) {
         id.split('?')[0] !== resolve(appRoot, 'src/lib/landing-style-map.json')
       )
         return;
-      if (this.environment.name === 'client') return { code: '{}', map: null };
+      // `vp dev` emits no split stylesheets; a manifest there is an old build's.
+      if (this.environment.name === 'client' || this.environment.mode === 'dev')
+        return { code: '{}', map: null };
       try {
         return { code: readFileSync(manifest, 'utf8'), map: null };
       } catch {

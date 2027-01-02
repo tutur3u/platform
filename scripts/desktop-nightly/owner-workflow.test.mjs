@@ -162,6 +162,14 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
     )
   );
   assert.equal(workflow.match(/CANARY_DEVICE_SHA256:/gu).length, 1);
+  assert.equal(workflow.match(/CANARY_SIGNED_ENGINE_SHA256:/gu).length, 1);
+  const engineSum =
+    'CANARY_SIGNED_ENGINE_SHA256: ${{ steps.sign.outputs.engine_sha256 }}';
+  assert.ok(
+    signing.some(
+      (step) => step.includes('id: seal\n') && step.includes(engineSum)
+    )
+  );
   assert.ok(
     signing.some(
       (step) =>
@@ -221,6 +229,12 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
       step.includes('CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}')
     );
   assert.match(steps[2], /ci-approval\.mjs publish/);
+  // A fresh switch read comes right before signing and right before publishing.
+  assert.match(steps[2], /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  for (const step of steps.slice(1)) {
+    const before = approval.split(step)[0].split('\n      - ').at(-2);
+    assert.match(before, /node scripts\/desktop-canary\/ci-main\.mjs\s*$/);
+  }
   assert.equal(approval.match(/ci-main\.mjs/gu).length, 3);
   assert.ok(
     build.includes('ref: ${{ needs.canary-admission.outputs.source }}')
@@ -270,7 +284,6 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
   };
   for (const change of [
     { CANARY_CLOCK_ENABLED: 'false' },
-    { CANARY_OWNER_ENABLED: 'false' },
     { CANARY_EXPECTED_SHA: 'other' },
     { CANARY_PUBLIC_VERSION: '1.0.0' },
     { GITHUB_RUN_ATTEMPT: '2' },
@@ -623,7 +636,11 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
-  assert.equal(select({}, 'schedule'), 'desktop-private-canary');
+  assert.equal(select({}, 'schedule'), 'desktop-suppressed-schedule');
+  assert.equal(
+    select({}, 'schedule', { CANARY_SCHEDULE_ENABLED: 'true' }),
+    'desktop-private-canary'
+  );
 });
 
 test('a verified receiver requires strict advancement from the prior source', async () => {
@@ -652,40 +669,4 @@ test('a verified receiver requires strict advancement from the prior source', as
       verifyProgression(env, read),
       /Offer must advance main/
     );
-});
-
-test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
-  for (const job of [admit, sign, approval]) {
-    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
-    assert.ok(
-      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
-    );
-  }
-  const gate = admit.match(/^    if: (.+)$/mu)[1];
-  const evaluate = (expression, event_name, enabled, decision) =>
-    expressions.evaluateExpression(expression, {
-      vars: { CANARY_CLOCK_ENABLED: enabled },
-      github: { event_name },
-      inputs: {
-        canary: event_name === 'workflow_dispatch',
-        canary_clock: event_name === 'workflow_dispatch',
-      },
-      steps: { main: { outputs: { decision } } },
-    });
-  assert.equal(evaluate(gate, 'schedule', 'true'), false);
-  assert.equal(evaluate(gate, 'schedule', 'false'), true);
-  assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
-  const signals = [
-    ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),
-  ];
-  for (const decision of ['pending', 'selected', 'unchanged']) {
-    assert.deepEqual(
-      signals
-        .filter(([, , condition]) =>
-          evaluate(condition, 'workflow_dispatch', 'true', decision)
-        )
-        .map(([, name]) => name),
-      [decision]
-    );
-  }
 });

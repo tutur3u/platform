@@ -117,11 +117,13 @@ try {
     const imageRoot = enabled ? mkdtempSync(join(temp, 'sealed-')) : temp;
     const image = join(imageRoot, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
+    let signedEngine;
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
         receiver?.beforeSigning();
-        await signStandaloneApp(app, {
+        signedEngine = await signStandaloneApp(app, {
           identifier: IDENTIFIER,
+          enginePin: engine,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
           isolatedPrograms: receiver,
@@ -150,12 +152,16 @@ try {
         });
         if (enabled) assert.equal(typeof signed, 'function');
         signingInput(app, true);
-        assert.equal(await inspect(app, true), digest);
+        assert.equal(await inspect(app, true, signedEngine), digest);
         verifyCopy(app);
         check = 'image';
         const dir = join(temp, 'image');
         mkdirSync(dir);
         execFileSync('/usr/bin/ditto', [app, join(dir, PRODUCT + '.app')]);
+        assert.equal(
+          await inspect(join(dir, PRODUCT + '.app'), true, signedEngine),
+          digest
+        );
         verifyCopy(join(dir, PRODUCT + '.app'));
         execFileSync('/usr/bin/hdiutil', [
           'create',
@@ -169,15 +175,15 @@ try {
         ]);
         const checkDisk = async () => {
           await inspectImage(imageRoot, image, PRODUCT, async (mounted) => {
-            assert.equal(await inspect(mounted, true), digest);
+            assert.equal(await inspect(mounted, true, signedEngine), digest);
             verifyCopy(mounted);
           });
         };
-        if (enabled) await checkDisk();
-        await notarize(image, enabled ? checkDisk : undefined);
+        await checkDisk();
+        await notarize(image, checkDisk);
         stapleApp(app);
         signingInput(app, true);
-        assert.equal(await inspect(app, true), digest);
+        assert.equal(await inspect(app, true, signedEngine), digest);
         verifyCopy(app);
       }
     );
@@ -186,6 +192,17 @@ try {
     verifyCopy(app);
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
     const archive = hash(readFileSync(zip));
+    const unpacked = join(temp, 'inspect-zip');
+    mkdirSync(unpacked, { mode: 0o700 });
+    execFileSync('/usr/bin/ditto', ['-x', '-k', zip, unpacked], {
+      stdio: 'pipe',
+      timeout: 120000,
+    });
+    assert.equal(
+      await inspect(join(unpacked, PRODUCT + '.app'), true, signedEngine),
+      digest
+    );
+    assert.equal(hash(readFileSync(zip)), archive);
     if (signed) {
       signed((name) =>
         execFileSync('/usr/bin/unzip', ['-p', zip, PRODUCT + '.app/' + name], {
@@ -197,7 +214,10 @@ try {
       );
       assert.equal(hash(readFileSync(zip)), archive);
     }
-    appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + archive + '\n');
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      'sha256=' + archive + '\nengine_sha256=' + signedEngine + '\n'
+    );
   } else throw new Error('Unknown signing stage');
 } catch (error) {
   const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(

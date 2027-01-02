@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
+import { FORMATS } from '../../apps/desktop/app/src/main/this-mac/formats.ts';
 import {
   ID,
   PRODUCT,
@@ -28,7 +29,8 @@ import {
   snapshotArchive,
 } from './ci-approval.mjs';
 import { admit, recheckSource } from './ci-main.mjs';
-import { greenFixture } from './green-fixture.mjs';
+import { greenFixture, registerFixture } from './green-fixture.mjs';
+import { storeFormats } from './ci-pin.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
@@ -39,6 +41,10 @@ import {
 } from './ci-snapshot.mjs';
 
 const time = 1700000000000;
+const on = async (path) => {
+  assert.equal(path, 'git/ref/tags/switch/canary-owner-on');
+  return { ref: 'refs/tags/switch/canary-owner-on' };
+};
 const day = 86400000;
 const identity = (c) => 'age1' + c.repeat(58);
 const signing = () =>
@@ -130,13 +136,17 @@ test('reject offline return and signer recipients, including commented copies', 
   );
 });
 
+test('the checks expect every format that the app opens', () => {
+  assert.equal(storeFormats, FORMATS.join(' '));
+});
+
 test('finished app must have its native pin, identity and compatible formats', (t) => {
   const { event } = release(t);
   const info = {
     CFBundleIdentifier: ID,
     CFBundleExecutable: PRODUCT,
     TuturuuuBuild: '48',
-    TuturuuuStoreFormats: '1 2 3 4 5 6 7 8 9',
+    TuturuuuStoreFormats: storeFormats,
     LumenDataFormat: '23',
   };
   assert.deepEqual(signedApp(info, event.pin, '48'), event.pin);
@@ -287,7 +297,8 @@ test('empty bootstrap updates an existing feed but cannot create one', async (t)
       store,
       incoming,
       async () => {},
-      () => time
+      () => time,
+      on
     );
     assert.equal(store.current(), 'b'.repeat(40));
   }
@@ -390,7 +401,7 @@ test('changed head, expiry before replacement and changed ciphertext block publi
   };
   let now = time;
   const publish = (check) =>
-    replaceSnapshot(env, store, incoming, check, () => now);
+    replaceSnapshot(env, store, incoming, check, () => now, on);
   await assert.rejects(
     publish(() => {
       now += day;
@@ -433,7 +444,8 @@ test('read back the exact replacement and never retry ambiguous writes', async (
       store,
       incoming,
       async () => {},
-      () => time
+      () => time,
+      on
     );
   const ok = memory();
   await run(ok);
@@ -480,13 +492,18 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     CANARY_UPDATE_TEST: 'false',
   };
   let current = dispatch;
+  let last;
   const checks = greenFixture(dispatch, event.source, 'c'.repeat(40), (run) => {
     if (run.head_sha === dispatch)
       Object.assign(run, { status: 'queued', conclusion: null });
   });
   const read = async (path) => {
+    const register = registerFixture(path, event.source);
+    if (register) return register;
     if (path === 'branches/main')
       return { name: 'main', protected: true, commit: { sha: current } };
+    last = path;
+    if (path.startsWith('git/ref/')) return on(path);
     if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
       return {
         workflow_runs: [{ id: Number(env.GITHUB_RUN_ID) }],
@@ -514,6 +531,28 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     current = (job === 'canary-sign' ? '1' : '2').repeat(40);
     const stage = { ...clock, GITHUB_JOB: job, CANARY_SOURCE: selected.source };
     await recheckSource(stage, read);
+    // The approval job reads the delivery switch, after everything else.
+    assert.equal(
+      last === 'git/ref/tags/switch/canary-owner-on',
+      job === 'canary-approval'
+    );
+    if (job === 'canary-approval')
+      for (const answer of Object.values(closed))
+        await assert.rejects(
+          recheckSource(stage, (path) =>
+            path.startsWith('git/ref/') ? answer() : read(path)
+          ),
+          /Owner delivery is off/u
+        );
+    await assert.rejects(
+      recheckSource(
+        stage,
+        (path) =>
+          registerFixture(path, selected.source, Date.now(), 'failure') ??
+          read(path)
+      ),
+      /security-hold: register-failed/u
+    );
     if (job === 'canary-sign')
       authorizeSeal(stage, hash('policy'), hash('age'));
     else {
@@ -534,4 +573,78 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     ])
       assert.throws(() => authorize({ ...stage, ...bad }, job));
   }
+});
+
+const closed = {
+  missing: async () => {
+    throw new Error('Canary admission HTTP 404');
+  },
+  unreadable: async () => {
+    throw new TypeError('fetch failed');
+  },
+  empty: async () => null,
+  'a list of similar tags': async () => [
+    { ref: 'refs/tags/switch/canary-owner-on' },
+  ],
+  'another tag': async () => ({ ref: 'refs/tags/switch/canary-owner-only' }),
+};
+
+test('a switch that is off, missing or unreadable stops the feed write', async (t) => {
+  const { env, incoming } = release(t);
+  env.CANARY_FEED_BOOTSTRAP = 'true';
+  env.CANARY_CHECKED_HEAD = 'empty';
+  for (const [name, read] of Object.entries(closed)) {
+    const store = memory();
+    await assert.rejects(
+      replaceSnapshot(
+        env,
+        store,
+        incoming,
+        async () => {},
+        () => time,
+        read
+      ),
+      /Owner delivery is off/u,
+      name
+    );
+    assert.equal(store.current(), '', name);
+  }
+  // Switched off while the snapshot was prepared: the last read decides.
+  const store = memory();
+  let open = true;
+  await assert.rejects(
+    replaceSnapshot(
+      env,
+      store,
+      incoming,
+      async () => {
+        open = false;
+      },
+      () => time,
+      (path) => (open ? on(path) : closed.missing())
+    ),
+    /Owner delivery is off/u
+  );
+  assert.equal(store.current(), '');
+});
+
+test('a withdrawal does not need the delivery switch', async (t) => {
+  const { env } = release(t);
+  const store = memory(new Map());
+  await replaceSnapshot(
+    {
+      ...env,
+      GITHUB_JOB: 'canary-withdraw',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      CANARY_WITHDRAW: 'true',
+      CANARY_OWNER_WITHDRAW_ENABLED: 'true',
+      CANARY_EXPECTED_HEAD: store.head,
+    },
+    store,
+    undefined,
+    async () => {},
+    () => time,
+    () => assert.fail('read')
+  );
+  assert.equal(store.current(), store.commit());
 });

@@ -1,11 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import {
-  type Session,
-  session,
-  type WebContents,
-  WebContentsView,
-} from 'electron';
+import { WebContentsView } from 'electron';
 import { isLocked, lockTurn } from '../lock/state.ts';
+import { watchMicrophone } from '../dictation/in-view.ts';
 import { onTitleRoom, pagesTitleRoom } from '../side/title-room.ts';
 import { keepColours } from '../theme/live-style.ts';
 import { isOutsideLink } from '../url-policy.ts';
@@ -25,22 +21,17 @@ import type { OwnAnswer } from '../../shared/own-calls.ts';
 import type { SideEvent } from '../../shared/side/list.ts';
 import { kindAt, mayAsk } from './apart.ts';
 import type { Answer } from './check.ts';
-import {
-  OLD_PAGE,
-  PAGES_ORIGIN,
-  PAGES_SCHEME,
-  pageFiles,
-  placeIn,
-  projectAt,
-} from './files.ts';
+import { behind, closedSession, type Kind, own } from './closed-session.ts';
+import { OLD_PAGE, PAGES_ORIGIN, placeIn, projectAt } from './files.ts';
 import type { OwnCalls } from './own-calls.ts';
+import { CLICK_MS, createPresses } from './presses.ts';
+
+export type { Kind };
 
 const PAGES_PARTITION = 'persist:tuturuuu-pages';
 /** Among samples nothing stays. This one is only in memory. */
 const PASSING_PAGES_PARTITION = 'tuturuuu-pages-samples';
 
-/** The apps, or what lies over them. There is one view for each at most. */
-export type Kind = 'apps' | 'settings' | 'search';
 /**
  * What lies over the apps keeps nothing on the disk, and shares no storage and
  * no channel. It has no way to Lumen's engine, goes to no other page, and what
@@ -50,60 +41,15 @@ const OVER_PARTITION = {
   settings: 'tuturuuu-settings',
   search: 'tuturuuu-search',
 } as const satisfies Record<Exclude<Kind, 'apps'>, string>;
-/** The views of these pages that there are now, each with a session of its own. */
-const own: Record<Kind, WebContents | null> = {
-  apps: null,
-  settings: null,
-  search: null,
-};
-
-const OWN_KINDS = new Set(['script', 'stylesheet', 'font', 'image']);
-const prepared = new Set<string>();
-const files = pageFiles();
-
-/** A session that has no way out of the app. Only one view belongs to it. */
-function closedSession(partition: string, kind: Kind): Session {
-  const pages = session.fromPartition(partition, { cache: false });
-  if (prepared.has(partition)) return pages;
-  prepared.add(partition);
-  pages.setPermissionCheckHandler(() => false);
-  pages.setDevicePermissionHandler(() => false);
-  // Chromium asks for it under this name only after a click or a key.
-  pages.setPermissionRequestHandler((contents, name, reply, details) =>
-    reply(
-      name === 'clipboard-sanitized-write' &&
-        !isLocked() &&
-        contents === own[kind] &&
-        details.isMainFrame &&
-        projectAt(details.requestingUrl) !== undefined
-    )
-  );
-  pages.on('will-download', (event) => event.preventDefault());
-  // WebRTC may still use TCP through a relay. This proxy leads nowhere.
-  void pages.setProxy({
-    mode: 'fixed_servers',
-    proxyRules: 'http://127.0.0.1:1',
-    proxyBypassRules: '<-loopback>',
-  });
-  pages.webRequest.onBeforeRequest((details, reply) => {
-    const { url, resourceType, frame, webContentsId } = details;
-    const mine = own[kind];
-    const isOurs =
-      mine !== null &&
-      !mine.isDestroyed() &&
-      webContentsId === mine.id &&
-      (resourceType === 'mainFrame'
-        ? projectAt(url) !== undefined
-        : frame === mine.mainFrame &&
-          url.startsWith(`${PAGES_ORIGIN}/`) &&
-          OWN_KINDS.has(resourceType));
-    reply({ cancel: !isOurs });
-  });
-  pages.protocol.handle(PAGES_SCHEME, ({ url }) => files(url));
-  return pages;
-}
-
-const CLICK_MS = 1_000;
+/**
+ * All that a press without a mouse and without a key can do. A page can make
+ * the browser report one, by `click()` on a label, for some seconds after a real
+ * click. So nothing that moves, sends, deletes or opens belongs here. A new name
+ * needs a security review.
+ */
+const PRESSED: readonly unknown[] = [
+  ...['home.add', 'home.done', 'home.finish', 'home.reopen'],
+];
 const LINK_LENGTH = 2_048;
 /** A page that hangs must not keep the app open. */
 const PAGE_LIMIT_MS = 2_000;
@@ -128,10 +74,13 @@ export type PagesView = {
     channel: 'pages:go' | 'pages:change' | 'pages:clear',
     value?: string
   ): void;
+  /**
+   * Ends the document that is there and loads the same place once more. With
+   * `to`, the page was on its way there, and is told so again afterwards.
+   */
+  loadAnew(to?: string | null): void;
   /** Another project of Lumen opens now. The next question finds it anew. */
   forgetProject(): void;
-  /** Ends the document that is there and loads the same place once more. */
-  loadAnew(): void;
   /** Something was done in the sidebar, or with null: it needs the list. */
   sendSide(event: SideEvent | null): void;
   /** Settings lies over it. Then no click counts here, now or afterwards. */
@@ -211,6 +160,8 @@ export function createPagesView(options: {
   let page: (Page & { readonly app: Named | null }) | null = null;
   /** It loads again for another app. Where to go is told to it afterwards. */
   let isAgain = false;
+  /** Only a new document surely closes the microphone, so nothing may stop it. */
+  let isForced = false;
   let later: string | null = null;
   // The engine pins its project by Page identity. Share that identity only
   // within the same Lumen Settings document, account and lock interval.
@@ -238,11 +189,25 @@ export function createPagesView(options: {
     frame !== null &&
     frame === contents.mainFrame &&
     projectAt(frame.url) === project;
+  const listening = isOver
+    ? undefined
+    : watchMicrophone(
+        contents,
+        (frame) => page !== null && isHere(frame, page.project),
+        () => {
+          isForced = true;
+          again();
+        }
+      );
   contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame) presses.forget();
     if (isMainFrame && !isSameDocument) leavePage();
   });
   contents.on('did-navigate', (_event, url) => {
     leavePage();
+    // The document before is gone, and its microphone with it.
+    isForced = false;
+    listening?.gone();
     const project = projectAt(url);
     if (project === undefined) return;
     const next: typeof page = {
@@ -282,6 +247,7 @@ export function createPagesView(options: {
   };
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) endRoute();
+    if (isMainFrame && appIn(url) !== 'chat') listening?.end();
     if (!isMainFrame || projectAt(url) === undefined) return;
     if (isOver && !isInPlace()) {
       leavePage();
@@ -314,6 +280,8 @@ export function createPagesView(options: {
   });
   contents.on('render-process-gone', () => {
     leavePage();
+    isForced = false;
+    listening?.gone();
     options.lost();
   });
   if (!isOver) {
@@ -342,22 +310,50 @@ export function createPagesView(options: {
     });
   }
 
+  /** One that only the page heard. `reported.ts` says what it may start. */
+  const presses = createPresses(() =>
+    page && !isLocked() && isInPlace()
+      ? { page, place: contents.mainFrame.url, lockTurn: lockTurn() }
+      : null
+  );
+  contents.on('blur', presses.forget);
+  contents.ipc.on('pages:pressed', ({ senderFrame }) => {
+    if (page && isHere(senderFrame, page.project)) presses.report();
+  });
   /** A press of the mouse or of Enter or Space. It opens one thing at most. */
   let click = 0;
+  /** One that only the page's browser has reported. It counts for `PRESSED`. */
+  let press = 0;
+  /** The last one that the app itself saw. It stays when `click` is used up. */
+  let seenAt = 0;
+  /** When a report of `presses` was used. Nothing else counts beside it. */
+  let usedAt = 0;
+  const wasReported = () => {
+    const isStill = presses.wasReported();
+    if (isStill) usedAt = Date.now();
+    return isStill;
+  };
   // A direction key may move a widget, never open anything else.
   let homeMove: { time: number; route: AbortController; turn: number } | null =
     null;
   let isBehind = false;
+  /** How often something has come over this page. */
+  let covers = 0;
   contents.on('before-mouse-event', (_event, { type }) => {
+    presses.mouse(type);
     if (isBehind) return;
     if (type === 'mouseDown') {
       homeMove = null;
-      click = Date.now();
+      click = seenAt = Date.now();
     }
     // Someone may have held it down for a while.
-    else if (type === 'mouseUp' && click) click = Date.now();
+    else if (type === 'mouseUp') {
+      seenAt = Date.now();
+      if (click) click = seenAt;
+    }
   });
   contents.on('before-input-event', (_event, { type, key, isAutoRepeat }) => {
+    presses.key(type, key, isAutoRepeat);
     if (isBehind || type !== 'keyDown') return;
     homeMove = null;
     if (isAutoRepeat) return;
@@ -369,12 +365,26 @@ export function createPagesView(options: {
       click = 0;
       homeMove = { time: Date.now(), route, turn: lockTurn() };
     }
-    if (key === 'Enter' || key === ' ') click = Date.now();
+    if (key === 'Enter' || key === ' ') click = seenAt = Date.now();
   });
-  const wasClicked = () => {
-    const isNow = click !== 0 && Date.now() - click <= CLICK_MS;
-    click = 0;
-    return isNow;
+  // VoiceOver and Voice Control press without a mouse and without a key, so the
+  // preload says when the browser itself reports a press. One that was seen
+  // above counts there, and never a second time here.
+  contents.ipc.on('pages:press', ({ senderFrame }) => {
+    if (isBehind || isLocked() || !page) return;
+    if (!isHere(senderFrame, page.project) || !isInPlace()) return;
+    if (Date.now() - Math.max(seenAt, usedAt) <= CLICK_MS) return;
+    homeMove = null;
+    press = Date.now();
+  });
+  /** Whatever asks first uses up both, also if it is refused. */
+  const wasClicked = (name?: unknown): boolean => {
+    const isNow = (at: number) => at !== 0 && Date.now() - at <= CLICK_MS;
+    const isRight = isNow(click) || (PRESSED.includes(name) && isNow(press));
+    click = press = 0;
+    // One press does one thing, however it came.
+    if (isRight) presses.wasReported();
+    return isRight;
   };
 
   contents.ipc.handle(
@@ -389,17 +399,31 @@ export function createPagesView(options: {
       if (
         name === 'settings.startEngine' &&
         (kind !== 'settings' ||
-          !/^\/settings\/(models|lumen-memory|projects|datasets|data|history|profile)(?:\/|$)/.test(
+          !/^\/settings\/(models|api-keys|skills|lumen-memory|projects|datasets|data|backups|history|profile)(?:\/|$)/.test(
             placeIn(contents.mainFrame.url)
           ))
       )
         return refused;
+      if (
+        (name === 'models.state' ||
+          (typeof name === 'string' &&
+            (name.startsWith('localModels.') ||
+              (kind === 'settings' && name.startsWith('dictation.'))))) &&
+        (kind !== 'settings' ||
+          !/^\/settings\/models(?:\/|$)/.test(placeIn(contents.mainFrame.url)))
+      )
+        return refused;
       const turn = lockTurn();
+      const covered = covers;
       const lifetime = route.signal;
       let caller: Page = asking;
       if (
         typeof name === 'string' &&
-        (name.startsWith('val.') || name === 'settings.startEngine')
+        (name.startsWith('val.') ||
+          name.startsWith('timer.') ||
+          name === 'habits.timer' ||
+          name === 'habits.pomodoro' ||
+          name === 'settings.startEngine')
       ) {
         caller = {
           route: lifetime,
@@ -412,7 +436,9 @@ export function createPagesView(options: {
         const pinned =
           kind === 'settings' &&
           typeof name === 'string' &&
-          (name.startsWith('lumenSettings.') || name.startsWith('lumenData.'));
+          ['lumenSettings.', 'lumenData.', 'skills.'].some((start) =>
+            name.startsWith(start)
+          );
         if (pinned && lumenPage?.isCurrent()) caller = lumenPage;
         else {
           const scoped: Page = {
@@ -428,10 +454,15 @@ export function createPagesView(options: {
       }
       const answer = await options.own(name, value, {
         wasClicked: () => {
+          // The app asked for it, from a click outside this page. Once only.
+          if (name === 'home.add' && at === 'home' && saving === asking) {
+            saving = null;
+            return true;
+          }
           const move = homeMove;
           homeMove = null;
           return (
-            wasClicked() ||
+            wasClicked(name) ||
             (name === 'home.customize' &&
               at === 'home' &&
               !!move &&
@@ -440,23 +471,34 @@ export function createPagesView(options: {
               Date.now() - move.time <= CLICK_MS)
           );
         },
+        wasReported,
         isBehind: () => isBehind,
         view: kind,
         page: caller,
-        isInPlace: () => !lifetime.aborted && lockTurn() === turn,
+        // Nobody listens behind Settings, also if it was there only for a while.
+        isInPlace: () =>
+          !lifetime.aborted &&
+          lockTurn() === turn &&
+          (name !== 'dictation.open' || covers === covered),
       });
+      if (name === 'chat.skills' && (lifetime.aborted || lockTurn() !== turn))
+        return refused;
       return asking.isCurrent() ? answer : refused;
     }
   );
   let saves = 0;
+  /** The page whose half-typed task the app itself wants to have saved now. */
+  let saving: Page | null = null;
   function save(updating = false): Promise<boolean> {
     const asked = page;
     if (!asked || contents.isDestroyed()) return Promise.resolve(!updating);
     saves += 1;
     const number = saves;
+    saving = updating ? null : asked;
     return new Promise((resolve) => {
       const finish = (saved: boolean) => {
         clearTimeout(timer);
+        if (number === saves) saving = null;
         contents.ipc.removeListener('pages:saved', answered);
         resolve(saved);
       };
@@ -474,6 +516,14 @@ export function createPagesView(options: {
     });
   }
   let drawings = 0;
+  const again = (to: string | null = null) => {
+    if (!page || contents.isDestroyed()) return;
+    // From now on it may ask nothing more, and hears nothing.
+    leavePage();
+    isAgain = true;
+    later = to ?? later;
+    contents.reload();
+  };
 
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   contents.on('will-attach-webview', (event) => event.preventDefault());
@@ -482,8 +532,8 @@ export function createPagesView(options: {
     if (!event.isMainFrame) event.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
-    if (url.length <= LINK_LENGTH && isOutsideLink(url) && wasClicked())
-      options.openLink(url);
+    if (url.length <= LINK_LENGTH && isOutsideLink(url))
+      if (wasClicked() || wasReported()) options.openLink(url);
     return { action: 'deny' };
   });
   // Only the app loads pages, and only of a project that the engine names.
@@ -509,7 +559,7 @@ export function createPagesView(options: {
       });
   });
   contents.on('will-prevent-unload', (event) => {
-    if (options.leaves()) event.preventDefault();
+    if (isForced || options.leaves()) event.preventDefault();
     else settled();
   });
 
@@ -561,20 +611,22 @@ export function createPagesView(options: {
     forgetProject() {
       lumenPage = undefined;
     },
-    loadAnew() {
-      if (!page || contents.isDestroyed()) return;
-      // From now on it may ask nothing more, and hears nothing.
-      leavePage();
-      isAgain = true;
-      contents.reload();
+    loadAnew(to = null) {
+      again(to);
     },
     sendSide(event) {
       if (page && !contents.isDestroyed()) contents.send('pages:side', event);
     },
     setBehind(is) {
       isBehind = is;
+      if (is) {
+        covers += 1;
+        behind.add(contents);
+        listening?.end();
+      } else behind.delete(contents);
       homeMove = null;
       click = 0;
+      presses.setBehind(is);
     },
     back() {
       if (contents.isDestroyed()) return false;

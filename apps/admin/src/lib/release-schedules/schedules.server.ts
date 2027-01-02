@@ -11,30 +11,53 @@ import {
 import { buildReleaseSchedules, type Inventory, type Readings } from './build';
 import inventoryJson from './inventory.json';
 import { createReadings, type Reading } from './reading';
-import { createReaders, isLiveAddress, parseFollow } from './sources';
+import {
+  createReaders,
+  type GithubStatus,
+  isLiveAddress,
+  parseFollow,
+} from './sources';
 
 const inventory = inventoryJson as Inventory;
 const CONCURRENCY = 6;
 /**
- * Public facts only, shared by every viewer of an isolate: about ten GitHub
- * and twenty public reads every two minutes while somebody has the page open.
+ * Public facts only, shared by every viewer of an isolate: one status file and
+ * about twenty public reads every two minutes while somebody has the page open.
  * The coordinator is asked for each request; Cloudflare reads go through the
  * deployment feed's own budgeted cache.
  */
 const readings = createReadings({ ttlMs: 120_000, backoffMs: 60_000 });
 
-const token = () =>
-  process.env.DEPLOYMENTS_GITHUB_READ_TOKEN?.trim() ||
-  process.env.GITHUB_TOKEN?.trim() ||
-  null;
+/** The file is written about once an hour. */
+const STATUS_FRESH_MS = 90 * 60_000;
+/** After this nothing is confirmed from it any more. */
+const STATUS_USABLE_MS = 3 * 60 * 60_000;
 
-const patternsOf = (file: string) => [
-  ...new Set(
-    inventory.rows.flatMap((row) =>
-      row.workflow === file && row.runs ? [row.runs] : []
-    )
-  ),
-];
+/**
+ * GitHub's side from the public status file, which a workflow writes with its
+ * own key; this Worker has none. The age is that of the file, not of the read.
+ */
+function githubOf(
+  reading: Reading<GithubStatus> | null,
+  now: number
+): Pick<Readings, 'states' | 'runs' | 'webTimer' | 'canarySchedule'> {
+  if (!reading) return { states: null, webTimer: null, runs: new Map() };
+  const { states, runs, webTimer, writtenAt, canaryScheduleEnabled } =
+    reading.value;
+  const from = {
+    at: writtenAt,
+    failed: now - writtenAt > STATUS_USABLE_MS,
+    freshMs: STATUS_FRESH_MS,
+  };
+  return {
+    states: { value: states, ...from },
+    webTimer: { value: webTimer, ...from },
+    ...(canaryScheduleEnabled !== undefined && {
+      canarySchedule: { value: canaryScheduleEnabled, ...from },
+    }),
+    runs: new Map([...runs].map(([file, value]) => [file, { value, ...from }])),
+  };
+}
 
 async function readAll<K extends string, T>(
   keys: readonly K[],
@@ -93,16 +116,8 @@ function lanesOf(passive: Passive | null, now: number): Readings['lanes'] {
 export async function getReleaseSchedules(
   actor: string
 ): Promise<ReleaseSchedules> {
-  const github = token();
-  const readers = createReaders({ fetcher: fetch, token: github });
+  const readers = createReaders({ fetcher: fetch });
   const config = readCoordinatorConfig();
-  const files = [
-    ...new Set(
-      inventory.rows.flatMap((row) =>
-        row.workflow && !row.lane ? [row.workflow] : []
-      )
-    ),
-  ];
   const addresses = [
     ...new Set(
       inventory.rows.flatMap((row) =>
@@ -110,24 +125,15 @@ export async function getReleaseSchedules(
       )
     ),
   ];
-  const none = () => Promise.resolve(null);
-  const [states, runs, follow, feed, live, npm] = await Promise.all([
-    github ? readings.read('states', () => readers.workflowStates()) : none(),
-    // Without a token this makes no GitHub API reads, like the feed.
-    readAll(files, (file) =>
-      github
-        ? readings.read(`runs:${file}`, () =>
-            readers.runs(file, patternsOf(file))
-          )
-        : none()
-    ),
+  const [status, follow, feed, live, npm] = await Promise.all([
+    readings.read('status', () => readers.status()),
     config
       ? createCoordinatorClient(config, actor)
           .mainFollowStatus()
           .then(parseFollow)
           .then((value) => value && { value, at: Date.now(), failed: false })
           .catch(() => null)
-      : none(),
+      : null,
     getPassiveDeploymentFeed(actor).catch(() => null),
     readAll(addresses, (address) =>
       readings.read(`live:${address}`, () => readers.live(address))
@@ -140,7 +146,13 @@ export async function getReleaseSchedules(
   const now = Date.now();
   return buildReleaseSchedules(
     inventory,
-    { states, runs, follow, lanes: lanesOf(feed, now), live, npm },
+    {
+      ...githubOf(status, now),
+      follow,
+      lanes: lanesOf(feed, now),
+      live,
+      npm,
+    },
     now
   );
 }

@@ -1,3 +1,4 @@
+import { retryAfterSeconds } from '../auth/auth-result';
 import type { SecurityChallenge } from '../auth/security-check';
 import {
   asNonEmptyTrimmedString,
@@ -38,7 +39,9 @@ export class RequestError extends Error {
   constructor(
     readonly failure: RequestFailure,
     /** The server's own words, to tell its answers apart. Never shown. */
-    readonly reason: string | null = null
+    readonly reason: string | null = null,
+    /** Seconds until the server takes it, when it said so. */
+    readonly retryAfter: number | null = null
   ) {
     super(`RequestError(${failure})`);
     this.name = 'RequestError';
@@ -96,11 +99,25 @@ export class WorkspaceRequests {
   }
 
   async read(path: string, signal: AbortSignal): Promise<JsonRecord> {
-    const answer = await this.send('GET', path, undefined, signal);
-    throwFailure(answer);
-    const body = parse(answer.body);
+    const body = parse(await this.get(path, signal));
     if (!body) throw new RequestError('malformed');
     return body;
+  }
+
+  /** For a route that answers with a bare list. */
+  async readList(
+    path: string,
+    signal: AbortSignal
+  ): Promise<readonly unknown[]> {
+    const body = parseJson(await this.get(path, signal));
+    if (!Array.isArray(body)) throw new RequestError('malformed');
+    return body;
+  }
+
+  private async get(path: string, signal: AbortSignal): Promise<string> {
+    const answer = await this.send('GET', path, undefined, signal);
+    throwFailure(answer);
+    return answer.body;
   }
 
   async write(
@@ -171,13 +188,15 @@ function throwFailure(
   answer: RawResponse,
   serverFault: RequestFailure = 'unavailable'
 ): void {
-  const { status, body } = answer;
+  const { status, headers, body } = answer;
   if (status >= 200 && status < 300) return;
+  const { error, retryAfter }: JsonRecord = parse(body) ?? {};
   throw new RequestError(
     isChallenged(answer)
       ? 'securityCheck'
       : (failureOf(status, body) ?? serverFault),
-    asNonEmptyTrimmedString(parse(body)?.error)
+    asNonEmptyTrimmedString(error),
+    retryAfterSeconds(retryAfter ?? headers.get('retry-after')) ?? null
   );
 }
 
@@ -188,20 +207,28 @@ function failureOf(status: number, body: string): RequestFailure | null {
     case 403:
       return body.includes('MFA_REQUIRED') ? 'signInAgain' : 'forbidden';
     case 404:
+    case 410:
       return 'gone';
     case 409:
       return 'conflict';
     case 429:
       return 'rateLimited';
+    // The server lacks something for this request and did nothing.
+    case 501:
+      return 'unavailable';
     default:
       return status >= 400 && status < 500 ? 'refused' : null;
   }
 }
 
 function parse(body: string): JsonRecord | null {
+  const value = parseJson(body);
+  return isRecord(value) ? value : null;
+}
+
+function parseJson(body: string): unknown {
   try {
-    const value: unknown = JSON.parse(body);
-    return isRecord(value) ? value : null;
+    return JSON.parse(body);
   } catch {
     return null;
   }

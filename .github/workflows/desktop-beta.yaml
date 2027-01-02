@@ -365,6 +365,9 @@ jobs:
         run: node -e 'require("node:fs").rmSync(require("node:path").join(process.env.RUNNER_TEMP,"desktop-public.json"),{force:true})'
 
   sign-macos:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
     name: Sign and stage the macOS beta
     needs: [build, release-status, qualify]
     # Another platform's failed build does not stop the Mac package.

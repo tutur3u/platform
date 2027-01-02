@@ -802,6 +802,100 @@ index 64ef0479c249753257556e0cebd0cd7ffbf5c22b..5cc32b9e091864068ef8a768bae18992
  export function modelList(answer: unknown): Models {
    const { models, more, usual } = only({
      models: fitting(aModel, 2_000),
+diff --git a/apps/desktop/app/src/main/home/home.ts b/apps/desktop/app/src/main/home/home.ts
+index aeee4033a9016959daf039a3057a15ef32b25a45..53a75118d0b244319daa0c0f0e2d9b75af0b0981 100644
+--- a/apps/desktop/app/src/main/home/home.ts
++++ b/apps/desktop/app/src/main/home/home.ts
+@@ -84,6 +84,7 @@ type Kept = {
+ 
+ const LOADING = { status: 'loading' } as const;
+ const ELSEWHERE = { status: 'elsewhere' } as const;
++const FAILED = { status: 'failed' } as const;
+ const nothing = (): Kept => ({
+   askedAt: -Infinity,
+   isShort: false,
+@@ -104,11 +105,15 @@ function shown<Row, Shown>(
+   return { status: 'known', rows: rows.map(show), total, isOld };
+ }
+ 
++const isSignInOver = (error: unknown): boolean =>
++  error instanceof Refused && error.status === 401;
++
+ /** What stays when a question brought nothing. */
+ function without<Row>(part: Part<Row>, error: unknown): Part<Row> {
+   // The person may not see it, so what was known of it goes too.
+   if (error instanceof Refused && error.status === 403)
+     return { status: 'denied' };
++  if (isSignInOver(error)) return FAILED;
+   return part.status === 'known'
+     ? { ...part, isOld: true }
+     : { status: 'failed' };
+@@ -252,14 +257,18 @@ export class Home {
+     /** One after another. False once the answers are for nobody. */
+     const part = async <Row>(
+       run: () => Promise<Part<Row>>,
+-      before: Part<Row>,
+-      keep: (next: Part<Row>) => void
++      before: () => Part<Row>,
++      keep: (next: Part<Row>) => void,
++      /** False for Tasks, which has a sign-in check of its own. */
++      isWebsite = true
+     ): Promise<boolean> => {
+       if (!isCurrent()) return false;
+       let isMissing = false;
+       const next = await run().catch((error) => {
+         isMissing = true;
+-        return without(before, error);
++        if (isWebsite && isSignInOver(error) && isCurrent())
++          this.#ended(library, kept);
++        return without(before(), error);
+       });
+       if (!isCurrent()) return false;
+       if (isMissing && !mayRenew) kept.isShort = true;
+@@ -276,7 +285,7 @@ export class Home {
+     const isOn =
+       (await part(
+         async () => known(await source.events(ask)),
+-        kept.events,
++        () => kept.events,
+         (next) => (kept.events = next)
+       )) &&
+       (!tasks ||
+@@ -294,12 +303,13 @@ export class Home {
+               kept.tasksRestTill = this.#clock() + EVERY_MS;
+             return known(found);
+           },
+-          kept.tasks,
+-          (next) => (kept.tasks = next)
++          () => kept.tasks,
++          (next) => (kept.tasks = next),
++          false
+         ))) &&
+       (await part(
+         async () => known(await source.chats(ask)),
+-        kept.chats,
++        () => kept.chats,
+         (next) => (kept.chats = next)
+       ));
+     if (this.#round !== round) return;
+@@ -433,6 +443,17 @@ export class Home {
+     );
+   }
+ 
++  /** The website has ended the sign-in, so nothing that it brought stays. */
++  #ended(library: Library, kept: Kept): void {
++    const { askedAt, day } = kept;
++    this.#kept.clear();
++    this.#kept.set(
++      library.id,
++      Object.assign(kept, nothing(), { askedAt, day })
++    );
++    kept.events = kept.tasks = kept.chats = FAILED;
++  }
++
+   /** An answer that is still on its way no longer counts. */
+   #stop(): void {
+     // Whoever came for it still wants to see Home.
 diff --git a/apps/desktop/app/src/main/main.ts b/apps/desktop/app/src/main/main.ts
 index ce424791c8944867db156b0499a5176867e529e9..d8f942db593e021f20d02d17ffd72509204b452c 100644
 --- a/apps/desktop/app/src/main/main.ts
@@ -1383,6 +1477,354 @@ index aca4614438ae33c88e0266dc6858a8b4df687526..98cc58e6f099d748d83ec28f3fc931c3
      },
      back() {
        if (contents.isDestroyed()) return false;
+diff --git a/apps/desktop/app/src/main/updates/again.ts b/apps/desktop/app/src/main/updates/again.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba03fd33c4ab3d9cb6ac645ebf5eecbe85237bbd
+--- /dev/null
++++ b/apps/desktop/app/src/main/updates/again.ts
+@@ -0,0 +1,62 @@
++/**
++ * Starts an app anew from its place, after this one has ended.
++ *
++ * Electron begins this once exactly that process has ended. For a moment, macOS
++ * can still count the app as running. It then answers a request to open it by
++ * bringing the ended one to the front, and nothing starts. So this asks, looks
++ * for a process with the program of the app's place, and asks again. What macOS
++ * lists as running counts for nothing here. Every request goes through macOS,
++ * which keeps one app of a kind, so two never run at once.
++ *
++ * It has to outlive the app, so macOS's own shell does it. Every value comes in
++ * as an argument, and none becomes part of the script. It ends within a minute,
++ * or ten minutes after a message that nobody answers.
++ */
++const SCRIPT = `
++app=$1 program=$2 title=$3 body=$4 open=$5 say=$6 pause=$7
++# Names and texts with accents stay readable.
++export LC_ALL=en_US.UTF-8
++# Only what this person runs counts.
++runs() { /bin/ps -xww -o args= | /usr/bin/grep -Fxq -e "$program"; }
++for try in 1 2 3 4 5 6; do
++  /bin/sleep "$pause"
++  if ! runs; then
++    "$open" "$app" &
++  fi
++  for look in 1 2 3 4 5 6; do
++    /bin/sleep "$pause"
++    # One that ends at once has not come back.
++    if runs; then
++      /bin/sleep "$pause"
++      /bin/sleep "$pause"
++      runs && exit 0
++    fi
++  done
++  # Without an answer by now, this request is given up.
++  kill %% 2>/dev/null
++done
++exec "$say" -e 'on run argv' -e 'display alert (item 1 of argv) message (item 2 of argv) giving up after 600' -e 'end run' "$title" "$body"
++`;
++
++/** What stands in for macOS in a test. The pause is in seconds. */
++export type Tools = { open: string; say: string; pause: string };
++const MACOS: Tools = {
++  open: '/usr/bin/open',
++  say: '/usr/bin/osascript',
++  pause: '1',
++};
++
++/** For `app.relaunch`, which runs this once the app has ended. */
++export function startAgain(
++  { path, program }: { path: string; program: string },
++  failed: { title: string; body: string },
++  { open, say, pause }: Tools = MACOS
++): { execPath: string; args: string[] } {
++  return {
++    execPath: '/bin/sh',
++    args: [
++      ...['-c', SCRIPT, 'again', path, program],
++      ...[failed.title, failed.body, open, say, pause],
++    ],
++  };
++}
+diff --git a/apps/desktop/app/src/main/updates/channels.ts b/apps/desktop/app/src/main/updates/channels.ts
+index 796c9ce7319177d653aaff0d04e5f7ef2cc64d5d..7a71918025dc1ff6bf341fc2edf501bcc708e95c 100644
+--- a/apps/desktop/app/src/main/updates/channels.ts
++++ b/apps/desktop/app/src/main/updates/channels.ts
+@@ -69,8 +69,8 @@ const words = {
+ };
+ 
+ /** Its text names no path and no person, so it may be logged. */
+-class Refused extends Error {}
+-function demand(ok: boolean, why: string): asserts ok {
++export class Refused extends Error {}
++export function demand(ok: boolean, why: string): asserts ok {
+   if (!ok) throw new Refused(why);
+ }
+ 
+@@ -85,7 +85,7 @@ export type ChannelHost = {
+   execPath: string;
+   /** The version of macOS. */
+   system(): string;
+-  /** Where apps live. The app itself has to be in one of them. */
++  /** Where apps live. */
+   folders(): string[];
+   temporary(): string;
+   fetch(url: string, init: RequestInit): Promise<Response>;
+@@ -97,7 +97,7 @@ export type ChannelHost = {
+   launch(path: string): Promise<string>;
+ };
+ 
+-const thisMac = (): ChannelHost => ({
++export const thisMac = (): ChannelHost => ({
+   channel: CHANNEL,
+   platform: process.platform,
+   arch: process.arch,
+@@ -192,7 +192,7 @@ async function get(
+   }
+ }
+ 
+-const isThere = (path: string) =>
++export const isThere = (path: string) =>
+   lstat(path).then(
+     () => true,
+     (error: NodeJS.ErrnoException) => {
+@@ -215,7 +215,7 @@ const rule = (id: string) =>
+ const ARM64 = Buffer.from('cffaedfe0c000001', 'hex');
+ 
+ /** Throws unless this is our signed and notarized app for this Mac. */
+-async function verify(
++export async function verify(
+   host: ChannelHost,
+   path: string,
+   edition: Edition,
+@@ -253,6 +253,28 @@ async function verify(
+   }
+ }
+ 
++const MARK = 'com.apple.quarantine';
++/**
++ * macOS marks what this app writes as a download. An app that nobody has moved
++ * in Finder then runs from a read-only copy, where it can not be updated and
++ * finds no other version beside it. Call this only for an app that `verify` has
++ * just let through.
++ */
++export async function unmark(host: ChannelHost, path: string): Promise<void> {
++  // The first file, folder or link in the app that has the mark.
++  const isMarked = async () => {
++    const find = [path, '-xattrname', MARK, '-print', '-quit'];
++    return (await host.run('/usr/bin/find', find)).stdout !== '';
++  };
++  if (!(await isMarked())) return;
++  await host.run('/usr/bin/xattr', ['-r', '-s', '-d', MARK, path]);
++  demand(!(await isMarked()), 'The app is still marked');
++}
++
++/** macOS runs this app from a read-only copy, and not from where it lies. */
++export const isReadOnlyCopy = ({ execPath }: Pick<ChannelHost, 'execPath'>) =>
++  execPath.includes('/AppTranslocation/');
++
+ async function offer(host: ChannelHost, edition: Edition): Promise<Release> {
+   const parts: Uint8Array[] = [];
+   await get(host, `${edition.base}latest.json`, MOST_LIST, 30_000, (part) => {
+@@ -334,6 +356,7 @@ async function install(
+     await host.run('/usr/bin/ditto', ['-x', '-k', zip, ready]);
+     demand((await readdir(ready)).join() === bundle, 'The zip holds more');
+     await verify(host, join(ready, bundle), edition, version);
++    await unmark(host, join(ready, bundle));
+ 
+     demand(!(await isThere(target)), 'Something else came there first');
+     // The system itself refuses to move a folder over a file or over a folder
+@@ -345,10 +368,14 @@ async function install(
+   await verify(host, target, edition, version);
+ }
+ 
+-/** The folder of this app, if apps belong there. */
++/**
++ * The folder of this app, if apps belong there. From a read-only copy nobody
++ * sees where the app lies, and the way to another version stays open.
++ */
+ function ownFolder(host: ChannelHost): string | null {
+   if (!host.isPackaged || host.platform !== 'darwin' || host.arch !== 'arm64')
+     return null;
++  if (isReadOnlyCopy(host)) return host.folders()[0] ?? null;
+   const folder = dirname(join(dirname(host.execPath), '../..'));
+   return host.folders().includes(folder) ? folder : null;
+ }
+@@ -408,6 +435,11 @@ export function createChannelDriver(
+       const path = join(place, bundle);
+       if (!(await isThere(path))) continue;
+       try {
++        await verify(host, path, edition);
++        // Without this it opens as well, but from a read-only copy.
++        await unmark(host, path).catch(() =>
++          console.warn('[channels] The app keeps its mark')
++        );
+         await verify(host, path, edition);
+         return path;
+       } catch (error) {
+diff --git a/apps/desktop/app/src/main/updates/place.ts b/apps/desktop/app/src/main/updates/place.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..43fbe64069d20897658b85f299a1b91e2c857a62
+--- /dev/null
++++ b/apps/desktop/app/src/main/updates/place.ts
+@@ -0,0 +1,136 @@
++import { mkdtemp, realpath, rename, rm } from 'node:fs/promises';
++import { dirname, join } from 'node:path';
++import { app, type BaseWindow, dialog, type MessageBoxOptions } from 'electron';
++import { appLanguage } from '../language.ts';
++import { whenOpen, whileOpen } from '../lock/state.ts';
++import { startAgain } from './again.ts';
++import {
++  type ChannelHost,
++  demand,
++  EDITIONS,
++  isReadOnlyCopy,
++  isThere,
++  Refused,
++  thisMac,
++  unmark,
++  verify,
++} from './channels.ts';
++
++const words = {
++  en: {
++    title: (name: string) => `Put ${name} in Applications?`,
++    body: 'macOS opened it from a temporary copy, so it can’t update itself. The app restarts once. Your chats and files stay where they are.',
++    yes: 'Put There and Restart',
++    no: 'Later',
++    failedTitle: (name: string) => `${name} couldn’t be put in Applications`,
++    failedBody:
++      'Quit the app and drag it to Applications in Finder. If another version is there, Finder asks whether to replace it. Your chats and files stay.',
++    goneTitle: (name: string) => `${name} didn’t open again`,
++    goneBody:
++      'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
++  },
++  vi: {
++    title: (name: string) => `Đưa ${name} vào thư mục Ứng dụng?`,
++    body: 'macOS đã mở ứng dụng từ một bản sao tạm, nên ứng dụng không thể tự cập nhật. Ứng dụng sẽ khởi động lại một lần. Các cuộc trò chuyện và tệp của bạn vẫn ở nguyên chỗ cũ.',
++    yes: 'Đưa vào và khởi động lại',
++    no: 'Để sau',
++    failedTitle: (name: string) => `Không thể đưa ${name} vào thư mục Ứng dụng`,
++    failedBody:
++      'Hãy thoát ứng dụng rồi kéo vào thư mục Ứng dụng trong Finder. Nếu ở đó đã có phiên bản khác, Finder sẽ hỏi bạn có muốn thay thế không. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
++    goneTitle: (name: string) => `${name} chưa mở lại được`,
++    goneBody:
++      'Ứng dụng đã nằm trong thư mục Ứng dụng. Hãy mở ứng dụng từ đó. Các cuộc trò chuyện và tệp của bạn vẫn còn.',
++  },
++};
++
++/** Stable and Nightly. The private versions are put in place by their own updater. */
++const editionOf = ({ channel }: ChannelHost) =>
++  channel === 'stable' || channel === 'nightly' ? EDITIONS[channel] : null;
++
++/**
++ * Where this very version lies among the apps, without the mark that made macOS
++ * copy it. If no app of this name is there, this one is put there. Another
++ * version is never replaced.
++ */
++export async function putInPlace(
++  host: ChannelHost,
++  version: string
++): Promise<string> {
++  const edition = editionOf(host);
++  demand(edition !== null, 'This version has no public place');
++  const bundle = `${edition.name}.app`;
++  for (const folder of host.folders()) {
++    const path = join(folder, bundle);
++    if (!(await isThere(path))) continue;
++    await verify(host, path, edition, version);
++    await unmark(host, path);
++    await verify(host, path, edition, version);
++    return path;
++  }
++  const [folder] = host.folders();
++  demand(folder !== undefined, 'There is no folder for apps');
++  const target = join(folder, bundle);
++  // On the same disk, so the finished app comes there in one step.
++  const temporary = await mkdtemp(join(folder, '.tuturuuu-'));
++  try {
++    const copy = join(temporary, bundle);
++    const own = join(dirname(host.execPath), '../..');
++    await host.run('/usr/bin/ditto', [own, copy]);
++    await verify(host, copy, edition, version);
++    await unmark(host, copy);
++    demand(!(await isThere(target)), 'Something else came there first');
++    await rename(copy, target);
++  } finally {
++    await rm(temporary, { recursive: true, force: true });
++  }
++  await verify(host, target, edition, version);
++  return target;
++}
++
++/** Asks once per start, and starts the app anew from its place after a yes. */
++export async function offerPlace(
++  window: () => BaseWindow | undefined,
++  changes: Partial<ChannelHost> = {}
++): Promise<void> {
++  const host = { ...thisMac(), ...changes };
++  const edition = editionOf(host);
++  if (host.platform !== 'darwin' || host.arch !== 'arm64' || !edition) return;
++  if (!host.isPackaged || !isReadOnlyCopy(host)) return;
++  const show = async (box: MessageBoxOptions): Promise<number> => {
++    await whenOpen();
++    const parent = window();
++    if (!parent || parent.isDestroyed()) return 0;
++    return whileOpen(
++      async (signal) =>
++        (await dialog.showMessageBox(parent, { ...box, signal })).response,
++      0
++    );
++  };
++  const t = words[appLanguage()];
++  const isAgreed = await show({
++    type: 'question',
++    message: t.title(edition.name),
++    detail: t.body,
++    buttons: [t.no, t.yes],
++    defaultId: 1,
++    cancelId: 0,
++  });
++  if (isAgreed !== 1) return;
++  try {
++    const path = await putInPlace(host, app.getVersion());
++    // As macOS names it once it runs.
++    const program = join(await realpath(path), 'Contents/MacOS', edition.name);
++    const failed = { title: t.goneTitle(edition.name), body: t.goneBody };
++    app.relaunch(startAgain({ path, program }, failed));
++    app.quit();
++  } catch (error) {
++    // Errors of the system name folders, and so the person.
++    const why = error instanceof Refused ? error.message : 'A step failed';
++    console.warn(`[place] ${why}`);
++    await show({
++      type: 'error',
++      message: t.failedTitle(edition.name),
++      detail: t.failedBody,
++    });
++  }
++}
+diff --git a/apps/desktop/app/src/main/updates/start.ts b/apps/desktop/app/src/main/updates/start.ts
+index f209b6ac4eebb7ad2e36cffdcc7badb398f6189d..8db5b995b3b7ef1761a6d247fd3a07ddc889cfee 100644
+--- a/apps/desktop/app/src/main/updates/start.ts
++++ b/apps/desktop/app/src/main/updates/start.ts
+@@ -33,6 +33,7 @@ import { LaterFile } from './later-file.ts';
+ import { updateItems } from './menu.ts';
+ import { createNotice } from './notice.ts';
+ import { createNoticeView } from './notice-view.ts';
++import { offerPlace } from './place.ts';
+ import { createPublicUpdates } from './public.ts';
+ 
+ const SETTLE_MS = 30_000;
+@@ -108,6 +109,9 @@ export function startUpdates(host: Host): Updates {
+   refresh();
+   setInterval(refresh, UPDATE_INTERVAL_MS);
+   startPublic(host, control);
++  void offerPlace(() => host.window()?.window).catch(() =>
++    console.warn('[place] Nobody could be asked')
++  );
+   return {
+     control,
+     items() {
 diff --git a/apps/desktop/app/src/preload/pages.cts b/apps/desktop/app/src/preload/pages.cts
 index 45a44ebabbfab301dff3f8ac296e1ca1444061ff..cc2922ba81445ed1c5ae51a3c2c8a5fa2fb27916 100644
 --- a/apps/desktop/app/src/preload/pages.cts
@@ -1459,6 +1901,111 @@ index e3eca1d879ed6cdc1b0d6e5fdf6c210862debcff..bda0efd2fa11a67041e951b8aceb4394
    );
    const hosts = sources().flatMap(({ name, text }) =>
      [...text.matchAll(/\bisOpen: (?!\(\) => boolean)(.*),/g)].map(
+diff --git a/apps/desktop/app/test/channels.test.ts b/apps/desktop/app/test/channels.test.ts
+index 4f5203109f908706d2640eab933f4fe4097eeed0..2bd4fd32fd732e38508b900cda75aafe8dc0f800 100644
+--- a/apps/desktop/app/test/channels.test.ts
++++ b/apps/desktop/app/test/channels.test.ts
+@@ -78,6 +78,10 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
+     /** The tool that says no. */
+     refuses: '',
+     launched: '',
++    /** The apps that macOS has marked as a download. */
++    marked: new Set<string>(),
++    /** The mark can not be taken off. */
++    staysMarked: false,
+     unpacked: () => {},
+   };
+   const asked: { url: string; init: RequestInit }[] = [];
+@@ -110,9 +114,22 @@ function mac(t: test.TestContext, to: To, changes: Partial<ChannelHost> = {}) {
+       const tool = file.split('/').at(-1);
+       if (tool === now.refuses) throw new Error('No');
+       if (tool === 'ditto') {
+-        write(join(String(args.at(-1)), bundle));
++        const ready = join(String(args.at(-1)), bundle);
++        write(ready);
++        now.marked.add(ready);
+         now.unpacked();
+       }
++      if (tool === 'xattr') {
++        const path = String(args.at(-1));
++        if (!now.staysMarked) now.marked.delete(path);
++      }
++      if (tool === 'find') {
++        const path = String(args[0]);
++        const isMarked = now.marked.has(path);
++        // Not the app itself, but something in it.
++        const stdout = isMarked ? `${path}/Contents/Info.plist\n` : '';
++        return { stdout, stderr: '' };
++      }
+       const stdout =
+         tool === 'plutil'
+           ? readFileSync(String(args.at(-1)), 'utf8')
+@@ -177,6 +194,65 @@ for (const to of ['stable', 'nightly'] as const)
+     }
+   });
+ 
++/** The tools that ran, in order, with what they were asked to do to the mark. */
++const steps = (ran: string[][]) =>
++  ran.map((call) =>
++    call.includes('-d') ? 'unmark' : (call[0]?.split('/').at(-1) ?? '')
++  );
++
++test('a download loses its mark only after every check, and before it is moved', async (t) => {
++  const on = mac(t, 'nightly');
++  assert.equal(await on.driver.open('nightly'), true);
++  const all = steps(on.ran);
++  const at = all.indexOf('unmark');
++  assert.equal(all.lastIndexOf('unmark'), at);
++  for (const tool of ['codesign', 'spctl', 'plutil'])
++    assert.ok(all.indexOf(tool) >= 0 && all.indexOf(tool) < at, tool);
++  const path = on.ran[at]?.at(-1) ?? '';
++  assert.ok(path.startsWith(on.temporary) && path.endsWith(on.bundle));
++  assert.equal(on.now.marked.size, 0);
++});
++
++test('what no check has let through keeps its mark', async (t) => {
++  for (const refuses of ['codesign', 'spctl', 'plutil']) {
++    const on = mac(t, 'nightly');
++    on.now.refuses = refuses;
++    await refused(on, 'nightly');
++    assert.equal(steps(on.ran).includes('unmark'), false);
++  }
++});
++
++test('a download that stays marked is not installed', async (t) => {
++  const on = mac(t, 'nightly');
++  on.now.staysMarked = true;
++  await refused(on, 'nightly');
++  assert.equal(existsSync(on.target), false);
++});
++
++test('an app that is there already loses its mark after its checks', async (t) => {
++  const on = mac(t, 'nightly');
++  on.write(on.target);
++  on.now.marked.add(on.target);
++  assert.equal(await on.driver.open('nightly'), true);
++  assert.equal(on.now.marked.size, 0);
++  assert.ok(steps(on.ran).indexOf('unmark') > steps(on.ran).indexOf('plutil'));
++  // If that fails, it still opens, as it did before.
++  on.now.marked.add(on.target);
++  on.now.staysMarked = true;
++  assert.equal(await on.driver.open('nightly'), true);
++  assert.equal(on.opened.length, 2);
++});
++
++test('from a read-only copy, the way to the other version stays open', async (t) => {
++  const execPath =
++    '/private/var/folders/x/T/AppTranslocation/1/d/This.app/Contents/MacOS/This';
++  const on = mac(t, 'stable', { execPath });
++  await on.driver.refresh();
++  assert.deepEqual(on.driver.ready(), ['stable']);
++  assert.equal(await on.driver.open('stable'), true);
++  assert.deepEqual(on.opened, [on.target]);
++});
++
+ test('the question comes first, in both languages, and Cancel is the default', async (t) => {
+   const on = mac(t, 'nightly');
+   seen.button = 0;
 diff --git a/apps/desktop/app/test/chat-help.ts b/apps/desktop/app/test/chat-help.ts
 index 3d7efee63a341459d3bf42c02858795f84a66917..bd709ff51f2ea0ed541f789e32a96f21f5ba2fb0 100644
 --- a/apps/desktop/app/test/chat-help.ts
@@ -1532,6 +2079,84 @@ index 10f2438163b61a470c34e19770a19059a1869716..a9702823db9e4a8252e7059e855f57b3
    // The way it comes, the search runs on this Mac.
    assert.deepEqual(await search(), { place: 'device' });
  
+diff --git a/apps/desktop/app/test/home.test.ts b/apps/desktop/app/test/home.test.ts
+index 48b7f204bdbaf4d446e48f73858c2114e52b3fe7..4365cee73d3c7a53181c72ffe8f5ed3d2c2ad9ac 100644
+--- a/apps/desktop/app/test/home.test.ts
++++ b/apps/desktop/app/test/home.test.ts
+@@ -46,13 +46,15 @@ async function aHome(t: test.TestContext, open = true) {
+   let tasks = [taskOf(10), taskOf(11)];
+   let hold: Promise<void> | null = null;
+   let fault: Error | null = null;
++  /** Only these questions fail, or all of them. */
++  let faults: RegExp | null = null;
+   let ticked: (task: TaskRow) => Promise<Ticked> = async () => 'done';
+   const unread = [{ app: 'mail', count: 3 }];
+   const answer = async <Value>(name: string, ask: For, value: () => Value) => {
+     asked.push(`${name} ${ask.person} ${ask.library.name}`);
+     renews.push(ask.mayRenew);
+     if (hold) await hold;
+-    if (fault) throw fault;
++    if (fault && (faults?.test(name) ?? true)) throw fault;
+     return value();
+   };
+   const source: HomeSource = {
+@@ -110,7 +112,11 @@ async function aHome(t: test.TestContext, open = true) {
+     tasks: () => known('tasks').rows,
+     taskPart: () => known('tasks'),
+     setTasks: (next: TaskRow[]) => (tasks = next),
+-    setFault: (next: Error | null) => (fault = next),
++    /** Every question fails so, or only these. */
++    setFault(next: Error | null, only: RegExp | null = null) {
++      fault = next;
++      faults = only;
++    },
+     setTick: (next: typeof ticked) => (ticked = next),
+     /** Holds every answer. Returns what lets them go. */
+     holdAll() {
+@@ -384,6 +390,43 @@ test('keeps what it knows when the account fails, and says so', async (t) => {
+   assert.equal(home.state?.tasks.status, 'failed');
+ });
+ 
++test('keeps nothing once the website has ended the sign-in', async (t) => {
++  for (const which of [/events/, /chats/]) {
++    const { home, later, setFault, taskPart, agenda } = await aHome(t);
++    home.opens(TEAM);
++    await settle();
++    assert.equal(agenda(), 'anna in Team');
++    setFault(new Refused(401), which);
++    await later();
++    assert.equal(agenda(), 'failed');
++    // The chats come last, so what the others brought just before goes too.
++    if (which.test('chats')) {
++      assert.equal(home.state?.tasks.status, 'failed');
++      assert.equal(home.state?.recent.status, 'failed');
++    }
++    // An old row would show now.
++    setFault(new Error('No network'));
++    await later();
++    assert.equal(agenda(), 'failed');
++    // Nor does the workspace that was open before have anything.
++    home.opens(MINE);
++    assert.equal(agenda(), 'loading');
++    assert.equal(home.state?.tasks.status, 'loading');
++    await settle();
++    setFault(null);
++    await later();
++    assert.equal(taskPart().isOld, false);
++  }
++});
++
++test('a no of Tasks alone takes only the tasks away', async (t) => {
++  const { home, later, setFault, agenda } = await aHome(t);
++  setFault(new Refused(401), /tasks/);
++  await later();
++  assert.equal(home.state?.tasks.status, 'failed');
++  assert.equal(agenda(), 'anna in Mine');
++});
++
+ test("yesterday's agenda is not today's", async (t) => {
+   const { home, now, agenda } = await aHome(t);
+   now.mayAsk = false;
 diff --git a/apps/desktop/app/test/native-chat-real.test.ts b/apps/desktop/app/test/native-chat-real.test.ts
 index 941b39a8b0f4f9011d8b86700184605bfde9528e..34213398a61280ca0f93bf4e8fb46621a89fa41c 100644
 --- a/apps/desktop/app/test/native-chat-real.test.ts
@@ -2325,3 +2950,353 @@ index b1f359411862a25f5a0152225e8c723b2fb22c91..d7f58f7819f749e28710906423e09959
    await check('a call reaches its table, and only by its name', async () => {
      const call = (name, value = {}) =>
        run(
+diff --git a/apps/desktop/app/test/updates-again.test.ts b/apps/desktop/app/test/updates-again.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..63558033fc2a9970f0a69bc3d926821e1062cdb4
+--- /dev/null
++++ b/apps/desktop/app/test/updates-again.test.ts
+@@ -0,0 +1,131 @@
++import assert from 'node:assert/strict';
++import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import test from 'node:test';
++import { setTimeout as sleep } from 'node:timers/promises';
++import { startAgain } from '../src/main/updates/again.ts';
++import { temporary } from './this-mac-help.ts';
++
++const isMac = process.platform === 'darwin';
++const TEXT = { title: 'Tệp “A” didn’t open', body: 'Mở ứng dụng từ đó.' };
++// Nothing in a name may be run or split.
++const NAME = `The "App" 'x' $(exit 7) ; \\ *`;
++const PATH = `/Applications/${NAME}.app`;
++
++/**
++ * An invented macOS. Each answer says what becomes of one request to open the
++ * app: nothing, as when macOS still counts the ended app as running, an app that
++ * ends at once, or one that stays.
++ */
++async function ask(
++  t: test.TestContext,
++  answers: ('nothing' | 'ends' | 'stays')[],
++  { isOpen = false, hangs = false } = {}
++) {
++  const root = temporary(t);
++  const program = join(root, 'Ứng dụng', NAME);
++  const tool = (name: string, line: string) => {
++    const path = join(root, name);
++    const rest = hangs && name === 'open' ? 'while :; do sleep 0.1; done' : '';
++    writeFileSync(path, `#!/bin/sh\n${line} >> "$0.said"\n${rest}\n`, {
++      mode: 0o700,
++    });
++    return path;
++  };
++  const said = (name: string) => {
++    const path = join(root, `${name}.said`);
++    return existsSync(path)
++      ? readFileSync(path, 'utf8').split('\n').slice(0, -1)
++      : [];
++  };
++  const apps: ChildProcess[] = [];
++  t.after(() => {
++    for (const app of apps) app.kill();
++  });
++  // It waits for a text that never comes, under the name of the app.
++  const start = () => {
++    const app = spawn('/bin/cat', [], {
++      argv0: program,
++      stdio: ['pipe', 'ignore', 'ignore'],
++    });
++    apps.push(app);
++    return app;
++  };
++  if (isOpen) start();
++  const { execPath, args } = startAgain({ path: PATH, program }, TEXT, {
++    open: tool('open', `printf '%s\\n' "$1"`),
++    say: tool('say', `printf '%s\\n' "$@"`),
++    pause: '0.3',
++  });
++  const again = spawn(execPath, args, { stdio: 'ignore' });
++  t.after(() => again.kill());
++  const ended = new Promise<number | null>((resolve) =>
++    again.once('exit', resolve)
++  );
++  let isOver = false;
++  void ended.then(() => {
++    isOver = true;
++  });
++  let answered = 0;
++  while (!isOver) {
++    if (said('open').length > answered) {
++      const answer = answers[answered];
++      answered += 1;
++      if (answer && answer !== 'nothing') {
++        const app = start();
++        if (answer === 'ends') setTimeout(() => app.kill(), 350);
++      }
++    }
++    await sleep(10);
++  }
++  await sleep(500);
++  const isLeft = execFileSync('/bin/ps', ['-axww', '-o', 'args='], {
++    encoding: 'utf8',
++  }).includes(`${join(root, 'open')} `);
++  return {
++    ...{ status: await ended, isLeft },
++    ...{ opened: said('open'), told: said('say') },
++  };
++}
++
++test('an app that starts is asked for once, and nobody is told', async (t) => {
++  const { status, opened, told } = await ask(t, ['stays']);
++  assert.deepEqual([status, opened, told], [0, [PATH], []]);
++});
++
++test('macOS is asked again while it counts the ended app as running', async (t) => {
++  const { status, opened, told } = await ask(t, [
++    'nothing',
++    'nothing',
++    'stays',
++  ]);
++  assert.deepEqual([status, told], [0, []]);
++  assert.deepEqual(opened, [PATH, PATH, PATH]);
++});
++
++test(
++  'an app that ends at once has not come back',
++  { skip: !isMac },
++  async (t) => {
++    const { status, opened, told } = await ask(t, ['ends', 'stays']);
++    assert.deepEqual([status, opened.length, told], [0, 2, []]);
++  }
++);
++
++test('an app that the person opened meanwhile stays the only one', async (t) => {
++  const { status, opened, told } = await ask(t, [], { isOpen: true });
++  assert.deepEqual([status, opened, told], [0, [], []]);
++});
++
++test(
++  'after six tries it ends, and the person hears once what to do',
++  { timeout: 60_000 },
++  async (t) => {
++    const answers = { hangs: true };
++    const { status, opened, told, isLeft } = await ask(t, [], answers);
++    assert.deepEqual([status, opened.length, isLeft], [0, 6, false]);
++    assert.equal(told.filter((line) => line === TEXT.title).length, 1);
++    assert.deepEqual(told.slice(-2), [TEXT.title, TEXT.body]);
++  }
++);
+diff --git a/apps/desktop/app/test/updates-place.test.ts b/apps/desktop/app/test/updates-place.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..747a2409387ccfdf095c81bad037f26196d690dd
+--- /dev/null
++++ b/apps/desktop/app/test/updates-place.test.ts
+@@ -0,0 +1,207 @@
++import assert from 'node:assert/strict';
++import {
++  existsSync,
++  mkdirSync,
++  readdirSync,
++  readFileSync,
++  realpathSync,
++  writeFileSync,
++} from 'node:fs';
++import { cp } from 'node:fs/promises';
++import { registerHooks } from 'node:module';
++import { join } from 'node:path';
++import test from 'node:test';
++import type { ChannelHost } from '../src/main/updates/channels.ts';
++import { app, BaseWindow, seen } from './fake-electron.ts';
++import { temporary } from './this-mac-help.ts';
++
++const fake = new URL('./fake-electron.ts', import.meta.url).href;
++registerHooks({
++  resolve: (specifier, context, next) =>
++    specifier === 'electron'
++      ? { url: fake, format: 'module-typescript', shortCircuit: true }
++      : next(specifier, context),
++});
++const { EDITIONS } = await import('../src/main/updates/channels.ts');
++const { offerPlace } = await import('../src/main/updates/place.ts');
++const { startAgain } = await import('../src/main/updates/again.ts');
++const { useLanguage } = await import('../src/main/language.ts');
++const { setLocked } = await import('../src/main/lock/state.ts');
++
++const ARM = Buffer.from('cffaedfe0c000001', 'hex');
++/** Every build runs these tests, but only the public ones have a place. */
++const PLACED = 'nightly';
++const { name, id } = EDITIONS[PLACED];
++const bundle = `${name}.app`;
++/** What runs once this one has ended, with the message in case it fails. */
++const started = (path: string) =>
++  startAgain(
++    { path, program: join(realpathSync(path), 'Contents/MacOS', name) },
++    {
++      title: `${name} didn’t open again`,
++      body: 'It’s in your Applications folder. Open it from there. Your chats and files are still there.',
++    }
++  );
++const turn = () => new Promise((resolve) => setImmediate(resolve));
++
++/** Nightly runs from a read-only copy on an invented Mac. */
++function mac(t: test.TestContext, changes: Partial<ChannelHost> = {}) {
++  const root = temporary(t);
++  const apps = join(root, 'apps');
++  const own = join(root, 'own');
++  const copy = join(root, 'AppTranslocation/1/d', bundle);
++  for (const path of [apps, own]) mkdirSync(path);
++  const version = app.getVersion();
++  const write = (path: string, version: string) => {
++    mkdirSync(join(path, 'Contents/MacOS'), { recursive: true });
++    writeFileSync(
++      join(path, 'Contents/Info.plist'),
++      JSON.stringify({
++        CFBundleIdentifier: id,
++        CFBundleName: name,
++        CFBundleExecutable: name,
++        CFBundleShortVersionString: version,
++      })
++    );
++    writeFileSync(join(path, 'Contents/MacOS', name), ARM);
++  };
++  write(copy, version);
++  const marked = new Set([join(apps, bundle)]);
++  const now = { refuses: '' };
++  const ran: string[] = [];
++  const again: { execPath?: string; args?: string[] }[] = [];
++  t.mock.method(app, 'relaunch', (how: object) => void again.push(how));
++  const quits = t.mock.method(app, 'quit', () => {});
++  t.mock.method(console, 'warn', () => {});
++  const host: Partial<ChannelHost> = {
++    ...{ channel: PLACED, platform: 'darwin', arch: 'arm64' },
++    isPackaged: true,
++    execPath: join(copy, 'Contents/MacOS', name),
++    folders: () => [apps, own],
++    async run(file, args) {
++      const tool = file.split('/').at(-1) ?? '';
++      const path = String(args.at(-1));
++      ran.push(args.includes('-d') ? 'unmark' : tool);
++      if (tool === now.refuses) throw new Error('No');
++      if (tool === 'ditto') {
++        await cp(String(args[0]), path, { recursive: true });
++        marked.add(path);
++      }
++      if (args.includes('-d')) marked.delete(path);
++      const stdout =
++        tool === 'plutil'
++          ? readFileSync(path, 'utf8')
++          : tool === 'find' && marked.has(String(args[0]))
++            ? `${args[0]}/Contents/Info.plist\n`
++            : '';
++      const stderr = tool === 'spctl' ? 'source=Notarized Developer ID\n' : '';
++      return { stdout, stderr };
++    },
++    ...changes,
++  };
++  seen.windows.length = 0;
++  seen.boxes.length = 0;
++  seen.button = 1;
++  const window = new BaseWindow();
++  useLanguage('en');
++  t.after(() => useLanguage(null));
++  const offer = () => offerPlace(() => window as never, host);
++  const target = join(apps, bundle);
++  return {
++    ...{ offer, now, ran, again, quits, marked, write, apps, own, target },
++    version,
++  };
++}
++
++test('the app that macOS copied loses its mark, and starts anew from there', async (t) => {
++  for (const place of ['apps', 'own'] as const) {
++    const on = mac(t);
++    const path = join(on[place], bundle);
++    on.write(path, on.version);
++    on.marked.add(path);
++    await on.offer();
++    assert.equal(on.marked.has(path), false);
++    assert.ok(on.ran.indexOf('unmark') > on.ran.indexOf('plutil'));
++    assert.ok(on.ran.lastIndexOf('plutil') > on.ran.indexOf('unmark'));
++    assert.equal(on.ran.includes('ditto'), false);
++    assert.deepEqual(on.again, [started(path)]);
++    assert.equal(on.quits.mock.callCount(), 1);
++  }
++});
++
++test('from another folder, the app is copied, checked and put among the apps', async (t) => {
++  const on = mac(t);
++  on.marked.clear();
++  await on.offer();
++  assert.deepEqual(readdirSync(on.apps), [bundle]);
++  assert.equal(on.marked.has(on.target), false);
++  assert.deepEqual(on.again, [started(on.target)]);
++  const first = on.ran.indexOf('unmark');
++  for (const tool of ['codesign', 'spctl', 'plutil'])
++    assert.ok(on.ran.indexOf(tool) < first, tool);
++});
++
++test('another version there is never replaced, and the person hears what to do', async (t) => {
++  const on = mac(t);
++  on.write(on.target, '9.9.9');
++  await on.offer();
++  assert.match(
++    readFileSync(join(on.target, 'Contents/Info.plist'), 'utf8'),
++    /9\.9\.9/
++  );
++  assert.ok(on.marked.has(on.target));
++  assert.deepEqual([on.again, on.quits.mock.callCount()], [[], 0]);
++  assert.match(seen.boxes[1]?.message ?? '', /couldn’t be put in Applications/);
++  assert.match(seen.boxes[1]?.detail ?? '', /in Finder/);
++});
++
++test('a copy that a check refuses leaves nothing behind', async (t) => {
++  for (const refuses of ['ditto', 'codesign', 'spctl', 'plutil']) {
++    const on = mac(t);
++    on.now.refuses = refuses;
++    await on.offer();
++    assert.deepEqual(readdirSync(on.apps), []);
++    assert.equal(on.ran.includes('unmark'), false);
++    assert.deepEqual([on.again, on.quits.mock.callCount()], [[], 0]);
++    assert.equal(seen.boxes.length, 2);
++  }
++});
++
++test('Later changes nothing, in both languages', async (t) => {
++  const on = mac(t);
++  seen.button = 0;
++  await on.offer();
++  useLanguage('vi');
++  await on.offer();
++  const [en, vi] = seen.boxes;
++  assert.match(en?.message ?? '', /in Applications\?$/);
++  assert.match(vi?.message ?? '', /vào thư mục Ứng dụng\?$/);
++  assert.deepEqual([on.ran, on.again], [[], []]);
++  assert.equal(existsSync(on.target), false);
++});
++
++test('a locked app asks only once it is open', async (t) => {
++  const on = mac(t);
++  setLocked(true);
++  t.after(() => setLocked(false));
++  const asked = on.offer();
++  await turn();
++  assert.equal(seen.boxes.length, 0);
++  seen.button = 0;
++  setLocked(false);
++  await asked;
++  assert.equal(seen.boxes.length, 1);
++});
++
++for (const [where, changes] of [
++  ['in its place', { execPath: '/Applications/This.app/Contents/MacOS/This' }],
++  ['from source', { isPackaged: false }],
++  ['as Canary', { channel: 'canary' }],
++  ['as Dev', { channel: 'dev' }],
++  ['on Windows', { platform: 'win32' }],
++] as const)
++  test(`an app that runs ${where} asks nothing`, async (t) => {
++    const on = mac(t, changes);
++    await on.offer();
++    assert.deepEqual([seen.boxes, on.ran], [[], []]);
++  });

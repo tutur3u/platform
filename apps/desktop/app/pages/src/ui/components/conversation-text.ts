@@ -15,6 +15,9 @@ export function excerpt(markdown: string, limit = QUOTE_LIMIT) {
   return shorten(plainText(markdown), limit);
 }
 
+/** Selected words are not Markdown any more, so only their gaps and their length change. */
+export const quoteOf = (words: string) => shorten(words.replace(/\s+/g, ' ').trim(), QUOTE_LIMIT);
+
 /** Letters left for the question after the quote it replies to. */
 export const questionRoom = (quote?: string) => QUESTION_LIMIT - (quote ? quote.length + 4 : 0);
 

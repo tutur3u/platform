@@ -145,6 +145,8 @@ export class LmStudio {
   }
 
   private async load(baseURL: string, key: string, settings: LoadSettings, signal: AbortSignal): Promise<LmStudioModel> {
+    // The checks before it take a while.
+    refuseLmStudio();
     if (this.controls(baseURL)) await this.command!.load(key, settings, signal);
     else {
       const { response, cause } = await this.send(baseURL, '/api/v1/models/load', signal,

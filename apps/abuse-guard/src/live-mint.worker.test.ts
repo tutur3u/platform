@@ -14,12 +14,31 @@ import {
 } from '@tuturuuu/utils/abuse-guard/client';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { ictDay, LIVE_DAY_MS, LIVE_ICT_OFFSET_MS } from './live-mint';
 
 const SECRET = 'live-test-secret-'.padEnd(48, 'x');
 const OPERATOR = 'live-test-operator-'.padEnd(48, 'y');
 const PEPPER = 'live-test-pepper-'.padEnd(48, 'z');
 const ORIGIN = 'http://localhost';
+
+/**
+ * FREE leases end at midnight in ICT, so near midnight they cost less. The
+ * signer and the Worker both run at noon of the next ICT day: away from
+ * midnight, and with every alarm still ahead of the real clock.
+ */
+const realNow = Date.now;
+const CLOCK_SHIFT_MS =
+  (ictDay(realNow()) + 1.5) * LIVE_DAY_MS - LIVE_ICT_OFFSET_MS - realNow();
 
 let workDir: string;
 let scriptPath: string;
@@ -39,10 +58,18 @@ beforeAll(async () => {
     conditions: ['workerd', 'worker', 'import'],
     external: ['cloudflare:*'],
     logLevel: 'silent',
+    banner: {
+      js: `{ const real = Date.now; Date.now = () => real() + ${CLOCK_SHIFT_MS}; }`,
+    },
   });
 });
 
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + CLOCK_SHIFT_MS);
+});
+
 afterEach(async () => {
+  vi.restoreAllMocks();
   await mf?.dispose();
   mf = undefined;
 });
@@ -130,7 +157,12 @@ describe('live family in workerd', () => {
         )
       )
     );
-    expect(results.filter((result) => result.ok)).toHaveLength(5);
+    const admitted = results.filter((result) => result.ok);
+    expect(admitted).toHaveLength(5);
+    // The Worker runs on the shifted clock.
+    expect(admitted.every((result) => result.day === ictDay(Date.now()))).toBe(
+      true
+    );
     const denied = results.filter((result) => !result.ok);
     expect(denied).toHaveLength(15);
     expect(

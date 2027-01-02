@@ -29,30 +29,53 @@ test('the signed bundle and copied IPA both require the Xcode internal-only bool
   }
 });
 
-test('internal delivery binds the complete approved tester set regardless of order', async () => {
-  const { audienceBinding } =
+test('every check names its problem', () => {
+  const folder = path.join(root, APP, 'distribution');
+  for (const name of fs.readdirSync(folder)) {
+    if (!name.endsWith('.sh')) continue;
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(folder, name), 'utf8'),
+      /^\s*(?:\[\[.*\]\]|\(\(.*\)\))\s*$/mu,
+      name
+    );
+  }
+});
+
+test('a delivery accepts only an app whose one group is the internal one', async () => {
+  const { requireInternalGroup } =
     await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
-  const { createHash } = require('node:crypto');
-  const digest = (value) => createHash('sha256').update(value).digest('hex');
-  const members = (...ids) => ids.map((id) => ({ id }));
-  const binding = (...ids) => audienceBinding('group', members(...ids));
-  assert.equal(binding('a'), digest('group:a'));
-  assert.equal(binding('b', 'a'), digest('group:a:b'));
-  assert.equal(binding('c', 'a', 'b'), binding('b', 'c', 'a'));
-  assert.notEqual(binding('a', 'b'), binding('a', 'c'));
-  assert.notEqual(binding('a', 'b'), binding('a'));
-  assert.notEqual(
-    binding('a', 'b'),
-    audienceBinding('other', members('a', 'b'))
-  );
-  for (const ids of [
+  const group = (changes) => ({
+    attributes: {
+      name: 'EASY Internal',
+      isInternalGroup: true,
+      hasAccessToAllBuilds: true,
+      ...changes,
+    },
+  });
+  requireInternalGroup([group()]);
+  for (const groups of [
+    undefined,
     [],
-    ['a', 'a'],
-    ['a:b'],
-    [''],
-    [undefined],
-    ['a', 'b', 'c', 'd'],
+    [group(), group()],
+    [group(), group({ name: 'Parents', isInternalGroup: false })],
+    [group({ name: 'Parents' })],
+    [group({ isInternalGroup: false })],
+    [group({ isInternalGroup: undefined })],
+    [group({ hasAccessToAllBuilds: false })],
   ]) {
-    assert.throws(() => binding(...ids));
+    assert.throws(() => requireInternalGroup(groups));
+  }
+});
+
+test('the workflow leaves the members of the group to App Store Connect', () => {
+  for (const file of [
+    '.github/workflows/easy-parent-app-build.yaml',
+    `${APP}/distribution/asc-internal.mjs`,
+  ]) {
+    assert.doesNotMatch(
+      fs.readFileSync(path.join(root, file), 'utf8'),
+      /GROUP_BINDING|betaTesters/u,
+      file
+    );
   }
 });

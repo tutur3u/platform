@@ -122,6 +122,13 @@ describe('CalendarListPanel', () => {
     }
   });
 
+  it('says without a warning that importing is switched off', () => {
+    const syncStatus = { kind: 'import_off', lastSuccessAt: null };
+    render(<CalendarListPanel state={panelState({ syncStatus })} />);
+    expect(screen.getByText('import_off')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
+  });
+
   it('toggles a workspace calendar with the calendar permission', () => {
     const state = panelState();
     render(<CalendarListPanel state={state} />);

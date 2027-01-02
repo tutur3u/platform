@@ -103,6 +103,7 @@ COPY packages/programming-ui/package.json ./packages/programming-ui/package.json
 COPY packages/email-service/package.json ./packages/email-service/package.json
 COPY packages/games/package.json ./packages/games/package.json
 COPY packages/google/package.json ./packages/google/package.json
+COPY packages/habits-core/package.json ./packages/habits-core/package.json
 COPY packages/hive-ui/package.json ./packages/hive-ui/package.json
 COPY packages/hooks/package.json ./packages/hooks/package.json
 COPY packages/icons/package.json ./packages/icons/package.json

@@ -29,6 +29,7 @@ import {
   NO_NEW_DESKTOP,
   systemFor,
 } from './new-desktop';
+import { appNote, unsignedNote } from './notes';
 
 /** The visitor's own computer, as far as the browser names it. */
 export type Visitor = {
@@ -72,8 +73,8 @@ export function buildDownloadOptions(
       id: 'mobile',
       system: t('groups.mobile'),
       title: t('about_beta'),
-      important: [],
-      texts: [t('mobile_invite')],
+      points: [t('mobile_invite'), t('mobile_account')],
+      folds: [],
       links: [
         // Without a store, the button already leads to the beta.
         ...phones.flatMap(({ platform, store, beta }) =>
@@ -156,19 +157,6 @@ export function buildDownloadOptions(
     },
   });
 
-  const unsignedNote = (
-    title: 'unsigned' | 'may_be_unsigned',
-    sha256: string
-  ): DownloadNote => ({
-    id: 'windows',
-    system: t('windows.name'),
-    title: t(`windows.${title}`),
-    important: [],
-    texts: [`${t('windows.smartscreen')} ${t('windows.installation')}`],
-    sha256,
-    links: [],
-  });
-
   const earlierOption = (
     platform: DesktopPlatform,
     name = t(`${platform}.name`)
@@ -211,6 +199,7 @@ export function buildDownloadOptions(
       ...(platform === 'windows'
         ? {
             note: unsignedNote(
+              t,
               download.unsigned ? 'unsigned' : 'may_be_unsigned',
               sha256
             ),
@@ -227,10 +216,12 @@ export function buildDownloadOptions(
     item: NewDesktopPackage
   ): DownloadOption => {
     const { app, limits, sha256 } = item;
-    type Sentence = Exclude<
-      NewDesktopLimit,
-      'beta' | 'no_account' | 'sign_in' | 'unsigned'
-    >;
+    // The limits that have a sentence of their own here.
+    type Sentence = Parameters<DownloadCopy>[0] extends infer Key
+      ? Key extends `new_desktop.${infer Limit extends NewDesktopLimit}`
+        ? Limit
+        : never
+      : never;
     const said = (...keys: Sentence[]) =>
       keys
         .filter((key) => limits.includes(key))
@@ -246,62 +237,7 @@ export function buildDownloadOptions(
           : t(`${system}.requirements`, { version: item.minimumOs });
     const deliberate = limits.includes('native_gaps');
     const base = file(platform, name, item.url);
-    const important = said(
-      'native_gaps',
-      'password_store_required',
-      'lumen_samples'
-    );
-    if (system === 'macos' && item.version === '1.1.0') {
-      important.push(
-        t('new_desktop.native_research_export'),
-        t('new_desktop.native_memories'),
-        t('new_desktop.native_ai_keys')
-      );
-    } else if (limits.includes('lumen_tar')) {
-      important.push(t('new_desktop.lumen_tar', { version: item.version }));
-    }
-    important.push(...said('no_tar_export', 'memories_read_only'));
-    const texts = deliberate
-      ? [
-          t('new_desktop.native_details'),
-          t('new_desktop.native_library'),
-          ...said('lumen_link'),
-        ]
-      : said(
-          'native_details',
-          'native_library',
-          'no_lumen',
-          'no_ai_keys',
-          'lumen_link',
-          'lumen_link_computer',
-          'no_updates'
-        );
-    const unsigned = limits.includes('unsigned')
-      ? unsignedNote('unsigned', sha256)
-      : undefined;
-    const issues: DownloadNote | undefined =
-      important.length + texts.length
-        ? {
-            id: system,
-            system: name,
-            title: t('known_issues_in', { version }),
-            shortTitle: t('known_issues'),
-            important,
-            texts,
-            links: deliberate && base.action ? [base.action] : [],
-            restore:
-              system === 'macos' && item.version === '1.1.0'
-                ? {
-                    steps: t('new_desktop.native_restore'),
-                    action: {
-                      href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
-                      label: t('new_desktop.native_restore_download'),
-                      external: false,
-                    },
-                  }
-                : undefined,
-          }
-        : undefined;
+    const download = base.action!;
     const onMac = platform === 'macos';
     return {
       ...base,
@@ -317,9 +253,7 @@ export function buildDownloadOptions(
         : base.lead,
       architecture: NEW_DESKTOP_PROCESSOR[system],
       facts: line(version, sizeLabel(item.size), requirements),
-      note: unsigned
-        ? { ...unsigned, important, texts: [...unsigned.texts, ...texts] }
-        : issues,
+      note: appNote(t, { system, name, version, item, download }),
       help: {
         text: [
           onMac
@@ -327,7 +261,7 @@ export function buildDownloadOptions(
             : t(`${platform}.installation`),
           ...said('password_store'),
         ].join(' '),
-        sha256: unsigned ? undefined : sha256,
+        sha256: limits.includes('unsigned') ? undefined : sha256,
       },
       noSignIn: limits.includes('sign_in')
         ? onMac
@@ -338,7 +272,11 @@ export function buildDownloadOptions(
         title: t('new_desktop.app_for', { app, version, platform: name }),
         older: [
           // Both Mac apps have the same file name.
-          ...(onMac ? [t('new_desktop.replaces')] : []),
+          ...(onMac &&
+          !limits.includes('native_replaces') &&
+          !limits.includes('native_replaces_both')
+            ? [t('new_desktop.replaces')]
+            : said('native_replaces', 'native_replaces_both')),
           ...(deliberate ? [] : said('lumen_keep')),
           ...said('earlier_beta'),
         ],
@@ -359,7 +297,7 @@ export function buildDownloadOptions(
           name: t('earlier_app', { platform: t(`${platform}.name`) }),
           action: { ...action, label: t('download_earlier') },
           help: {
-            text: [...(note?.texts ?? []), help.text].join(' '),
+            text: [...(note?.points ?? []), help.text].join(' '),
             sha256: help.sha256 ?? note?.sha256,
           },
         }

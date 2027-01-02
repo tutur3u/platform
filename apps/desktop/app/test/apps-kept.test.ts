@@ -4,7 +4,9 @@ import { type AppsWindow, openAppIn } from '../src/main/apps/calls.ts';
 import { APP_IDS, type AppId, TRIED_OFFLINE } from '../src/shared/apps/list.ts';
 import { type KeptFacts, keptLines, keptOf } from '../src/shared/apps/kept.ts';
 
-const PAGES: readonly AppId[] = ['notes', 'chat', 'contacts', 'tools'];
+const PAGES: readonly AppId[] = [
+  ...(['tasks', 'notes', 'chat', 'contacts', 'tools'] as const),
+];
 const facts = (more: Partial<KeptFacts> = {}): KeptFacts => ({
   ...{ signedIn: true, hasLumen: true, hasEngine: true, own: PAGES },
   ...more,
@@ -36,13 +38,15 @@ function opens(app: AppId, { signedIn, own }: KeptFacts, isHere: boolean) {
 }
 
 test('with an account, each label is where the app really opens', () => {
-  const withPlanner: readonly AppId[] = [...PAGES, 'tasks', 'calendar'];
+  const withPlanner: readonly AppId[] = [...PAGES, 'calendar'];
   for (const own of [[], PAGES, withPlanner]) {
     // This app has Lumen’s engine and no page of it.
     const now = facts({ own, hasLumen: false });
     const lines = keptLines(now);
-    assert.equal(lines.length, APP_IDS.length - 2);
+    const missing = own.length ? 4 : 5;
+    assert.equal(lines.length, APP_IDS.length - missing);
     assert.equal(keptOf('habits', now), null);
+    assert.equal(keptOf('track', now), null);
     for (const { app, places } of lines) {
       if (app === 'git') {
         assert.equal(opens(app, now, false), 'apps');
@@ -61,8 +65,11 @@ test('with an account, each label is where the app really opens', () => {
 
 test('with an account, what is in both places says so', () => {
   const both = ['internet account', 'mac here'];
-  for (const app of ['tasks', 'calendar', 'notes', 'contacts'] as const)
+  for (const app of ['calendar', 'notes', 'contacts'] as const)
     assert.deepEqual(says(app), both, app);
+  // Its page here is the only one, and leads on to the website.
+  assert.deepEqual(says('tasks'), ['mac here']);
+  assert.equal(says('tasks', { own: [] }), null);
   // Without a page here, an app is only in the account.
   assert.deepEqual(says('notes', { own: [] }), ['internet account']);
   assert.deepEqual(says('mail'), ['internet account']);
@@ -78,19 +85,20 @@ test('a page that only shows something from online saves nothing here', () => {
   assert.deepEqual(says('worlds'), ['internet account']);
 });
 
-test('Habits stays local with an account or without one and requires its own page', () => {
-  for (const signedIn of [true, false]) {
-    const here = facts({ signedIn, own: ['habits'] });
-    assert.deepEqual(says('habits', here), ['mac here']);
-    assert.equal(opens('habits', here, false), 'mac');
-    assert.equal(opens('habits', here, true), 'mac');
-    assert.equal(says('habits', { signedIn, own: [] }), null);
-  }
+test('Habits and Vision Board stay local with an account or without one and require their own page', () => {
+  for (const app of ['habits', 'vision'] as const)
+    for (const signedIn of [true, false]) {
+      const here = facts({ signedIn, own: [app] });
+      assert.deepEqual(says(app, here), ['mac here']);
+      assert.equal(opens(app, here, false), 'mac');
+      assert.equal(opens(app, here, true), 'mac');
+      assert.equal(says(app, { signedIn, own: [] }), null);
+    }
 });
 
 test('without an account, the pages of this Mac save here', () => {
   const lines = keptLines(facts({ signedIn: false }));
-  assert.equal(lines.length, APP_IDS.length - 1);
+  assert.equal(lines.length, APP_IDS.length - 3);
   assert.deepEqual(
     lines
       .filter(({ places }) => places[0]?.label === 'mac')
@@ -148,7 +156,7 @@ test('nothing is said to sync, or to open offline before it was tried', () => {
 test('until the sign-in is known, only what does not depend on it is said', () => {
   assert.deepEqual(
     keptLines(facts({ signedIn: null })).map(({ app }) => app),
-    ['lumen', 'tools']
+    ['tasks', 'lumen', 'tools']
   );
   assert.deepEqual(says('tools'), ['mac nothing']);
   assert.deepEqual(says('lms', { own: [...PAGES, 'lms'] }), ['mac nothing']);

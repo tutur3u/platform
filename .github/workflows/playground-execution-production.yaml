@@ -2,8 +2,8 @@ name: Playground execution production deploy
 
 # Manual deploy of the Playground execution Worker to production on its
 # custom domain, pinned to one registry image digest that staging qualified.
-# The build job holds no credentials. The deploy job runs behind the
-# reviewer-gated `playground-production` environment, whose reviewer confirms
+# The build job holds no credentials. The deploy job runs in the
+# `playground-production` environment. Whoever dispatches it first confirms
 # the digest passed staging qualification. The admission gate is durable: it
 # starts paused, a redeploy pauses it before rolling out, and the smoke pauses
 # it again, so a deploy never leaves Runs admitted. Enabling admission is a
@@ -20,6 +20,11 @@ on:
         required: false
         default: ''
         type: string
+      first_deploy:
+        description: No Worker serves the custom domain, and admission was paused if one did before
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -58,7 +63,7 @@ jobs:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Run the execution Worker tests
-        run: node --test apps/playground-execution/src/*.test.mjs
+        run: node --test apps/playground-execution/src/*.test.mjs apps/playground-execution/src/judge/*.test.mjs
       - name: Build the published type entry points the bundle resolves
         run: bun run --cwd packages/types build
       - name: Build the production Worker
@@ -82,7 +87,7 @@ jobs:
           set -euo pipefail
           test -d .cloudflare/output
           grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
-          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | { grep -vxF "$PLAYGROUND_IMAGE" || test $? -eq 1; })"
           test -z "$others"
           for name in PlaygroundCoordinator PlaygroundSlot PlaygroundChecker; do
             grep -rqF "$name" .cloudflare/output
@@ -184,7 +189,7 @@ jobs:
           set -euo pipefail
           [[ "$PLAYGROUND_IMAGE" =~ ^registry\.cloudflare\.com/[a-f0-9]{32}/tuturuuu-playground@sha256:[a-f0-9]{64}$ ]]
           grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
-          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | { grep -vxF "$PLAYGROUND_IMAGE" || test $? -eq 1; })"
           test -z "$others"
           if grep -rqF PlaygroundQualifier .cloudflare/output; then
             echo 'The production output must not contain PlaygroundQualifier' >&2
@@ -192,22 +197,30 @@ jobs:
           fi
       - name: Pause admission on an existing deployment before rolling out
         env:
+          FIRST_DEPLOY: ${{ inputs.first_deploy }}
           PLAYGROUND_OPERATOR_SECRET: ${{ secrets.PLAYGROUND_PRODUCTION_OPERATOR_SECRET }}
         run: |
           set -euo pipefail
           test "${#PLAYGROUND_OPERATOR_SECRET}" -ge 32
           origin="https://$PLAYGROUND_INGRESS_HOST"
-          status="$(curl --proto '=https' --max-redirs 0 --silent --output /dev/null \
-            --write-out '%{http_code}' --connect-timeout 10 --max-time 30 -X POST "$origin/run" || true)"
-          # A first deploy has no Worker on the domain yet; a live one must
-          # stop admitting before its containers are replaced.
-          if [[ "$status" == 401 ]]; then
-            control="$(curl --proto '=https' --max-redirs 0 --fail --silent --show-error --max-time 30 -X POST \
+          if [[ "$FIRST_DEPLOY" == true ]]; then
+            # Only the Worker answers 401 here, and a live one must be paused.
+            status="$(curl --proto '=https' --max-redirs 0 --silent --output /dev/null \
+              --write-out '%{http_code}' --connect-timeout 10 --max-time 30 --retry 3 -X POST "$origin/run" || true)"
+            if [[ "$status" == 401 ]]; then
+              echo 'The Worker already serves the domain; dispatch again without first_deploy' >&2
+              exit 1
+            fi
+          else
+            # A live Worker must stop admitting before its containers are
+            # replaced. Without its confirmation nothing is deployed.
+            control="$(curl --proto '=https' --max-redirs 0 --fail --silent --show-error \
+              --connect-timeout 10 --max-time 30 -X POST \
               -H "Authorization: Bearer $PLAYGROUND_OPERATOR_SECRET" \
               -H 'Content-Type: application/json' \
               --data '{"enabled":false}' "$origin/control")"
             echo "$control"
-            test "$(jq -r .enabled <<<"$control")" = false
+            jq -e '.enabled == false' <<<"$control" > /dev/null
           fi
       - name: Deploy the production Worker with its secrets
         working-directory: apps/playground-execution

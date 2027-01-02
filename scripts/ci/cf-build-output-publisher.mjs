@@ -109,6 +109,7 @@ export function buildOutputObservability(observability) {
     );
   const output = rename(observability, {
     head_sampling_rate: 'headSamplingRate',
+    redact_query_string: 'redactQueryString',
   });
   if (output.logs && typeof output.logs === 'object') {
     output.logs = rename(output.logs, {

@@ -9,8 +9,11 @@ import { createClient } from '@tuturuuu/supabase/next/server';
 import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { Output, streamText } from 'ai';
 import { NextResponse } from 'next/server';
+import { authorizeAiWorkspace } from '../../chat/google/route-auth';
 import { withAiMemory } from '../../memory';
 import { yearPlanSchema } from '../types';
+
+const MAX_REQUEST_LENGTH = 50_000;
 
 interface PlanRequest {
   wsId: string;
@@ -32,7 +35,17 @@ interface PlanRequest {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const text = await req.text();
+    if (text.length > MAX_REQUEST_LENGTH) {
+      return new Response('Request is too large', { status: 413 });
+    }
+
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return new Response('Invalid request body', { status: 400 });
+    }
 
     // Input validation
     if (!body || typeof body !== 'object') {
@@ -57,25 +70,13 @@ export async function POST(req: Request) {
       milestoneFrequency = 'monthly',
     } = body as PlanRequest;
 
-    // Validation
-    // if (!wsId) {
-    //   return new Response('Missing workspace ID', { status: 400 });
-    // }
-    // if (!goals?.length) {
-    //   return new Response('At least one goal is required', { status: 400 });
-    // }
-    // if (!planDuration || planDuration < 1) {
-    //   return new Response('Invalid plan duration', { status: 400 });
-    // }
-    // if (
-    //   !skillLevel ||
-    //   !['beginner', 'intermediate', 'advanced'].includes(skillLevel)
-    // ) {
-    //   return new Response('Invalid skill level', { status: 400 });
-    // }
-    // if (!availability || availability < 1) {
-    //   return new Response('Invalid availability', { status: 400 });
-    // }
+    if (
+      typeof wsId !== 'string' ||
+      !Array.isArray(goals) ||
+      !goals.every((goal) => typeof goal === 'string')
+    ) {
+      return new Response('Invalid request body', { status: 400 });
+    }
 
     const providerRefusal = legacyAiProviderRefusal();
     if (providerRefusal) return providerRefusal;
@@ -99,6 +100,14 @@ export async function POST(req: Request) {
 
     if (!whitelisted.enabled)
       return new Response('Unauthorized', { status: 401 });
+
+    const access = await authorizeAiWorkspace({
+      request: req,
+      supabase,
+      userId: user.id,
+      wsId,
+    });
+    if (!access.ok) return access.response;
 
     // Format goals and additional context
     const formattedGoals = goals
@@ -128,7 +137,7 @@ export async function POST(req: Request) {
           source: 'year_plan',
           surface: 'year_plan',
           userId: user.id,
-          wsId,
+          wsId: access.wsId,
         }),
         maxOutputTokens: 8192,
         providerOptions: {

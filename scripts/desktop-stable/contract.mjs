@@ -15,8 +15,8 @@ export const PUBLIC = {
 
 /**
  * The list of updates that each app reads, below `releases`. The public list of
- * version 1.0 stays empty: people come from there by hand. The new version has a
- * list of its own, so nothing on it ever reaches version 1.0.
+ * version 1.0 stays empty: people come from there by hand. Every version from
+ * 1.1.0 on reads the other list, so nothing on it ever reaches version 1.0.
  */
 export const LISTS = {
   older: 'latest/releases.json',
@@ -26,7 +26,8 @@ export const LISTS = {
 /**
  * The public versions that people come from, with the sums of their zips. The
  * check of a version with `byHand` replaces it from the disk image, as people
- * do. The other one lets the updater of the older app do it.
+ * do. The others let the updater of the older app do it. A version with
+ * `isNative` already has the pages, the list and the data of the release.
  */
 export const OLDER = {
   '1.0.0': {
@@ -45,10 +46,34 @@ export const OLDER = {
     size: 171517409,
     sha256: '8b3c156f10f20fddc0b391900239b83314a7f8ecfabf9e1a0d772bd2a9c6c7e6',
   },
+  '1.1.0': {
+    version: '1.1.0',
+    byHand: false,
+    isNative: true,
+    build: '10100',
+    engine: '0.7.0',
+    size: 177693536,
+    sha256: '5cfb4cd2e8b3d1e39ff4f71a5c6637c93d8db388ebef052d5da3ffe9ced5b562',
+  },
+  '1.1.1': {
+    version: '1.1.1',
+    byHand: false,
+    isNative: true,
+    build: '10101',
+    engine: '0.7.0',
+    size: 177698607,
+    sha256: '9b0e65177e6ac929a57a396dd534a3058e6c1d98f4c690fc94878d38fa85ea3a',
+  },
 };
 
 /** The one version that this adapter makes for people. */
-export const RELEASE = { version: '1.1.0', build: '10100' };
+export const RELEASE = { version: '1.1.2', build: '10102' };
+/**
+ * A signed 1.1.1 that nobody gets: its app could fail to open again after being
+ * put in Applications. Its one green repetition doesn't count as a made version,
+ * and no path accepts the files of its signing.
+ */
+export const WITHDRAWN = { signing: '52996230036', repetition: '53020780020' };
 /**
  * The same source once more under a number that is never public. It only shows
  * that the release can update itself. Repeats leave its locked file to expire.
@@ -61,14 +86,14 @@ export const SUCCESSOR = { version: '1.1.99', build: '10199' };
  * the deletion of files may come later, and it is red then.
  */
 export const LIMITS = {
-  make: '2027-01-02T11:00:00Z',
-  try: '2027-01-02T13:00:00Z',
-  close: '2027-01-02T14:00:00Z',
+  make: '2027-01-03T11:00:00Z',
+  try: '2027-01-03T13:00:00Z',
+  close: '2027-01-03T14:00:00Z',
 };
 // The trial-only window ends before the successor expires.
 export const RECHECK_LIMITS = {
-  try: '2027-01-01T10:00:00Z',
-  close: '2027-01-01T11:00:00Z',
+  try: '2027-01-04T10:00:00Z',
+  close: '2027-01-04T11:00:00Z',
 };
 /** The jobs that have to be green before there is a receipt. */
 export const CHECKS = [
@@ -92,9 +117,9 @@ export function assertPassed(results) {
 const SHA = /^[a-f0-9]{40}$/u;
 const VERSION = /^[1-9]\d{0,3}(?:\.(?:0|[1-9]\d?)){2}$/u;
 
-/** 10100 for 1.1.0. A version that people have already is refused. */
+/** 10102 for 1.1.2. A version that people have already is refused. */
 export function buildFor(version) {
-  assert.match(version ?? '', VERSION, 'A version such as 1.1.0 is required');
+  assert.match(version ?? '', VERSION, 'A version such as 1.1.1 is required');
   const [major, minor, patch] = version.split('.').map(Number);
   const build = String(major * 10_000 + minor * 100 + patch);
   for (const older of Object.values(OLDER))
@@ -145,7 +170,14 @@ export function requestFrom(env) {
 export function olderFrom(env) {
   const version = env.UPDATE_FROM;
   if (version === RELEASE.version)
-    return { ...RELEASE, isRelease: true, byHand: false, list: LISTS.release };
+    return {
+      ...RELEASE,
+      isRelease: true,
+      isNative: true,
+      byHand: false,
+      list: LISTS.release,
+    };
   assert.ok(Object.hasOwn(OLDER, version ?? ''), 'Unknown older version');
-  return { ...OLDER[version], isRelease: false, list: LISTS.older };
+  const older = { isNative: false, ...OLDER[version], isRelease: false };
+  return { ...older, list: older.isNative ? LISTS.release : LISTS.older };
 }

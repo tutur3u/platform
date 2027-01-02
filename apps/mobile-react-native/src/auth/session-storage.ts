@@ -14,6 +14,9 @@ export class SessionStorage implements SupportedStorage {
    */
   private readonly discarded = new Set<string>();
 
+  /** Whether the device may keep this value; a refused one is dropped. */
+  accepts: (value: string) => boolean = () => true;
+
   constructor(private readonly device: SupportedStorage) {}
 
   async getItem(key: string): Promise<string | null> {
@@ -26,6 +29,7 @@ export class SessionStorage implements SupportedStorage {
       this.memory.set(key, value);
       return;
     }
+    if (!this.accepts(value)) return;
     await this.device.setItem(key, value);
     this.discarded.delete(key);
   }

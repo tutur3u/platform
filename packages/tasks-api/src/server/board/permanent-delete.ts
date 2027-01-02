@@ -9,8 +9,11 @@ export type BoardPermanentDeleteResult =
   | 'not_found'
   | 'not_in_trash';
 
-/** The board's creator, or anyone with `manage_projects`. */
-export async function canPermanentlyDeleteBoard({
+/**
+ * Archiving, trashing, restoring and deleting a board take its creator, or
+ * anyone with `manage_projects`. The caller has verified full membership.
+ */
+export async function canManageBoardLifecycle({
   creatorId,
   user,
   wsId,
@@ -49,7 +52,7 @@ export async function permanentlyDeleteBoard({
   if (error) throw error;
   if (!board) return 'not_found';
   if (
-    !(await canPermanentlyDeleteBoard({
+    !(await canManageBoardLifecycle({
       creatorId: board.creator_id,
       user,
       wsId,

@@ -47,11 +47,11 @@ test('a flow path list and a block path list select the same file', () => {
   );
 });
 
-test('calendar-only page avoids 100 of 108 pull_request workflows', () => {
+test('calendar-only page avoids 98 of 106 pull_request workflows', () => {
   const result = runsAvoided(inventory, [CALENDAR_FILE]);
-  assert.equal(result.total, 108);
+  assert.equal(result.total, 106);
   assert.deepEqual(result.started, CALENDAR_STARTS);
-  assert.equal(result.avoided, 100);
+  assert.equal(result.avoided, 98);
   for (const unrelated of [
     'ai-cloudflare.yaml',
     'finance-cloudflare.yaml',
@@ -61,6 +61,22 @@ test('calendar-only page avoids 100 of 108 pull_request workflows', () => {
     'worlds-browser-fixture.yaml',
   ])
     assert.equal(result.started.includes(unrelated), false, unrelated);
+});
+
+test('changes to task board rollback and verification inputs start database contracts', () => {
+  for (const file of [
+    'apps/database/rollbacks/20261229100040_task_notification_names.rollback.sql',
+    'apps/database/verification/function-catalog.sql',
+    'apps/database/supabase/tests/habit-tracker-write-rls.sql',
+    'apps/database/supabase/tests/task-notification-names.sql',
+    'apps/database/supabase/tests/20261027151200_definer-execute-inventory.sql',
+  ])
+    assert.ok(
+      workflowsForChanges(inventory, [file]).includes(
+        'database-contracts.yaml'
+      ),
+      file
+    );
 });
 
 test('security workflows stay selected: Security Checks always', () => {

@@ -200,7 +200,7 @@ describe('authenticated release ancestry', () => {
       ).not.toContain(JOB_TOKEN);
   });
 
-  it('asks anonymously for an older client and for projects whose job token can write', async () => {
+  it('asks with the job token of every project and anonymously for an older client', async () => {
     for (const [project, token] of [
       ['apps', null],
       ['tasks', JOB_TOKEN],
@@ -210,7 +210,9 @@ describe('authenticated release ancestry', () => {
       store = new MemoryStore();
       github = [];
       await post('/deployments', forward, token, project);
-      expect(github, project).toEqual([{ url: COMPARE, authorization: null }]);
+      expect(github, project).toEqual([
+        { url: COMPARE, authorization: token && `Bearer ${token}` },
+      ]);
     }
   });
 

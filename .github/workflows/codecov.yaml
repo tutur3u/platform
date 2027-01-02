@@ -2,6 +2,10 @@ name: Run tests and upload coverage
 
 on:
   workflow_call:
+    inputs:
+      shards:
+        type: string
+        required: true
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -20,6 +24,27 @@ jobs:
         with:
           pattern: coverage-shard-*
           merge-multiple: true
+      - name: Verify every downloaded coverage report
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SHARDS: ${{ inputs.shards }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { createHash } = require('node:crypto');
+            if (process.env.SHARDS !== '6') throw Error('Unexpected unit shard count');
+            const seen = new Set();
+            for (let i = 0; i < Number(process.env.SHARDS); i++) {
+              const reports = JSON.parse(fs.readFileSync(`coverage-parts/${i}.txt`, 'utf8'));
+              if (!reports.length) throw Error(`Empty coverage shard ${i}`);
+              for (const [file, digest] of reports) {
+                if (!/^(apps|packages)\/[\w-][\w.-]*\/coverage\/(?:[\w-]+\/)*(coverage-final\.json|lcov\.info|clover\.xml)$/.test(file) || seen.has(file))
+                  throw Error(`Unexpected coverage path: ${file}`);
+                seen.add(file);
+                if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== digest)
+                  throw Error(`Incomplete coverage: ${file}`);
+              }
+            }
       - name: Upload complete results to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

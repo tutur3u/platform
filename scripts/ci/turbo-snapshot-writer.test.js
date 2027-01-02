@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
@@ -368,8 +369,26 @@ test('every stop verdict on main reaches the shared cache', () => {
     { run_attempt: 2 },
   ])
     assert.equal(starts(names.stop, change), false, JSON.stringify(change));
-  assert.equal(job['continue-on-error'], true);
+  // A lost stop has to turn the run red.
+  assert.equal(job['continue-on-error'], undefined);
+  for (const step of job.steps)
+    assert.equal(step['continue-on-error'], undefined, step.name);
   assert.equal(job.concurrency, undefined);
+});
+
+test('a stop that cannot start fails its step; a check does not', () => {
+  const run = (command) =>
+    spawnSync(
+      process.execPath,
+      [path.join(__dirname, 'turbo-snapshot-writer.js'), command],
+      { encoding: 'utf8', env: { GITHUB_EVENT_PATH: '/nonexistent/event' } }
+    );
+  const lost = run('stop');
+  assert.equal(lost.status, 1, lost.stderr);
+  assert.match(lost.stdout, /::error title=Machines not stopped::/u);
+  const quiet = run('check');
+  assert.equal(quiet.status, 0, quiet.stderr);
+  assert.match(quiet.stdout, /Nothing written/u);
 });
 
 test('two jobs in the repository can prove an identity to the cache', () => {

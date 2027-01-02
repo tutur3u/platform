@@ -42,12 +42,12 @@ function errorStream(log: string, home?: string) {
  */
 export function guardService([port = '0', keychain, log]: string[], program = process.execPath) {
   // Errors only: what Lumen prints otherwise holds the link that opens this session.
-  const { HOME, LUMEN_HOME, TMPDIR, LUMEN_OFFLINE } = process.env;
+  const { HOME, LUMEN_HOME, TMPDIR, LUMEN_OFFLINE, LUMEN_BACKGROUND } = process.env;
   const errors = log ? errorStream(log, LUMEN_HOME) : 'ignore';
   const service = spawn(program, ['start', '--port', port, '--no-open'], {
     cwd: '/', detached: true, stdio: ['ignore', 'ignore', errors],
     // Only the installed app may reach the person's keychain; disposable profiles never do.
-    env: { HOME, LUMEN_HOME, TMPDIR, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', ...(keychain !== 'keychain' && { LUMEN_KEYCHAIN: 'off' }), ...(LUMEN_OFFLINE !== undefined && { LUMEN_OFFLINE }) },
+    env: { HOME, LUMEN_HOME, TMPDIR, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', ...(keychain !== 'keychain' && { LUMEN_KEYCHAIN: 'off' }), ...(LUMEN_OFFLINE !== undefined && { LUMEN_OFFLINE }), ...(LUMEN_BACKGROUND === '1' && { LUMEN_BACKGROUND }) },
   });
   if (typeof errors === 'number') closeSync(errors);
   let closing = false;

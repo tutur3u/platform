@@ -167,16 +167,19 @@ const executionEvidence = {
       const steps = matches[0].steps?.filter((step) => step.name === stepName);
       return steps?.length === 1 && steps[0].conclusion === 'success';
     };
-    if (!indexes.every((n) => passedOnce(`Unit test shard (${n})`)))
-      return false;
+    const units = [0, 1, 2, 3, 4, 5];
+    if (!units.every((n) => passedOnce(`Unit test shard (${n})`))) return false;
 
-    // A pinned source can predate partitioning. Never combine the two plans.
+    // Reject a mixture of the old single job and the four root shards.
+    if (
+      root[0].steps?.some(
+        (step) => step.name === 'Run complete root script suite'
+      )
+    )
+      return false;
     const shards = jobs.filter((job) =>
       job.name?.startsWith('Root script shard')
     );
-    const complete = 'Run complete root script suite';
-    if (!shards.length) return passedOnce(root[0].name, complete);
-    if (root[0].steps?.some((step) => step.name === complete)) return false;
     return (
       shards.length === indexes.length &&
       indexes.every((n) =>

@@ -32,23 +32,19 @@ import {
   computeServerDroppedEntryFields,
   entryDraftEquals,
   mergeUntouchedEntryDraft,
+  resolveErrorMessage,
   resolveHabitEntryToday,
   validateAndBuildHabitEntryPayload,
 } from './habitEntryModel';
+import { useReportUnsaved } from './useReportUnsaved';
 
 const EMPTY_FIELD_ERRORS: HabitEntryFieldErrors = { fields: {} };
-
-function resolveErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message.trim();
-  }
-  return fallback;
-}
 
 export function HabitEntrySheet({
   scopeKey,
   tracker,
   initialEntry = null,
+  initialDate = null,
   currentPeriodTotal = 0,
   latestValue = null,
   latestOccurredAt = null,
@@ -69,6 +65,8 @@ export function HabitEntrySheet({
   onClose,
   onBack,
   onRetry,
+  onUnsavedChange,
+  notice,
   testID = 'habit-entry-sheet',
 }: HabitEntrySheetProps) {
   const theme = useTheme();
@@ -76,7 +74,7 @@ export function HabitEntrySheet({
 
   const [sessionNow, setSessionNow] = useState<Date>(() => new Date());
   const effectiveNow = now ?? sessionNow;
-  const todayDateKey = useMemo(
+  const today = useMemo(
     () => resolveHabitEntryToday(effectiveNow, timeZone),
     [effectiveNow, timeZone]
   );
@@ -132,11 +130,11 @@ export function HabitEntrySheet({
       buildInitialEntryDraft({
         tracker,
         initialEntry,
-        currentPeriodTotal,
-        todayDateKey,
+        currentPeriodTotal: initialDate ? 0 : currentPeriodTotal,
+        todayDateKey: initialDate ?? today,
         locale,
       }),
-    [tracker, initialEntry, currentPeriodTotal, todayDateKey, locale]
+    [tracker, initialEntry, initialDate, currentPeriodTotal, today, locale]
   );
 
   const draft = useHydratedDraft<HabitEntryDraft>({
@@ -162,6 +160,7 @@ export function HabitEntrySheet({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const isDirty = !entryDraftEquals(draft.values, lastReadySourceRef.current);
+  useReportUnsaved(isDirty, onUnsavedChange);
   const wasVisible = prevVisibleRef.current;
 
   useEffect(() => {
@@ -450,6 +449,7 @@ export function HabitEntrySheet({
 
   const formBody = tracker ? (
     <View testID={testID} style={{ gap: theme.space['3'] }}>
+      {notice}
       {formError ? (
         <Banner testID={`${testID}-error`} title={formError} tone="error" />
       ) : null}

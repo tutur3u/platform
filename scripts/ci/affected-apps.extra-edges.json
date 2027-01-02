@@ -13,6 +13,7 @@
   "apps/calendar/src/lib/calendar/": ["apps/cron-control"],
   "apps/chat/src/app/": ["apps/desktop"],
   "apps/chat/start-bridge.config": ["apps/learn"],
+  "apps/cms/src/": ["apps/web"],
   "apps/cms/src/app/": ["apps/desktop"],
   "apps/cms/start-bridge.config": ["apps/learn"],
   "apps/contacts/messages/": ["packages/ui", "packages/users-ui"],
@@ -28,7 +29,11 @@
   "apps/database/": ["apps/admin", "packages/feature-flags"],
   "apps/database/scripts/": ["apps/web"],
   "apps/database/supabase/": ["packages/auth", "packages/utils"],
-  "apps/database/supabase/migrations/": ["apps/web", "packages/meet-core"],
+  "apps/database/supabase/migrations/": [
+    "apps/tasks",
+    "apps/web",
+    "packages/meet-core"
+  ],
   "apps/database/supabase/migrations/20260214120000_add_ai_credit_system.sql": [
     "packages/ai"
   ],
@@ -44,6 +49,7 @@
   "apps/database/supabase/tests/meet-transcription-model-entitlement.sql": [
     "packages/meet-core"
   ],
+  "apps/desktop/app/src/shared/apps/logos.ts": ["apps/mobile-react-native"],
   "apps/devbox-control/src/": ["packages/sdk"],
   "apps/docs-app/": ["packages/ui"],
   "apps/docs-app/src/app/": ["apps/desktop"],

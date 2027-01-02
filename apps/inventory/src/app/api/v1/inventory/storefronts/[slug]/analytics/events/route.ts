@@ -1,24 +1,37 @@
 import { isInventoryEnabled } from '@tuturuuu/inventory-core/access';
 import { getPublicStorefront } from '@tuturuuu/inventory-core/commerce/public-storefront';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  MAX_NAME_LENGTH,
+  MAX_SHORT_TEXT_LENGTH,
+} from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+const MAX_METADATA_ENTRIES = 20;
+
+/**
+ * Browsing events a shop page reports. The outcome of a checkout is recorded
+ * by the server that handles the checkout.
+ */
 const storefrontAnalyticsEventSchema = z.object({
   checkoutSessionId: z.guid().nullable().optional(),
   eventType: z.enum([
     'add_to_cart',
     'banner_click',
-    'checkout_completed',
-    'checkout_created',
-    'checkout_failed',
     'checkout_started',
     'product_view',
     'remove_from_cart',
     'view',
   ]),
   listingId: z.guid().nullable().optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+  metadata: z
+    .record(
+      z.string().max(MAX_SHORT_TEXT_LENGTH),
+      z.union([z.boolean(), z.number(), z.string().max(MAX_NAME_LENGTH)])
+    )
+    .refine((value) => Object.keys(value).length <= MAX_METADATA_ENTRIES)
+    .optional(),
   quantity: z.number().int().positive().nullable().optional(),
   sectionId: z.guid().nullable().optional(),
 });

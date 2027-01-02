@@ -2,6 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { FIRST_PARTY_HOSTS } from '../src/main/config.ts';
 import { isPermissionAllowed } from '../src/main/permissions.ts';
+import {
+  canShareScreen,
+  canShareSound,
+  meetState,
+  mayShareScreen,
+  shareChoice,
+  type ShareQuery,
+  wantsToolbar,
+  windowHeight,
+} from '../src/main/screen-share/rules.ts';
 
 const ask = (
   permission: string,
@@ -179,4 +189,83 @@ test('fullscreen is allowed on Meet pages only', () => {
 test('a frame from another origin inside Meet gets no fullscreen', () => {
   for (const frame of ['https://evil.example/', 'https://tuturuuu.com/', ''])
     assert.equal(ask('fullscreen', 'https://meet.tuturuuu.com/', frame), false);
+});
+
+const ROOM = 'https://tuturuuu.com/meet/r/abc';
+const share = (given: Partial<ShareQuery> = {}) =>
+  mayShareScreen({
+    pageUrl: ROOM,
+    requestingUrl: ROOM,
+    isMainFrame: true,
+    isLocked: false,
+    isInFront: true,
+    ...given,
+  });
+
+test('only the Meet page in front of the person may ask for the screen', () => {
+  for (const page of MEET_PAGES)
+    assert.ok(share({ pageUrl: page, requestingUrl: page }));
+  assert.equal(share({ isMainFrame: false }), false);
+  assert.equal(share({ isLocked: true }), false);
+  assert.equal(share({ isInFront: false }), false);
+  assert.equal(share({ requestingUrl: 'https://evil.example/' }), false);
+  assert.equal(share({ requestingUrl: 'https://meet.tuturuuu.com/' }), false);
+  for (const page of [
+    'https://tuturuuu.com/tasks',
+    'https://tuturuuu.com/meet-notes',
+    'https://evil.example/meet',
+    'http://meet.tuturuuu.com/',
+    '',
+  ])
+    assert.equal(share({ pageUrl: page, requestingUrl: page }), false);
+});
+
+test('older systems share no screen, or no sound with it', () => {
+  assert.ok(canShareScreen('darwin', '13.0'));
+  assert.ok(canShareScreen('darwin', '26.0'));
+  assert.equal(canShareScreen('darwin', '12.7.6'), false);
+  assert.equal(canShareScreen('win32', '15.0'), false);
+  assert.equal(canShareScreen('darwin', ''), false);
+  assert.ok(canShareSound('14.2'));
+  assert.ok(canShareSound('15.0'));
+  assert.equal(canShareSound('14.1.2'), false);
+});
+
+test('only what the panel showed can be chosen, and sound only on purpose', () => {
+  const shown = new Set(['screen:1:0']);
+  assert.deepEqual(shareChoice({ id: 'screen:1:0', sound: 'yes' }, shown), {
+    id: 'screen:1:0',
+    sound: false,
+    motion: false,
+  });
+  for (const value of [null, 'screen:1:0', {}, { id: 'screen:2:0' }])
+    assert.equal(shareChoice(value, shown), null);
+});
+
+test('the page can’t make its floating window vanish or cover the screen', () => {
+  assert.equal(windowHeight(300.4, 800), 300);
+  for (const value of [0, -5, Number.NaN, 'x', undefined])
+    assert.equal(windowHeight(value, 800), 72);
+  assert.equal(windowHeight(9_999, 800), 640);
+  assert.equal(windowHeight(9_999, 500), 500);
+});
+
+test('the toolbar comes at the upper edge and stays while it is used', () => {
+  const display = { x: 1440, y: -200, width: 1920, height: 1080 };
+  const bar = { x: 2200, y: -160, width: 400, height: 76 };
+  assert.ok(wantsToolbar({ x: 1500, y: -199 }, display, null));
+  assert.equal(wantsToolbar({ x: 2300, y: -120 }, display, null), false);
+  assert.ok(wantsToolbar({ x: 2300, y: -120 }, display, bar));
+  assert.equal(wantsToolbar({ x: 2300, y: 100 }, display, bar), false);
+  assert.equal(wantsToolbar({ x: 1500, y: -120 }, display, bar), false);
+});
+
+test('of Meet’s buttons only their state comes through', () => {
+  const nothing = { microphone: null, camera: null, canChange: false };
+  for (const value of [null, undefined, 'x', {}])
+    assert.deepEqual(meetState(value), nothing);
+  assert.deepEqual(
+    meetState({ microphone: { isOff: true, label: 'x' }, canChange: 1 }),
+    { microphone: { isOff: true }, camera: null, canChange: true }
+  );
 });

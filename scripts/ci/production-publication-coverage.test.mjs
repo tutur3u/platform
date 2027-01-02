@@ -48,14 +48,28 @@ function routesAt(root, apps) {
 
 // Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
+  apps: 'main-dispatch',
+  calendar: 'main-dispatch',
   chat: 'main-dispatch',
+  'docs-app': 'main-dispatch',
+  drive: 'main-dispatch',
+  external: 'main-dispatch',
+  finance: 'main-dispatch',
+  forms: 'main-dispatch',
   inventory: 'main-dispatch',
+  mail: 'main-dispatch',
   marketing: 'main-dispatch',
+  rewise: 'main-dispatch',
+  sheets: 'main-dispatch',
+  shortener: 'main-dispatch',
+  slides: 'main-dispatch',
   admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
+  git: 'serving-workers',
   learn: 'serving-workers',
   lms: 'serving-workers',
+  nova: 'serving-workers',
   research: 'serving-workers',
   roadmap: 'serving-workers',
   teach: 'serving-workers',
@@ -107,8 +121,8 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
       route,
     ])
   );
-  // Drive and the hosted satellites meet every main-dispatch condition; only
-  // their exemptions hold them.
+  // These satellites meet every main-dispatch condition, so an exemption is
+  // all that holds one of them.
   for (const app of [
     'apps',
     'mail',
@@ -127,19 +141,15 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
 test('the serving Workers publish automatically; the planner apps wait on exemptions', () => {
   const routes = routesAt(rootDir);
   for (const app of [
-    'apps',
-    'mail',
-    'calendar',
     'tasks',
     'mastermind',
+    'pay',
     'deploy-coordinator',
     'meet',
     'coordination',
     'cron-control',
     'devbox-control',
-    'forms',
     'workspace',
-    'nova',
   ]) {
     assert.equal(routes[app], null, app);
     assert.ok(productionPublicationExemptions[app], app);
@@ -155,7 +165,7 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
     productionPublicationPolicy.meet.reason,
     /transcription released to paid and staff hosts/
   );
-  for (const app of ['roadmap', 'learn', 'teach', 'tools', 'lms'])
+  for (const app of ['roadmap', 'teach', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);
 });
 
@@ -375,10 +385,16 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
     const before = productionPublicationCoverage(root, undefined, {});
     const expectedProblems = driver
       ? []
-      : ['chat', 'inventory', 'marketing'].map(
-          (app) =>
-            `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; no automatic production publisher exists)`
-        );
+      : Object.keys(AUTOMATIC_ROUTES)
+          .filter((app) => AUTOMATIC_ROUTES[app] === 'main-dispatch')
+          .map(
+            (app) =>
+              `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; ${
+                ['apps', 'calendar', 'external', 'mail'].includes(app)
+                  ? 'the planner runs only on production, which no production environment admits'
+                  : 'no automatic production publisher exists'
+              })`
+          );
     const problems = () =>
       productionPublicationCoverageProblems({ rootDir: root });
     assert.deepEqual(problems(), expectedProblems);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node ../../scripts/portless-safe-dev.js",
-    "dev:app": "node ../../scripts/portless-dev-banner.js -- vp dev --configLoader runner --port ${PORT:-7833}",
+    "dev:app": "node ../../scripts/portless-dev-banner.js -- vp dev --configLoader runner --host 127.0.0.1 --port ${PORT:-7833}",
     "build": "bun run build:cloudflare",
     "type-check": "node ../../scripts/run-tsc-build.js --build",
     "test": "vitest run",
@@ -61,8 +61,8 @@
     "cf": "1.4.0",
     "miniflare": "5.20261019.2-beta",
     "typescript": "7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-    "vite-plus": "1.5.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
     "vitest": "^5.1.2",
     "void": "1.1.12",
     "wrangler": "4.151.2"

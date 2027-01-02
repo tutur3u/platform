@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Writes the store delivery receipt and keeps one open internal alert task
-// (key mobile-store) while store publication is failing; the next fully
-// successful run comments and resolves it. Alerts never open GitHub issues.
+// (key mobile-store) while store publication is failing or an external
+// TestFlight build lacks Vietnamese notes; the next complete run comments and
+// resolves it. Alerts never open GitHub issues.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
@@ -32,6 +33,7 @@ export function buildReceipt(env) {
   const published = ['android', 'ios'].every(
     (key) => results[key] === 'success'
   );
+  const externalGroups = splitList(env.TESTFLIGHT_EXTERNAL_BETA_GROUPS).length;
   return {
     sha: env.GITHUB_SHA,
     run: `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`,
@@ -45,12 +47,19 @@ export function buildReceipt(env) {
     // Only counts leave the runner: track IDs are not verified here and
     // group names can be private.
     playTestingTrackCount: splitList(env.GOOGLE_PLAY_BETA_TRACKS).length,
-    testflightExternalGroupCount: splitList(env.TESTFLIGHT_EXTERNAL_BETA_GROUPS)
-      .length,
+    testflightExternalGroupCount: externalGroups,
+    vietnameseNotes: vietnameseNotesState(env, results.ios, externalGroups),
     results,
     status: failed.length ? 'failed' : published ? 'published' : 'incomplete',
     failed,
   };
+}
+
+// A notes step that never reported a result counts as missing.
+function vietnameseNotesState(env, ios, externalGroups) {
+  if (ios !== 'success') return 'not checked';
+  if (env.TESTFLIGHT_VI_NOTES === 'present') return 'present';
+  return externalGroups ? 'missing' : 'not required';
 }
 
 function splitList(value) {
@@ -72,6 +81,7 @@ export function receiptMarkdown(receipt) {
     `- Commit: \`${receipt.sha}\``,
     `- Configured Google Play testing tracks: ${receipt.playTestingTrackCount || 'none (internal only)'}`,
     `- Configured TestFlight external groups: ${receipt.testflightExternalGroupCount || 'none (internal only)'}`,
+    `- Vietnamese TestFlight notes: ${receipt.vietnameseNotes}`,
     `- Run: ${receipt.run} (attempt ${receipt.runAttempt})`,
     '',
     '| Stage | Result |',
@@ -82,7 +92,8 @@ export function receiptMarkdown(receipt) {
 }
 
 export function alertState(receipt) {
-  if (receipt.status === 'failed') return 'failing';
+  if (receipt.status === 'failed' || receipt.vietnameseNotes === 'missing')
+    return 'failing';
   if (receipt.status === 'published') return 'recovered';
   return null;
 }
@@ -94,7 +105,10 @@ export async function syncAlert(receipt, env = process.env, fetchImpl = fetch) {
     {
       key: ALERT_KEY,
       state,
-      title: 'Mobile store publication failing',
+      title:
+        receipt.status === 'failed'
+          ? 'Mobile store publication failing'
+          : 'TestFlight build lacks Vietnamese notes',
       body: receiptMarkdown(receipt),
       runUrl: attemptUrl(receipt.run, receipt.runAttempt),
     },
@@ -122,6 +136,10 @@ if (
       if (receipt.status === 'failed')
         console.log(
           `::error title=Mobile store publication failed::${receipt.failed.join(', ')}`
+        );
+      if (receipt.vietnameseNotes === 'missing')
+        console.log(
+          '::warning title=TestFlight build lacks Vietnamese notes::External testers see no Vietnamese What to Test'
         );
     } else if (mode === 'alert') {
       const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));

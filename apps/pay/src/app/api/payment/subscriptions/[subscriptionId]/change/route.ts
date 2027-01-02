@@ -211,6 +211,15 @@ export async function POST(
         },
         { status: 409 }
       );
+    // The change would charge the card whose payment is being retried.
+    if (live.status === 'past_due' && live.productId !== productId)
+      return NextResponse.json(
+        {
+          error:
+            'The last payment did not go through. Update the payment method before changing the plan.',
+        },
+        { status: 409 }
+      );
     const result =
       live.productId === productId
         ? live

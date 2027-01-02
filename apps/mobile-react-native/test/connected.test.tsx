@@ -1,6 +1,8 @@
 // Synthetic fixtures only. No real people, accounts or passwords.
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { AuthFailure } from '../src/auth/auth-service';
+import { KeptAdds } from '../src/data/kept-adds';
+import { KeptEntries } from '../src/data/kept-entries';
 import {
   FakeAuth,
   FakeChallenge,
@@ -10,6 +12,7 @@ import {
   twoWorkspaces,
   WORKSPACES_PATH,
 } from './fakes';
+import { FakeEntry } from './kept-entry';
 
 const email = 'p@example.test';
 const press = (id: string) => fireEvent.press(screen.getByTestId(id));
@@ -89,9 +92,9 @@ describe('sign-in', () => {
   });
 
   test('is in Vietnamese on a Vietnamese phone', async () => {
-    await renderApp({ locale: 'vi', keptData: true });
+    await renderApp({ locale: 'vi' });
     expect(screen.getByText('Đăng nhập Tuturuuu')).toBeOnTheScreen();
-    expect(screen.getByText('Đừng gỡ cài đặt ứng dụng')).toBeOnTheScreen();
+    expect(screen.queryByText('Đừng gỡ cài đặt ứng dụng')).toBeNull();
   });
 });
 
@@ -165,20 +168,19 @@ describe('signed in', () => {
     expect(screen.queryByText('Task t-mine')).toBeNull();
   });
 
-  test('the notice about kept entries is on both screens', async () => {
-    const { session } = await renderApp({ auth: signedIn(), keptData: true });
+  test('home, account and sign-in omit the uninstall warning', async () => {
+    const { session } = await renderApp({ auth: signedIn() });
     await screen.findByText('Task t-mine');
-    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
-    expect(screen.getByText('Do not uninstall the app')).toBeOnTheScreen();
+    const expectNoWarning = () => {
+      expect(screen.queryByTestId('keptDataNotice')).toBeNull();
+      expect(screen.queryByText('Do not uninstall the app')).toBeNull();
+    };
+    expectNoWarning();
+    await press('openAccount');
+    expectNoWarning();
     await act(async () => session.signOut());
     expect(screen.getByTestId('loginScreen')).toBeOnTheScreen();
-    expect(screen.getByTestId('keptDataNotice')).toBeOnTheScreen();
-  });
-
-  test('no notice without kept entries', async () => {
-    await renderApp({ auth: signedIn() });
-    await screen.findByText('Task t-mine');
-    expect(screen.queryByTestId('keptDataNotice')).toBeNull();
+    expectNoWarning();
   });
 
   test('sign-out asks first and leaves no task behind', async () => {
@@ -198,6 +200,69 @@ describe('signed in', () => {
       user: null,
       controller: null,
     });
+  });
+
+  test('sign-out warns about an event that is not confirmed', async () => {
+    const entry = new FakeEntry();
+    const keptAdds = new KeptAdds(entry);
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptAdds.for(userId, 'mine').write(
+      {
+        body: JSON.stringify({
+          requestId: 'id-1',
+          connectionId: 'c-1',
+          title: 'Review',
+          description: '',
+          location: '',
+          start_at: '2027-01-04T02:00:00.000Z',
+          end_at: '2027-01-04T03:00:00.000Z',
+        }),
+        calendar: { connectionId: 'c-1', name: 'Work', accountEmail: email },
+        timeZone: 'UTC',
+        sentAt: Date.now(),
+      },
+      new AbortController().signal
+    );
+    await renderApp({ auth, keptAdds });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/a calendar event that is not confirmed/)
+    ).toBeOnTheScreen();
+    expect(entry.value).not.toBeNull();
+    await press('confirmSignOut');
+    expect(await keptAdds.unsaved(userId)).toEqual([]);
+    expect(entry.value).toBeNull();
+  });
+
+  test('sign-out warns about habit entries that are not sent', async () => {
+    const entry = new FakeEntry();
+    const keptEntries = new KeptEntries(entry);
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptEntries.for(userId, 'mine').add({
+      key: 'id-1',
+      habitId: 'habit-1',
+      content: {
+        entryDate: '2027-01-04',
+        values: { value: 1 },
+        note: null,
+        tags: [],
+      },
+      loggedAt: '2027-01-04T02:00:00.000Z',
+    });
+    await renderApp({ auth, keptEntries });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    await press('signOutItem');
+    expect(
+      await screen.findByText(/habit entries that are not sent yet/)
+    ).toBeOnTheScreen();
+    await press('confirmSignOut');
+    expect(await keptEntries.unsaved(userId)).toEqual([]);
+    expect(entry.value).toBeNull();
   });
 
   test.each([

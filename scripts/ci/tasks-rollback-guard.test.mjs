@@ -51,6 +51,22 @@ const preview = {
     { version_id: CANDIDATE, percentage: 0 },
   ],
 };
+const restored = {
+  id: '55555555-5555-4555-8555-555555555555',
+  annotations: { 'workers/message': `${OPERATION}:rollback` },
+  versions: [{ version_id: PREVIOUS, percentage: 100 }],
+};
+const completed = {
+  rollbackDeployment: restored.id,
+  rollbackFromDeployment: preview.id,
+  rollbackBy: 'publish',
+  rollbackVerified: true,
+};
+const foreign = {
+  ...restored,
+  id: '66666666-6666-4666-8666-666666666666',
+  annotations: { 'workers/message': 'another release' },
+};
 const env = { GITHUB_REPOSITORY: 'tutur3u/platform', GH_TOKEN: 'gh-fixture' };
 
 function decide({
@@ -173,6 +189,8 @@ const PRELOAD = `
 import { appendFileSync, readFileSync } from 'node:fs';
 const { comparisonFor } = await import(process.env.TASKS_FAKE_COMPARE);
 const s = JSON.parse(readFileSync(process.env.TASKS_FAKE, 'utf8'));
+let reads = 0;
+let posted = false;
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
   const method = init.method ?? 'GET';
@@ -183,10 +201,16 @@ globalThis.fetch = async (input, init = {}) => {
       status: 200, headers: { 'x-tuturuuu-runtime': 'native' } });
   if (url.startsWith('https://api.github.com/'))
     return json(comparisonFor(url, s.compareStatus));
-  if (url.endsWith('/deployments') && method === 'GET')
-    return json({ success: true, result: { deployments: [s.active] } });
-  if (url.endsWith('/deployments') && method === 'POST')
-    return json({ success: true, result: { id: '55555555-5555-4555-8555-555555555555' } });
+  if (url.endsWith('/deployments') && method === 'GET') {
+    const history = s.histories[Math.min(reads++, s.histories.length - 1)];
+    if (history === null) return new Response('unreadable', { status: 502 });
+    const deployments = posted ? [s.restored, ...history] : history;
+    return json({ success: true, result: { deployments } });
+  }
+  if (url.endsWith('/deployments') && method === 'POST') {
+    posted = true;
+    return json({ success: true, result: { id: s.restored.id } });
+  }
   if (url.includes('/versions/')) return json({ success: true, result: s.version });
   return json({ success: false, errors: [{ code: 404 }] }, 404);
 };
@@ -199,15 +223,25 @@ let runs = 0;
 
 function cli(
   script,
-  { active = activated, status = 'ahead', version = SIGNED } = {}
+  {
+    active = activated,
+    status = 'ahead',
+    version = SIGNED,
+    histories = [[active]],
+    receiptPatch = {},
+  } = {}
 ) {
   const dir = path.join(work, `run${(runs += 1)}`);
   fs.mkdirSync(dir);
-  fs.writeFileSync(path.join(dir, 'receipt.json'), JSON.stringify(receipt));
+  fs.writeFileSync(
+    path.join(dir, 'receipt.json'),
+    JSON.stringify({ ...receipt, ...receiptPatch })
+  );
   fs.writeFileSync(
     path.join(dir, 'fake.json'),
     JSON.stringify({
-      active,
+      histories,
+      restored,
       compareStatus: status,
       version,
       previousSha: PREVIOUS_SHA,
@@ -262,6 +296,9 @@ function cli(
     code,
     stderr,
     saved,
+    reads: calls.filter(
+      ({ method, url }) => method === 'GET' && url.endsWith('/deployments')
+    ).length,
     writes: calls.filter(({ method }) => method === 'POST'),
   };
 }
@@ -288,13 +325,116 @@ test('the Tasks CLI rolls back to a signed pre-image at or after the floor', () 
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.writes.length, 1);
   assert.equal(r.saved.rollbackRefused, undefined);
-  assert.match(r.saved.rollbackDeployment, /^5{8}-/);
+  assert.equal(r.saved.rollbackDeployment, restored.id);
+  assert.equal(r.saved.rollbackFromDeployment, activated.id);
+  assert.equal(r.saved.rollbackBy, 'reconcile');
+  assert.equal(r.saved.rollbackVerified, true);
 });
 
 test('the Tasks CLI unstages its own preview without asking the guard', () => {
   const r = cli(REAL, { active: preview, status: 'behind', version: UNSIGNED });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.writes.length, 1);
+});
+
+test('Tasks reconciliation waits out a stale read of the preview after an inline restore', () => {
+  const r = cli(REAL, {
+    histories: [[preview], [restored, preview]],
+    receiptPatch: completed,
+  });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.writes, []);
+  assert.equal(r.saved.rollbackBy, 'publish');
+});
+
+test('Tasks reconciliation verifies a recorded restore interrupted before public identity proof', () => {
+  const r = cli(REAL, {
+    histories: [[restored, preview]],
+    receiptPatch: { ...completed, rollbackVerified: undefined },
+  });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.writes, []);
+  assert.equal(r.saved.rollbackVerified, true);
+  assert.equal(r.saved.rollbackBy, 'publish');
+});
+
+for (const [name, history, pattern] of [
+  [
+    'a newer deployment of the same version',
+    [foreign, restored, preview],
+    /restore deployment changed/,
+  ],
+  [
+    'an intervening deployment',
+    [restored, foreign, preview],
+    /restore predecessor changed/,
+  ],
+  [
+    'a partial restore',
+    [{ ...restored, versions: preview.versions }, preview],
+    /does not serve only/,
+  ],
+  [
+    'the wrong version at 100%',
+    [{ ...restored, versions: activated.versions }, preview],
+    /does not serve only/,
+  ],
+  [
+    'the previous version below 100%',
+    [
+      { ...restored, versions: [{ version_id: PREVIOUS, percentage: 99 }] },
+      preview,
+    ],
+    /does not serve only/,
+  ],
+  [
+    'a foreign annotation',
+    [{ ...restored, annotations: foreign.annotations }, preview],
+    /restore annotation changed/,
+  ],
+  ['an unreadable deployment list', null, /JSON/],
+  ['missing history', [restored], /restore predecessor changed/],
+]) {
+  test(`Tasks reconciliation rejects ${name}`, () => {
+    const r = cli(REAL, { histories: [history], receiptPatch: completed });
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stderr, pattern);
+    assert.deepEqual(r.writes, []);
+  });
+}
+
+test('Tasks reconciliation bounds repeated stale deployment reads', () => {
+  const r = cli(REAL, { histories: [[preview]], receiptPatch: completed });
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /restore deployment changed/);
+  assert.equal(r.reads, 3);
+  assert.deepEqual(r.writes, []);
+});
+
+test('Tasks reconciliation requires the restoring step in the receipt', () => {
+  const r = cli(REAL, {
+    histories: [[restored, preview]],
+    receiptPatch: { ...completed, rollbackBy: undefined },
+  });
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /restore step is missing/);
+  assert.deepEqual(r.writes, []);
+});
+
+test('Tasks rollback leaves the original deployment alone before staging', () => {
+  const r = cli(REAL, {
+    histories: [[foreign]],
+    receiptPatch: { previousDeployment: foreign.id },
+  });
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.writes, []);
+});
+
+test('Tasks rollback rejects an unrecorded deployment of the previous version', () => {
+  const r = cli(REAL, { histories: [[foreign, preview]] });
+  assert.equal(r.code, 1, r.stderr);
+  assert.match(r.stderr, /another owner/);
+  assert.deepEqual(r.writes, []);
 });
 
 test('mutant Tasks CLI without the guard call rolls back to an unsigned pre-image', () => {

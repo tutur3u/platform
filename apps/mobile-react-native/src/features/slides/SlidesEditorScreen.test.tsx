@@ -152,6 +152,7 @@ describe('SlidesEditorScreen', () => {
         }}
         access={EDIT_ACCESS}
         onSave={onSave}
+        addSlideGuardMs={60_000}
       />
     );
 

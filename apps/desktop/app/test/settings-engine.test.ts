@@ -24,11 +24,16 @@ test('a stopped engine stays stopped across all Settings reads, including after 
     lockTurn: () => 0,
     hasKeys: false,
     keyPlace: () => null,
+    hasKeychain: async () => false,
     maySend: () => false,
     maySendKey: () => false,
     askKey: async () => assert.fail('unexpected key prompt'),
     askRemoval: async () => assert.fail('unexpected removal prompt'),
     chat: { chosen: null, choose: () => assert.fail('unexpected write') },
+    kept: {
+      read: () => ({ waiting: true }) as never,
+      write: () => assert.fail('unexpected write'),
+    },
     changed: () => assert.fail('unexpected change'),
   };
   const calls = createOwnCalls(
@@ -46,7 +51,6 @@ test('a stopped engine stays stopped across all Settings reads, including after 
       page: { project: null, isCurrent: () => true },
     });
   for (const name of [
-    'models.local',
     'memoryPreferences.learning',
     'memoryPreferences.use',
     ...['projects', 'datasets', 'data', 'history', 'profile'].map(
@@ -57,6 +61,11 @@ test('a stopped engine stays stopped across all Settings reads, including after 
     const code = name.startsWith('lumenSettings.') ? 'not_running' : 'offline';
     assert.deepEqual(result, { ok: true, value: { code } }, name);
   }
+  // The names of the keys are there without it.
+  assert.deepEqual(await ask('models.local'), {
+    ok: true,
+    value: { value: { waiting: true } },
+  });
   assert.equal((await ask('settings.startEngine')).ok, false);
   assert.equal(
     (await ask('settings.startEngine', true, { unexpected: true })).ok,

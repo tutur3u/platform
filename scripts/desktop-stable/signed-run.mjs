@@ -3,20 +3,26 @@
 // the one of publishing both decide with this. Nothing here asks GitHub itself.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { RECHECK_LIMITS } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { OLDER, RECHECK_LIMITS, RELEASE, WITHDRAWN } from './contract.mjs';
+import { APP_TREE } from './release-source.mjs';
 
-// SHA-256 of compact JSON [source_sha, signing, fixes]. The two sign jobs
+// SHA-256 of compact JSON [source_sha, signing, app tree]. The two sign jobs
 // print tar and sealed sums before upload. Bind those outputs, the upload IDs
-// and the patch together, independently of the person requesting another run.
+// and the app together, independently of the person requesting another run. It
+// belongs to one finished signing run, so a repeat needs this value first.
 const RECORD =
-  '7acd3db978730c91bad9c3092b4515f8e793fdb1876427759815ae99384fdd0f';
+  '782d013225944d5abebd0fe48f83f9f3328fdd5aa1a48029662afc58f190a287';
 export function assertRecord(source, signing, pin = RECORD) {
-  const bytes = JSON.stringify([source, signing, fixesNow()]);
+  assert.notEqual(
+    String(signing?.run),
+    WITHDRAWN.signing,
+    'These files are withdrawn'
+  );
+  const bytes = JSON.stringify([source, signing, APP_TREE]);
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
     pin,
-    'Another signing record or patch'
+    'Another signing record or app'
   );
 }
 
@@ -39,7 +45,7 @@ const MADE = [
 export const RECEIPT = 'Write the receipt';
 const FORGET = 'Delete the private files';
 export const TRIALS = [
-  ...['1.0.0', '1.0.3', '1.1.0'].map(
+  ...[...Object.keys(OLDER), RELEASE.version].map(
     (from) => `From ${from} to the next version`
   ),
   ...['draft', 'answer', 'clean'].map((one) => `Idle update with ${one}`),
@@ -75,6 +81,20 @@ function assertRun(run, { id, path, title, dispatch }) {
     [run.status, 'completed'],
   ])
     assert.equal(found, expected, 'This is another run');
+}
+/** The finished run that signed this version, whether a check failed or not. */
+export function assertSigner(run, { jobs }, id, source) {
+  const claim = String(run.display_title).split(' ')[3];
+  const title = signingTitle({ ...RELEASE, claim, source });
+  assertRun(run, { id, path: SIGNING, title, dispatch: run.head_sha });
+  assert.notEqual(id, WITHDRAWN.signing, 'These files are withdrawn');
+  for (const name of SIGNED)
+    assert.equal(
+      jobs.find((job) => job.name === name)?.conclusion,
+      'success',
+      `${name} did not pass`
+    );
+  return claim;
 }
 /** The complete list of jobs, each with a name of its own. */
 function jobsOf(run, { jobs, total_count: count }) {
@@ -148,7 +168,7 @@ export function assertSigned(run, list, { id, dispatch, ...request }) {
 }
 
 /**
- * One run with all six checks green, so nobody adds up those of two runs. Its
+ * One run with every check green, so nobody adds up those of two runs. Its
  * receipt was there before the deadline.
  */
 export function assertRechecked(

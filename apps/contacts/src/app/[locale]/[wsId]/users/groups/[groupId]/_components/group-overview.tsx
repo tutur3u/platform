@@ -34,7 +34,6 @@ export interface GroupOverviewSearchParams extends UserGroupActivityLogSearchPar
 interface GroupOverviewProps {
   canCreateUserGroupsPosts: boolean;
   canDeleteUserGroupsPosts: boolean;
-  canManageGroupManagers: boolean;
   canManageGroupMembers: boolean;
   canUpdateUserGroups: boolean;
   canUpdateUserGroupsPosts: boolean;
@@ -53,7 +52,6 @@ const MEMBERS_PAGE_SIZE = 10;
 export function GroupOverview({
   canCreateUserGroupsPosts,
   canDeleteUserGroupsPosts,
-  canManageGroupManagers,
   canManageGroupMembers,
   canUpdateUserGroups,
   canUpdateUserGroupsPosts,
@@ -79,7 +77,6 @@ export function GroupOverview({
           canViewPersonalInfo={canViewPersonalInfo}
           canViewPublicInfo={canViewPublicInfo}
           canManageMembers={canManageGroupMembers}
-          canManageManagers={canManageGroupManagers}
         />
       </Suspense>
 

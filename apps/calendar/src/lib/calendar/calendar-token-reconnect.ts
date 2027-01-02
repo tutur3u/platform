@@ -25,7 +25,8 @@ export async function reactivateCalendarAuthToken(
   supabase: TypedSupabaseClient,
   tokenId: string,
   credential: ReconnectedCredential,
-  reusedFrom?: { createdAt: string }
+  reusedFrom?: { createdAt: string },
+  identity?: { userId: string; wsId: string; provider: string; email: string }
 ): Promise<{ error: { code?: string } | null; matched: boolean }> {
   const fields = {
     ...credential,
@@ -41,6 +42,13 @@ export async function reactivateCalendarAuthToken(
           : fields
       )
       .eq('id', tokenId);
+    if (identity) {
+      query = query
+        .eq('user_id', identity.userId)
+        .eq('ws_id', identity.wsId)
+        .eq('provider', identity.provider)
+        .eq('account_email', identity.email);
+    }
     if (reusedFrom) {
       query = query
         .eq('is_active', true)

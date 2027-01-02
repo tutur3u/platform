@@ -6,6 +6,7 @@ import type {
   InventoryBundleStatus,
 } from '@tuturuuu/internal-api/inventory';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { assertBundleCurrency } from './bundle-currency';
 import type { ListQuery } from './mappers';
 import {
   scheduleBundlePolarSync,
@@ -140,6 +141,9 @@ export async function createBundle(
   wsId: string,
   payload: InventoryBundlePayload
 ) {
+  if (payload.status !== 'archived') {
+    await assertBundleCurrency(wsId, null, payload, await createAdminClient());
+  }
   const bundle = await upsertBundle(wsId, payload);
   if (bundle) {
     scheduleBundlePolarSync(bundle);
@@ -195,6 +199,16 @@ export async function updateBundle(
       ? (payload.storefrontId ?? null)
       : current.storefront_id,
   };
+
+  // Pausing or archiving must always work; only an active bundle is sold.
+  if (merged.status === 'active') {
+    await assertBundleCurrency(
+      wsId,
+      bundleId,
+      merged,
+      await createAdminClient()
+    );
+  }
 
   const bundle = await upsertBundle(wsId, merged, bundleId);
   if (bundle) {

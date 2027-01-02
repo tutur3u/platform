@@ -1,6 +1,7 @@
 import { readAccountAt, type WebFor } from '../account-web.ts';
 import type { Identity } from '../identity.ts';
 import type { KnownAnswer } from '../known-answer.ts';
+import type { Draw, LibraryPictures } from './pictures.ts';
 import { isLibraryAt, type Library, readLibraries } from './list.ts';
 
 const PATH = '/api/v1/workspaces?limit=50';
@@ -14,6 +15,8 @@ export type LibrariesHost = {
   known: KnownAnswer<Library[]>;
   /** The person wants nothing to leave this Mac now. */
   isOffline(): boolean;
+  /** Without it, every library has the logo. */
+  pictures?: LibraryPictures;
   clock?: () => number;
 };
 
@@ -38,6 +41,7 @@ export class Libraries {
   constructor(host: LibrariesHost) {
     this.#host = host;
     this.#clock = host.clock ?? Date.now;
+    host.pictures?.onChange(() => this.#tell());
   }
 
   get all(): readonly Library[] {
@@ -47,6 +51,21 @@ export class Libraries {
   /** The person wants nothing to leave this Mac now. */
   get isOffline(): boolean {
     return this.#host.isOffline();
+  }
+
+  /** An address that holds its picture. Empty without one. */
+  pictureOf(library: Library): string {
+    return this.#host.pictures?.of(library) ?? '';
+  }
+
+  /** The page that makes the pictures small. Returns what ends it. */
+  drawWith(draw: Draw): (() => void) | undefined {
+    return this.#host.pictures?.drawWith(draw);
+  }
+
+  /** This Mac is chosen, or no longer. Then no picture is read. */
+  staysHere(is: boolean): void {
+    this.#host.pictures?.staysHere(is);
   }
 
   /** The library that an address of our website means with this word. */
@@ -82,6 +101,7 @@ export class Libraries {
       this.#askedFor = null;
       this.#answeredAt = -Infinity;
     }
+    this.#host.pictures?.belongsTo(next && person);
     this.#person = person;
     this.#isCertain = person !== null;
     // A sign-in that can't be read is still somebody's, so the file stays.
@@ -92,6 +112,7 @@ export class Libraries {
   /** The sidebar shows the name of one. It says so at every change. */
   shown(): void {
     if (this.#person !== this.#askedFor) void this.#ask();
+    void this.#host.pictures?.look(this.#all);
   }
 
   /** The person looks at the list. */
@@ -115,6 +136,7 @@ export class Libraries {
       known.keep(person, found);
       this.#all = found;
       this.#answeredAt = this.#clock();
+      void this.#host.pictures?.look(found);
       this.#tell();
     } catch {
       // The names from before stay, and the menu asks again.

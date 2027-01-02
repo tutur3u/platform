@@ -6,6 +6,8 @@ export const updatesEn = {
   'appUpdates.idle': 'Not checked since the app opened',
   'appUpdates.checking': 'Looking for updates…',
   'appUpdates.none': 'You have the newest version',
+  'appUpdates.unoffered': 'No update is being offered right now',
+  'appUpdates.offerEnded': 'The last offer expired: {when}',
   'appUpdates.loading': 'Downloading the new version…',
   'appUpdates.available': 'A new version is available',
   'appUpdates.ready': 'A new version is ready',
@@ -41,11 +43,17 @@ export const updatesEn = {
   'appUpdates.enrollment': 'Enrollment',
   'appUpdates.enrolled': 'This Mac is enrolled',
   'appUpdates.notEnrolled': 'This Mac isn’t enrolled',
-  'appUpdates.enrollUnknown': 'Enrollment couldn’t be checked',
+  'appUpdates.enrollUnknown':
+    'Confirmed only when this Mac downloads an update',
   'appUpdates.enroll': 'Enroll this Mac…',
   'appUpdates.channel': 'Version channel',
   'appUpdates.notThere': '{name} (not available yet)',
   'appUpdates.noChannel': 'Switching isn’t available in this version yet.',
+  'appUpdates.channelHint':
+    'Each one is an app of its own. What is on this Mac isn’t shared between them.',
+  'appUpdates.backup': 'Backup',
+  'appUpdates.backupHint':
+    'Saves the open planner as one file, such as tasks, events and notes. Chats aren’t included.',
   'appUpdates.export': 'Export a copy',
   'appUpdates.notSaved': 'That didn’t work. Nothing was changed.',
 } as const;
@@ -55,6 +63,8 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.idle': 'Chưa kiểm tra từ khi mở ứng dụng',
   'appUpdates.checking': 'Đang tìm bản cập nhật…',
   'appUpdates.none': 'Bạn đang dùng phiên bản mới nhất',
+  'appUpdates.unoffered': 'Hiện chưa có bản cập nhật nào được cung cấp',
+  'appUpdates.offerEnded': 'Lần cung cấp gần nhất đã hết hạn: {when}',
   'appUpdates.loading': 'Đang tải phiên bản mới…',
   'appUpdates.available': 'Có phiên bản mới',
   'appUpdates.ready': 'Phiên bản mới đã sẵn sàng',
@@ -90,11 +100,17 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.enrollment': 'Đăng ký máy',
   'appUpdates.enrolled': 'Máy Mac này đã được đăng ký',
   'appUpdates.notEnrolled': 'Máy Mac này chưa được đăng ký',
-  'appUpdates.enrollUnknown': 'Không kiểm tra được trạng thái đăng ký',
+  'appUpdates.enrollUnknown':
+    'Chỉ được xác nhận khi máy Mac này tải bản cập nhật',
   'appUpdates.enroll': 'Đăng ký máy Mac này…',
   'appUpdates.channel': 'Kênh phiên bản',
   'appUpdates.notThere': '{name} (chưa có)',
   'appUpdates.noChannel': 'Phiên bản này chưa hỗ trợ chuyển kênh.',
+  'appUpdates.channelHint':
+    'Mỗi kênh là một ứng dụng riêng. Dữ liệu trên máy Mac này không dùng chung giữa các kênh.',
+  'appUpdates.backup': 'Sao lưu',
+  'appUpdates.backupHint':
+    'Lưu sổ kế hoạch đang mở thành một tệp, như công việc, sự kiện và ghi chú. Không gồm các cuộc trò chuyện.',
   'appUpdates.export': 'Xuất bản sao',
   'appUpdates.notSaved': 'Không thực hiện được. Chưa có gì thay đổi.',
 };
@@ -104,6 +120,7 @@ const STATES: Record<Exclude<UpdateNews['is'], 'failed'>, Key> = {
   idle: 'appUpdates.idle',
   checking: 'appUpdates.checking',
   none: 'appUpdates.none',
+  unoffered: 'appUpdates.unoffered',
   loading: 'appUpdates.loading',
   available: 'appUpdates.available',
   preparing: 'appUpdates.preparing',

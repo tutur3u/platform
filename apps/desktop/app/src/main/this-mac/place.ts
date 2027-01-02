@@ -5,10 +5,11 @@ import {
   checkFile,
   createDatabase,
   type Db,
-  examine,
+  type Layout,
   LOGS,
   meta,
   openDatabase,
+  PLANNER,
   setMeta,
 } from './database.ts';
 import {
@@ -23,6 +24,7 @@ import {
 } from './disk.ts';
 import {
   type FoundKey,
+  isLaterKey,
   type Keychain,
   newKey,
   readKey,
@@ -71,11 +73,20 @@ export class Place {
   readonly id: string;
   readonly folder: string;
   readonly #check: string;
+  readonly #layout: Layout;
 
-  constructor(folder: string, check: string) {
+  readonly #access?: () => void;
+  constructor(
+    folder: string,
+    check: string,
+    layout: Layout = PLANNER,
+    access?: () => void
+  ) {
+    this.#access = access;
     this.folder = folder;
     this.id = basename(folder);
     this.#check = check;
+    this.#layout = layout;
   }
 
   get #database() {
@@ -93,6 +104,7 @@ export class Place {
 
   /** A folder without this was never shown as saved to anybody. */
   hasData(): boolean {
+    this.#access?.();
     return (
       isThere(this.#database) ||
       this.#copyNames().length > 0 ||
@@ -102,6 +114,7 @@ export class Place {
 
   /** Only for the person to tell places apart; it needs no key. */
   changed(): number {
+    this.#access?.();
     return newestDate([
       ...FILES.map((name) => join(this.folder, name)),
       ...this.#copyNames().map((name) => join(this.#copies, name)),
@@ -121,27 +134,39 @@ export class Place {
       .map(Number);
   }
 
-  /** The first use. A key that is already here is never written over. */
+  /**
+   * The first use. A key that is already here is never written over. `ask` comes
+   * after the wait for the Keychain; if it throws, no file is made.
+   */
   async create(
     keychain: Keychain,
-    fill: (db: Db) => void
+    fill: (db: Db) => void,
+    ask: () => void = () => {}
   ): Promise<{ db: Db; key: Buffer }> {
+    this.#access?.();
     if (isThere(this.folder)) throw new Error('This place is not new');
     const key = newKey();
     const sealed = await sealKey(key, keychain);
+    ask();
+    this.#access?.();
     makeFolder(this.folder);
     makeFolder(this.#copies);
     for (const file of this.#keyFiles) writeWhole(file, sealed);
-    createDatabase(this.#database, key, this.id, fill);
+    createDatabase(this.#database, key, this.id, fill, this.#layout);
     return { db: openDatabase(this.#database, key), key };
   }
 
-  /** The first row that fits counts, from top to bottom. */
-  async look(keychain: Keychain): Promise<Found> {
+  /**
+   * The first row that fits counts, from top to bottom. `ask` comes after each
+   * wait for the Keychain; if it throws, no file is written or repaired.
+   */
+  async look(keychain: Keychain, ask: () => void = () => {}): Promise<Found> {
+    this.#access?.();
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
-      const found = await this.#readKey(keychain);
+      const [found, repair] = await this.#readKey(keychain, ask);
+      this.#access?.();
       if (found.state === 'refused') return { state: 'key-refused' };
       if (found.state === 'foreign') return { state: 'key-foreign' };
       if (found.state !== 'good') return { state: 'key-damaged' };
@@ -151,11 +176,16 @@ export class Place {
       const now: Checked = there
         ? this.#checked(this.#database, key)
         : { state: 'damaged' };
-      if (now.state === 'good') return { state: 'good', key };
+      // Files of a later app stay as they are, and its key files too.
       if (now.state === 'too-new') return { state: 'too-new' };
+      if (now.state === 'good') {
+        repair();
+        return { state: 'good', key };
+      }
       const earlier = this.#earlier(key);
       // An update may open the newest one; an older one would lose changes.
       if (earlier === 'too-new') return { state: 'too-new' };
+      repair();
       return { state: 'gone', key, earlier: this.#wanted(earlier, there) };
     } catch (error) {
       return { state: 'unchecked', error, key: opened };
@@ -163,10 +193,11 @@ export class Place {
   }
 
   open(key: Buffer): Db {
+    this.#access?.();
     const db = openDatabase(this.#database, key);
     try {
       // The check looked at a duplicate. This is the file itself.
-      if (examine(db, this.id).state !== 'good')
+      if (this.#layout.examine(db, this.id).state !== 'good')
         throw new Error('The database changed after the check');
       return db;
     } catch (error) {
@@ -180,6 +211,7 @@ export class Place {
    * a file that can't be read now does not hide the others.
    */
   earlier(key: Buffer): Earlier[] {
+    this.#access?.();
     const found = this.#earlier(key, true);
     return found === 'too-new' ? [] : found;
   }
@@ -191,7 +223,8 @@ export class Place {
    * and without it nothing would be left that an older app can open.
    */
   copy(db: Db, key: Buffer, kind: CopyKind): boolean {
-    const now = examine(db, this.id);
+    this.#access?.();
+    const now = this.#layout.examine(db, this.id);
     if (now.state !== 'good') throw new Error('The database is damaged');
     if (now.entries === 0 && kind !== 'format') return false;
     const number = this.#nextNumber(db);
@@ -217,8 +250,8 @@ export class Place {
     const old = this.#copyNames().filter(
       (name) => COPY.exec(name)?.[2] === kind
     );
-    for (const name of old.slice(0, -KEPT[kind]))
-      remove(join(this.#copies, name));
+    const most = { ...KEPT, ...this.#layout.kept }[kind];
+    for (const name of old.slice(0, -most)) remove(join(this.#copies, name));
     return true;
   }
 
@@ -227,13 +260,19 @@ export class Place {
    * aside. Pass the open database, or null if it can't be opened.
    */
   goBack(to: Earlier, key: Buffer, db: Db | null): void {
+    this.#access?.();
     const source = this.#pathOf(to);
     if (!source) throw new Error('This copy is gone');
     const ready = join(this.folder, 'back.partial');
     remove(ready);
     // Checked and complete before anything moves.
-    const state = checkFile(source, key, this.id, this.#check, (whole) =>
-      moveNew(whole, ready)
+    const state = checkFile(
+      source,
+      key,
+      this.id,
+      this.#check,
+      (whole) => moveNew(whole, ready),
+      this.#layout
     );
     if (state.state !== 'good') throw new Error('This copy is damaged');
     flush(ready);
@@ -267,26 +306,41 @@ export class Place {
   }
 
   #checked(path: string, key: Buffer): Checked {
-    return checkFile(path, key, this.id, this.#check);
+    return checkFile(path, key, this.id, this.#check, undefined, this.#layout);
   }
 
-  /** One good key file is enough, and it repairs a damaged or missing one. */
-  async #readKey(keychain: Keychain): Promise<FoundKey> {
+  /**
+   * One good key file is enough. The second answer repairs a damaged or missing
+   * one from it, but not one that a later app wrote.
+   */
+  async #readKey(
+    keychain: Keychain,
+    ask: () => void
+  ): Promise<[found: FoundKey, repair: () => void]> {
     const found: FoundKey[] = [];
-    for (const file of this.#keyFiles)
+    for (const file of this.#keyFiles) {
       found.push(await readKey(file, keychain));
+      ask();
+      this.#access?.();
+    }
     const good = found.findIndex(({ state }) => state === 'good');
+    const nothing = () => {};
     if (good >= 0) {
-      for (const [index, file] of this.#keyFiles.entries())
-        if (/missing|damaged/.test(found[index]?.state ?? '')) {
-          makeFolder(this.#copies);
-          writeWhole(file, readFileSync(this.#keyFiles[good] ?? ''));
-        }
-      return found[good] as FoundKey;
+      const repair = () => {
+        for (const [index, file] of this.#keyFiles.entries())
+          if (
+            /missing|damaged/.test(found[index]?.state ?? '') &&
+            !isLaterKey(file)
+          ) {
+            makeFolder(this.#copies);
+            writeWhole(file, readFileSync(this.#keyFiles[good] ?? ''));
+          }
+      };
+      return [found[good] as FoundKey, repair];
     }
     for (const state of ['refused', 'foreign'] as const)
-      if (found.some((key) => key.state === state)) return { state };
-    return { state: 'damaged' };
+      if (found.some((key) => key.state === state)) return [{ state }, nothing];
+    return [{ state: 'damaged' }, nothing];
   }
 
   #pathOf({ from, number }: Pick<Earlier, 'from' | 'number'>): string | null {

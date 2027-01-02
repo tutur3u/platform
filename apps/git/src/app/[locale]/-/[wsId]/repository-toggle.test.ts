@@ -14,11 +14,11 @@ vi.mock('@/constants/common', () => ({
   GITHUB_API_VERSION: 'test-version',
 }));
 
-vi.mock('next/cache', () => ({
+vi.mock('@tuturuuu/start-bridge/next/cache', () => ({
   revalidateTag: mocks.revalidateTag,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   redirect: mocks.redirect,
 }));
 
@@ -125,10 +125,7 @@ describe('toggleRepositoryAction', () => {
       repositoryId: 'repository-1',
       userId: 'admin-1',
     });
-    expect(mocks.revalidateTag).toHaveBeenCalledWith(
-      'git:tutur3u/platform',
-      'max'
-    );
+    expect(mocks.revalidateTag).toHaveBeenCalledWith('git:tutur3u/platform');
   });
 
   it.each([

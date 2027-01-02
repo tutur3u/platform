@@ -291,11 +291,11 @@ test('storefront, shortener and rewise register explicit origins, probes and han
   assert.deepEqual(storefront.probes, ['', '/demo']);
   assert.equal(
     storefront.handUploadedBaseline.commit,
-    '95fad90e527fe3a2a24b3e0df12e3445901a7cbe'
+    '3a565c920c2767f087be29b058058c58ad8fbf27'
   );
   assert.equal(
     storefront.handUploadedBaseline.versionId,
-    'b79242bf-838f-40b6-ae41-437116b69d64'
+    'd74e49e7-6b1c-46e3-9b02-d06ebcf9008b'
   );
 
   const inventory = satelliteConfig('inventory');
@@ -425,7 +425,8 @@ test('marketing and workspace register explicit origins and probes, only marketi
   assert.equal(marketing.archive, 'native.tar.gz');
   assert.equal(marketing.artifact(sha), `marketing-native-${sha}-production`);
   assert.deepEqual(marketing.origins, ['https://marketing.tuturuuu.com']);
-  assert.deepEqual(marketing.probes, ['']);
+  // marketing-pages.test.mjs checks the whole list.
+  assert.equal(marketing.probes[0], '');
   // Pinned by version only: its build-info reports web's commit.
   assert.equal(marketing.handUploadedBaseline.commit, undefined);
   assert.equal(

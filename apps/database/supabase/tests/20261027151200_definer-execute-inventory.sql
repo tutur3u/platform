@@ -191,7 +191,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_category_breakdown(uuid,timestamp with time zone,timestamp with time zone,boolean,text,text,boolean,text,uuid[])', true, true),
   ('public.get_challenge_stats(uuid,uuid)', false, true),
   ('public.get_current_user_email()', true, true),
-  ('public.get_daily_activity_heatmap(uuid,uuid,integer)', true, true),
+  ('public.get_daily_activity_heatmap(uuid,uuid,integer)', false, true),
   ('public.get_daily_income_expense(uuid,integer,boolean)', false, true),
   ('public.get_daily_income_expense_range(uuid,timestamp with time zone,timestamp with time zone,boolean)', true, true),
   ('public.get_daily_invoice_totals(uuid,integer,uuid[],uuid[],date,date)', false, true),
@@ -229,7 +229,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_pending_invoices_count(uuid,text,uuid[])', false, true),
   ('public.get_pending_invoices_grouped_by_user(uuid,integer,integer,text,uuid[])', false, true),
   ('public.get_pending_invoices_grouped_by_user_count(uuid,text,uuid[])', false, true),
-  ('public.get_period_summary_stats(uuid,text)', true, true),
+  ('public.get_period_summary_stats(uuid,text)', false, true),
   ('public.get_personal_task_board_external_counts(uuid,boolean,boolean)', true, true),
   ('public.get_platform_ai_credit_overview()', false, true),
   ('public.get_product_feedback_media_staff(uuid,uuid)', false, true),
@@ -257,8 +257,8 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_task_snapshot_at_history(uuid,uuid,uuid)', true, true),
   ('public.get_task_snapshot_at_history_for_actor(uuid,uuid,uuid,uuid)', false, true),
   ('public.get_task_workspace_id(uuid)', false, true),
-  ('public.get_time_tracking_daily_activity(uuid,integer,uuid)', true, true),
-  ('public.get_time_tracking_sessions_paginated(uuid,text,integer,integer,text)', true, true),
+  ('public.get_time_tracking_daily_activity(uuid,integer,uuid)', false, true),
+  ('public.get_time_tracking_sessions_paginated(uuid,text,integer,integer,text)', false, true),
   ('public.get_time_tracking_stats(uuid,uuid)', true, true),
   ('public.get_transaction_count_by_tag(uuid)', false, false),
   ('public.get_transaction_creators(uuid)', false, true),
@@ -289,7 +289,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.get_wau_count()', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date)', false, true),
   ('public.get_weekly_invoice_totals(uuid,integer,uuid[],uuid[],date,date,integer)', false, true),
-  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', true, true),
+  ('public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])', false, true),
   ('public.get_workspace_member_count(uuid)', true, true),
   ('public.get_workspace_member_distribution()', false, true),
   ('public.get_workspace_overview_summary()', false, true),
@@ -618,7 +618,10 @@ INSERT INTO definer_added_later_authenticated VALUES
   -- apps/database/supabase/migrations/20261124141000_product_feedback_receipt_list.sql
   ('public.list_product_feedback_receipts(integer,timestamp with time zone,uuid)'),
   -- apps/database/supabase/migrations/20261221081000_public_credits.sql
-  ('public.set_workspace_public_credits(uuid,text,boolean)');
+  ('public.set_workspace_public_credits(uuid,text,boolean)'),
+  -- apps/database/supabase/migrations/20261225060611_admin_parent_portal_links.sql
+  ('public.admin_parent_portal_links()'),
+  ('public.admin_set_parent_portal_link(text,text,uuid,uuid)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later_authenticated l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

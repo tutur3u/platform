@@ -177,6 +177,7 @@ export function useLogin(
     if (mode === 'mfaCode') {
       attempt = () => auth.verifySecondFactor(code);
     } else {
+      auth.beginSignIn();
       setChecking(true);
       const outcome = await runCheck();
       if (current !== run.current) return;

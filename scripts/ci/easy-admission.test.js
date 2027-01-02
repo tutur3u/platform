@@ -7,7 +7,7 @@ const repository = { full_name: 'tutur3u/platform' };
 const pending = { status: 'in_progress', conclusion: null };
 const failed = { status: 'completed', conclusion: 'failure' };
 
-async function admit(event, states, wait) {
+async function admit(event, states, wait, minutes) {
   const { admitPush } =
     await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
   const env = {
@@ -21,6 +21,7 @@ async function admit(event, states, wait) {
   const gh = ([, url]) => {
     if (url.includes('/git/ref/'))
       return { ref: env.GITHUB_REF, object: { sha: head } };
+    if (url.includes('/jobs?')) return { total_count: 0, jobs: [] };
     const workflow = url.split('/workflows/')[1].split('/')[0];
     return {
       workflow_runs: [
@@ -45,7 +46,8 @@ async function admit(event, states, wait) {
     head,
     gh,
     wait,
-    ({ source }) => new Proxy({}, { get: () => ({ source }) })
+    ({ source }) => new Proxy({}, { get: () => ({ source }) }),
+    minutes
   );
 }
 
@@ -65,6 +67,25 @@ for (const event of ['schedule', 'workflow_dispatch', 'push']) {
     }
   );
 }
+
+test('a longer wait reaches the watcher, and only whole minutes are accepted', async () => {
+  const { waitMinutes } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  assert.equal(waitMinutes(undefined), 45);
+  assert.equal(waitMinutes('150'), 150);
+  for (const value of ['', '0', '-1', '1.5', '1e3', '1000', 'long'])
+    assert.throws(() => waitMinutes(value), /Invalid wait/u, value);
+
+  const states = { 'turbo-unit-tests.yaml': pending };
+  const seen = [];
+  const wait = (id, timeout) => {
+    seen.push(timeout);
+    delete states['turbo-unit-tests.yaml'];
+  };
+  assert.equal(await admit('push', states, wait, 150), head);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0] > 149 * 60 * 1000 && seen[0] <= 150 * 60 * 1000);
+});
 
 test('only pending evidence produces a waiting line and no main output', async () => {
   const { reportAdmission } =
@@ -251,4 +272,127 @@ echo watched >> "$GITHUB_OUTPUT.watches"
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+async function admitTested(change = () => {}, wait) {
+  const { admitPush } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  const fixture = await import('./queue-test-proof-fixture.mjs');
+  const queue = fixture.queueFixture(head);
+  const main = fixture.mainFixture(head);
+  change(queue, main);
+  const answers = fixture.testAnswers(queue, main, head);
+  const passed = {
+    ...main.run,
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const gh = ([, url]) => {
+    const path = url.replace('repos/tutur3u/platform/', '');
+    if (path.startsWith('git/ref/'))
+      return { ref: 'refs/heads/main', object: { sha: head } };
+    if (path in answers) return answers[path];
+    assert.match(
+      path,
+      /^actions\/workflows\/(?:security-checks|type-check|oxc-check)\.yaml\/runs\?head_sha=/u
+    );
+    return { workflow_runs: [passed] };
+  };
+  const env = {
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_SHA: head,
+    SOURCE_SHA: head,
+    GITHUB_REPOSITORY: repository.full_name,
+  };
+  const verify = ({ source }) => new Proxy({}, { get: () => ({ source }) });
+  return admitPush(env, head, gh, wait, verify);
+}
+
+test('a complete Test run of the merge queue replaces the wait for the same tests on main', async () => {
+  assert.equal(await admitTested(undefined, assert.fail), head);
+  // The signing job asks again and never waits.
+  assert.equal(await admitTested(), head);
+});
+
+test('an incomplete, failed or foreign queue run replaces nothing', async () => {
+  const { REFUSED } = await import('./queue-test-proof-fixture.mjs');
+  // requireAppReleaseCi looks for executed tests in a run that passed.
+  const cases = Object.entries(REFUSED).filter(
+    ([name]) => name !== 'a main run that passed without tests'
+  );
+  assert.ok(cases.length >= 10);
+  for (const [name, change] of cases)
+    await assert.rejects(admitTested(change), /must pass/u, name);
+});
+
+test('reads are repeated only when GitHub did not answer', async () => {
+  const { steady } =
+    await import('../../apps/easy-learning-center-react-native/distribution/steady.mjs');
+  const failing = (error, times) => {
+    const calls = [];
+    const pauses = [];
+    const read = () => {
+      calls.push(1);
+      if (calls.length <= times) throw error;
+      return 'answer';
+    };
+    return {
+      calls,
+      pauses,
+      run: () => steady(read, { pause: (ms) => pauses.push(ms) }),
+    };
+  };
+  for (const error of [
+    Object.assign(new Error('slow'), { code: 'ETIMEDOUT' }),
+    Object.assign(new Error('gh'), { stderr: 'gh: Bad gateway (HTTP 502)' }),
+    Object.assign(new Error('gh'), {
+      stderr: 'read: connection reset by peer',
+    }),
+    new SyntaxError('Unexpected end of JSON input'),
+  ]) {
+    const once = failing(error, 1);
+    assert.equal(once.run(), 'answer');
+    assert.deepEqual(once.pauses, [5000]);
+    const always = failing(error, 99);
+    assert.throws(always.run, error);
+    assert.equal(always.calls.length, 4);
+  }
+  for (const stderr of [
+    'gh: Not Found (HTTP 404)',
+    'gh: Resource not accessible (HTTP 403)',
+    'gh: Bad credentials (HTTP 401)',
+    '',
+  ]) {
+    const refused = failing(Object.assign(new Error('gh'), { stderr }), 1);
+    assert.throws(refused.run);
+    assert.equal(refused.calls.length, 1, stderr);
+  }
+});
+
+test('the wait goes on after one bad answer and ends at its deadline', async () => {
+  const { waitForRun } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  const limits = [];
+  const answers = [{ stderr: 'gh: Server Error (HTTP 500)' }, null];
+  waitForRun(
+    12,
+    60_000,
+    (file, args, { timeout }) => {
+      assert.deepEqual(
+        [file, ...args.slice(0, 3)],
+        ['gh', 'run', 'watch', '12']
+      );
+      limits.push(timeout);
+      const error = answers.shift();
+      if (error) throw Object.assign(new Error('gh'), error);
+    },
+    () => {}
+  );
+  assert.equal(limits.length, 2);
+  assert.ok(limits.every((left) => left > 0 && left <= 60_000));
+  waitForRun(12, 60_000, () => {
+    throw Object.assign(new Error('gh'), { code: 'ETIMEDOUT' });
+  });
+  waitForRun(12, 0, assert.fail);
 });

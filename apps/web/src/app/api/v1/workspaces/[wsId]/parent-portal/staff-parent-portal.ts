@@ -10,7 +10,7 @@ import {
 } from '../../../partners/parent-portal-reports';
 import { isWithinClasses, staffPortalAccess } from './staff-access';
 
-// The EASY parent app reads a fixed partner. Staff can only write that one.
+// Staff can only write the real center, never the parent app's staging one.
 export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
 
 export type RpcError = { code?: string; message?: string } | null;
@@ -243,6 +243,7 @@ export function fail(error: RpcError) {
     case 'P0002':
       return reply({ error: 'not_found' }, 404);
     case '40001':
+    case 'PT409':
       return reply({ error: 'preview_stale' }, 409);
     case '23505':
       return reply({ error: 'already_verified' }, 409);

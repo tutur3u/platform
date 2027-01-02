@@ -17,8 +17,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/session-api', () => ({
   authorizeAiStudioWorkspaceRequest: mocks.authorize,
 }));
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+vi.mock('@tuturuuu/start-bridge/next/server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/start-bridge/next/server')
+  >()),
   connection: vi.fn(),
 }));
 

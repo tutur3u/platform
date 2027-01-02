@@ -21,7 +21,7 @@ import {
   assertRequirement,
 } from '../../../desktop-nightly/signature.mjs';
 import { inspectNative } from '../pair.mjs';
-import { pin, source } from './approval.mjs';
+import { pin, source, version } from './approval.mjs';
 import { assertFiles, DATABASE_MODULE, ENGINE } from './contents.mjs';
 import { verifyArchive, verifyEngine } from './licences.mjs';
 import { assertSignatures, TEAM } from './signatures.mjs';
@@ -32,8 +32,8 @@ export async function inspect(app, signed, expected = pin.engineHash) {
   await assertFiles(app);
   await assertContents(app, DATABASE_MODULE);
   const info = readInfo(app);
-  assertInfo(info, '1.1.0');
-  assert.equal(info.TuturuuuBuild, buildFor('1.1.0'));
+  assertInfo(info, version);
+  assert.equal(info.TuturuuuBuild, buildFor(version));
   assert.equal(info.LumenDataFormat, '23');
   assert.match(info.TuturuuuStoreFormats ?? '', /^1(?: [1-9]\d{0,8})*$/u);
   assertProvenance(info, source);
@@ -55,7 +55,7 @@ export async function inspect(app, signed, expected = pin.engineHash) {
   verifyArchive(bytes);
   const start = bytes.indexOf('export const BUILT = ');
   assert(start >= 0);
-  assertStamped(bytes.toString('utf8', start, start + 400), '1.1.0');
+  assertStamped(bytes.toString('utf8', start, start + 400), version);
   for (const value of [
     source,
     '0.7.3',

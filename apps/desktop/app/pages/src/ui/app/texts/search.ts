@@ -8,9 +8,10 @@ export const en = {
     'These are the best {count} matches. Type more to narrow them down.',
   'box.failed': "The results from this Mac couldn't be loaded.",
   'box.again': 'Try again',
-  'box.noLumen': 'Lumen is not searched here yet.',
+  'box.noLumen': 'Chats with Mira are not searched here yet.',
   'box.opensApp': 'Opens {app}',
   'box.done': 'Done',
+  'box.partOf': 'Part of “{name}”',
   'box.untitled': 'Untitled',
   'box.notOpened': "This couldn't be opened. It may have been deleted.",
 };
@@ -24,9 +25,10 @@ export const vi: Record<keyof typeof en, string> = {
   'box.most': 'Đây là {count} kết quả phù hợp nhất. Gõ thêm để thu hẹp.',
   'box.failed': 'Không tải được kết quả trên máy Mac này.',
   'box.again': 'Thử lại',
-  'box.noLumen': 'Ở đây chưa tìm được trong Lumen.',
+  'box.noLumen': 'Ở đây chưa tìm được trong các cuộc trò chuyện với Mira.',
   'box.opensApp': 'Mở {app}',
   'box.done': 'Đã xong',
+  'box.partOf': 'Thuộc “{name}”',
   'box.untitled': 'Chưa có tiêu đề',
   'box.notOpened': 'Không mở được mục này. Có thể mục đã bị xóa.',
 };

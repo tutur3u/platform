@@ -5,6 +5,7 @@ import {
   updatesEn,
   updatesVi,
 } from '../../shared/updates-text.ts';
+import { shownVersion } from '../../shared/version.ts';
 
 const en = {
   label: 'App update',
@@ -21,6 +22,9 @@ const en = {
   stayed: 'The app can’t restart right now. Everything is still open.',
   later: 'Later',
   hide: 'Hide',
+  updated: 'Updated to {version}',
+  news: 'What’s new',
+  close: 'Close',
 };
 const vi: typeof en = {
   label: 'Cập nhật ứng dụng',
@@ -37,8 +41,23 @@ const vi: typeof en = {
   stayed: 'Chưa thể khởi động lại ứng dụng. Mọi thứ vẫn đang mở.',
   later: 'Để sau',
   hide: 'Ẩn',
+  updated: 'Đã cập nhật lên {version}',
+  news: 'Có gì mới',
+  close: 'Đóng',
 };
 export const noticeLabel = (isVi: boolean) => (isVi ? vi : en).label;
+
+/** The app has just become this version. */
+export function updatedNotice(version: string, isVi: boolean): NoticeState {
+  const words = isVi ? vi : en;
+  return {
+    language: isVi ? 'vi' : 'en',
+    title: words.updated.replace('{version}', () => version),
+    ...{ detail: '', share: null, isBusy: false },
+    main: { act: 'news', label: words.news },
+    later: words.close,
+  };
+}
 
 const sizeOf = (bytes: number, isVi: boolean) =>
   new Intl.NumberFormat(isVi ? 'vi-VN' : 'en-GB', {
@@ -78,6 +97,7 @@ export function noticeOf(
   if (!news?.available) return null;
   const { is, available, failed, progress, why } = news;
   if (is === 'idle' || is === 'checking' || is === 'none') return null;
+  if (is === 'unoffered') return null;
   if (is === 'available' && !extra.canAccept) return null;
   const words = isVi ? vi : en;
   const at: UpdateStep | Exclude<typeof is, 'failed'> =
@@ -101,7 +121,9 @@ export function noticeOf(
   const waits = is === 'available' || is === 'ready';
   return {
     language: isVi ? 'vi' : 'en',
-    title: words[at].replace('{version}', () => available),
+    title: words[at].replace('{version}', () =>
+      shownVersion({ version: available })
+    ),
     ...{ detail, share },
     isBusy: is === 'loading' || is === 'preparing' || is === 'installing',
     main: mainOf(news, extra, isVi),

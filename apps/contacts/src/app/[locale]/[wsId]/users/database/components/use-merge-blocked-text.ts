@@ -17,13 +17,31 @@ export const FINAL_PHASE_NAMES: Record<number, string> = {
 /** Names the data that stopped one or more merges, or null when none did. */
 export function useMergeBlockedText() {
   const t = useTranslations('ws-users');
-  return (results: Pick<MergeResult, 'blockedBy'>[]) => {
+  return (
+    results: (Pick<MergeResult, 'blockedBy'> & { partial?: boolean })[]
+  ) => {
     const kinds = new Set(results.flatMap((result) => result.blockedBy ?? []));
     if (kinds.size === 0) return null;
-    return t('merge_blocked', {
-      kinds: [...kinds]
-        .map((kind) => t('merge_blocked_kind', { kind }))
-        .join(', '),
-    });
+    const texts: string[] = [];
+    if (results.some((result) => result.blockedBy?.length && result.partial)) {
+      texts.push(t('merge_blocked_partial'));
+    }
+    // Staff can solve these two themselves, so each has its own sentence.
+    if (kinds.delete('different_accounts')) {
+      texts.push(t('both_linked_warning'));
+    }
+    if (kinds.delete('double_marks')) {
+      texts.push(t('merge_blocked_double_marks'));
+    }
+    if (kinds.size > 0) {
+      texts.push(
+        t('merge_blocked', {
+          kinds: [...kinds]
+            .map((kind) => t('merge_blocked_kind', { kind }))
+            .join(', '),
+        })
+      );
+    }
+    return texts.join(' ');
   };
 }

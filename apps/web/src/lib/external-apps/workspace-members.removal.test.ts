@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ members: vi.fn() }));
+const mocks = vi.hoisted(() => ({ members: vi.fn(), seat: vi.fn() }));
+vi.mock('@tuturuuu/apis/members/member-seat', () => ({
+  revokeSeatFromMember: mocks.seat,
+}));
 vi.mock('@/lib/workspace-members', () => ({
   getWorkspaceMembers: mocks.members,
 }));
@@ -191,6 +194,7 @@ describe('external app member removal target identity', () => {
       });
       expectInvitationsUntouched();
       expect(writes).toEqual([]);
+      expect(mocks.seat).not.toHaveBeenCalled();
     }
   );
   it.each([`{${creator}}`, creator.replaceAll('-', ''), 'not-a-uuid'])(
@@ -209,6 +213,9 @@ describe('external app member removal target identity', () => {
     'uses the canonical target for scoped deletion',
     async (id) => {
       expect((await call(id)).status).toBe(200);
+      expect(mocks.seat.mock.calls.map((args) => args.slice(2))).toEqual([
+        ['ws-a', member],
+      ]);
       expect(admin.rpc).toHaveBeenCalledExactlyOnceWith(
         'remove_workspace_member_guarded_in_mode',
         {

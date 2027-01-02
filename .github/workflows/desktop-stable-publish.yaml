@@ -1,4 +1,4 @@
-name: Publish Tuturuuu Stable 1.1.0
+name: Publish Tuturuuu Stable 1.1.2
 run-name: stable-publication ${{ inputs.mode }} ${{ inputs.origin_run }} ${{ inputs.claim }}
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       checked_run:
-        description: Optional successful repeat of all six trials for this signing run
+        description: Optional successful repeat of all eight trials for this signing run
         type: string
         required: false
       claim:
@@ -66,7 +66,7 @@ jobs:
           run-id: ${{ inputs.origin_run }}
           name: stable-rollback-${{ inputs.origin_run }}
           path: ${{ runner.temp }}
-      - name: Restore the saved marker and leave a same-version list
+      - name: Restore the saved marker and list
         if: inputs.mode == 'rollback'
         env:
           DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
@@ -132,7 +132,7 @@ jobs:
           DESKTOP_PUBLICATION: ${{ secrets.DESKTOP_PUBLICATION }}
           DESKTOP_DOWNLOADS_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER }}
         run: node scripts/desktop-publish/run.mjs files
-      - name: Create and verify the native feed before advancing the website
+      - name: Replace and verify the native feed before advancing the website
         if: inputs.mode == 'publish'
         env:
           CHECKED: ${{ steps.inspect.outputs.approved }}

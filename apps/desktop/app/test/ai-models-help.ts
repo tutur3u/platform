@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { TestContext } from 'node:test';
@@ -127,23 +128,36 @@ async function standIn(t: TestContext) {
 
 export async function aModelsApp(t: TestContext) {
   const { heard, say, origin } = await standIn(t);
+  const kept: { keys: unknown; providers: unknown }[] = [];
   const now = {
-    engine: { origin, secret: SECRET, version: '0.7.0' } as {
+    engine: {
+      origin,
+      secret: SECRET,
+      contract: nativeContract,
+      version: '0.7.0',
+    } as {
       origin: string;
       secret: string;
       version: string;
+      contract: unknown;
     } | null,
     hasKeys: true,
     files: true,
     filesForKey: true,
     turn: 0,
     clicked: true,
+    /** Something lies over Settings, or its window is not in front. */
+    behind: false,
     isThere: true,
     /** Where keys go, for each time somebody looks. The last one stays. */
     places: ['keychain'] as (KeyPlace | null)[],
     looks: 0,
+    /** What macOS says of the keychain, each time. The last one stays. */
+    keychains: [true],
     typed: { key: KEY } as TypedKey | null,
     during: () => {},
+    /** Ends when the window for a key may close. */
+    until: null as Promise<unknown> | null,
     says: true,
     windows: [] as KeyQuestion[],
     removals: [] as KeyRemoval[],
@@ -170,8 +184,12 @@ export async function aModelsApp(t: TestContext) {
       now.looks += 1;
       return now.places[at] ?? null;
     },
-    async askKey(question) {
+    hasKeychain: async () =>
+      (now.keychains.length > 1 ? now.keychains.shift() : now.keychains[0]) ??
+      false,
+    async askKey(question, until) {
       now.windows.push(question);
+      now.until = until;
       now.during();
       return now.typed;
     },
@@ -189,6 +207,10 @@ export async function aModelsApp(t: TestContext) {
         now.chosen = chosen;
       },
     },
+    kept: {
+      read: () => ({ waiting: true }) as never,
+      write: (list) => void kept.push(list),
+    },
     changed() {
       now.changes += 1;
     },
@@ -198,6 +220,8 @@ export async function aModelsApp(t: TestContext) {
   const own = createOwnCalls([table], () => true);
   const call = async (name: string, values: unknown = {}) => {
     const answer = await own(name, values, {
+      view: 'settings',
+      isBehind: () => now.behind,
       wasClicked: () => now.clicked,
       page,
     });
@@ -206,5 +230,5 @@ export async function aModelsApp(t: TestContext) {
   /** Everything but reading. */
   const changesSent = () =>
     heard.filter(({ method }) => method !== 'GET').map((one) => one);
-  return { call, changesSent, heard, now, say, table };
+  return { call, changesSent, heard, kept, now, say, table };
 }

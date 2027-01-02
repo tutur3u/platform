@@ -1,5 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import type test from 'node:test';
 import { setLocked } from '../src/main/lock/state.ts';
 import { aFolder, aProgram } from './lumen-help.ts';
@@ -45,3 +51,17 @@ export function aService(
     JSON.parse(readFileSync(join(data, 'lumen.pid'), 'utf8')).pid;
   return { service, folder, data, program, asked, checks, pid };
 }
+
+/** Made-up samples beside the program, as the app brings them. */
+export function giveSamples(program: string) {
+  const samples = join(dirname(program), 'samples');
+  mkdirSync(samples);
+  writeFileSync(join(samples, `${'a'.repeat(64)}.zip`), 'made up');
+}
+
+/** Every file below a folder with what is in it. */
+export const contents = (folder: string) =>
+  (readdirSync(folder, { recursive: true }) as string[])
+    .filter((name) => statSync(join(folder, name)).isFile())
+    .sort()
+    .map((name) => [name, readFileSync(join(folder, name), 'utf8')]);

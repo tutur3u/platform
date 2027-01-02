@@ -155,10 +155,14 @@ test('a session the device kept is not used again', async () => {
 
   // A new sign-in is saved and used as usual.
   t.items.delete = remove;
+  respond = answer({
+    ...stored(now() + 7200, {}, 'aal1', 's-2'),
+    refresh_token: 'refresh-3',
+  });
   await t.backend.hydrate('refresh-1', 'user-1');
   expect(t.backend.currentSession).not.toBeNull();
   expect((await t.client.getSession()).data.session?.refresh_token).toBe(
-    'refresh-2'
+    'refresh-3'
   );
 });
 
@@ -371,7 +375,10 @@ describe('sign-out', () => {
   );
 
   test('a slow one never removes the next account', async () => {
-    const { respond, release } = slowLogout(answer(next));
+    const ofNext = stored(now() + 3600, {}, 'aal1', 's-2').access_token;
+    const { respond, release } = slowLogout(
+      answer({ ...next, access_token: ofNext })
+    );
     const t = build(stored(now() + 3600), respond);
     await t.backend.start();
     const leaving = t.backend.signOut();

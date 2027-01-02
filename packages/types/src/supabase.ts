@@ -54565,6 +54565,7 @@ export type Database = {
           expires_at: string;
           id: string;
           invited_by: string | null;
+          learn_access: boolean;
           parent_email: string;
           parent_user_id: string | null;
           revoked_at: string | null;
@@ -54581,6 +54582,7 @@ export type Database = {
           expires_at: string;
           id?: string;
           invited_by?: string | null;
+          learn_access?: boolean;
           parent_email: string;
           parent_user_id?: string | null;
           revoked_at?: string | null;
@@ -54596,6 +54598,7 @@ export type Database = {
           expires_at?: string;
           id?: string;
           invited_by?: string | null;
+          learn_access?: boolean;
           parent_email?: string;
           parent_user_id?: string | null;
           revoked_at?: string | null;
@@ -54705,10 +54708,11 @@ export type Database = {
           created_at: string;
           created_by: string | null;
           id: string;
+          learn_access: boolean;
           parent_user_id: string;
           revoked_at: string | null;
           status: string;
-          student_platform_user_id: string;
+          student_platform_user_id: string | null;
           student_workspace_user_id: string;
           updated_at: string;
           ws_id: string;
@@ -54719,10 +54723,11 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          learn_access?: boolean;
           parent_user_id: string;
           revoked_at?: string | null;
           status?: string;
-          student_platform_user_id: string;
+          student_platform_user_id?: string | null;
           student_workspace_user_id: string;
           updated_at?: string;
           ws_id: string;
@@ -54732,10 +54737,11 @@ export type Database = {
           created_at?: string;
           created_by?: string | null;
           id?: string;
+          learn_access?: boolean;
           parent_user_id?: string;
           revoked_at?: string | null;
           status?: string;
-          student_platform_user_id?: string;
+          student_platform_user_id?: string | null;
           student_workspace_user_id?: string;
           updated_at?: string;
           ws_id?: string;
@@ -60909,10 +60915,13 @@ export type Database = {
           id: string;
           input_schema: NonNullable<Json>;
           is_active: boolean;
+          is_private: boolean;
           name: string;
+          plan_history: NonNullable<Json>;
           primary_metric_key: string;
           quick_add_values: NonNullable<Json>;
           recovery_window_periods: number;
+          rest_days: number[];
           start_date: string;
           target_operator: string;
           target_period: string;
@@ -60921,6 +60930,7 @@ export type Database = {
           tracking_mode: string;
           updated_at: string;
           use_case: string;
+          weekly_days: number | null;
           ws_id: string;
         };
         ComputedFields: never;
@@ -60939,10 +60949,13 @@ export type Database = {
           id?: string;
           input_schema?: NonNullable<Json>;
           is_active?: boolean;
+          is_private?: boolean;
           name: string;
+          plan_history?: NonNullable<Json>;
           primary_metric_key?: string;
           quick_add_values?: NonNullable<Json>;
           recovery_window_periods?: number;
+          rest_days?: number[];
           start_date?: string;
           target_operator?: string;
           target_period?: string;
@@ -60951,6 +60964,7 @@ export type Database = {
           tracking_mode?: string;
           updated_at?: string;
           use_case?: string;
+          weekly_days?: number | null;
           ws_id: string;
         };
         Update: {
@@ -60968,10 +60982,13 @@ export type Database = {
           id?: string;
           input_schema?: NonNullable<Json>;
           is_active?: boolean;
+          is_private?: boolean;
           name?: string;
+          plan_history?: NonNullable<Json>;
           primary_metric_key?: string;
           quick_add_values?: NonNullable<Json>;
           recovery_window_periods?: number;
+          rest_days?: number[];
           start_date?: string;
           target_operator?: string;
           target_period?: string;
@@ -60980,6 +60997,7 @@ export type Database = {
           tracking_mode?: string;
           updated_at?: string;
           use_case?: string;
+          weekly_days?: number | null;
           ws_id?: string;
         };
         Relationships: [

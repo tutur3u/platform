@@ -156,7 +156,7 @@ update public.finance_invoices set notice = 'Edited description' where id = pg_t
 set local role service_role;
 select is(pg_temp.invoice(2, 31, 62) #>> '{invoice,description}', 'December tuition', 'the family keeps the shared copy');
 select is(pg_temp.state(62), 'edited', 'staff are told it changed');
-select throws_ok($$select pg_temp.publish(31, 62, repeat('0', 64))$$, '40001', null,
+select throws_ok($$select pg_temp.publish(31, 62, repeat('0', 64))$$, 'PT409', null,
   'details staff did not see are refused');
 select is(pg_temp.publish(31, 62), 0, 'an item sent without details changes nothing');
 select is(pg_temp.share(31, 62), 1, 'the details are shared again');

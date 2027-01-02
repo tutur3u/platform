@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import fixture from './answer.fixture.json' with { type: 'json' };
 import {
-  completed,
+  completionFault,
   continues,
+  finishAnswer,
+  missingChat,
   observe,
   quiet,
   restarted,
@@ -12,14 +15,15 @@ import {
   writing,
 } from './proof.mjs';
 
+const source = 'e'.repeat(40);
 const env = {
-  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b',
-  UPDATE_FROM: '1.1.0',
+  RELEASE_SOURCE_SHA: source,
+  UPDATE_FROM: '1.1.2',
 };
 const old = {
   CFBundleIdentifier: 'com.tuturuuu.desktop',
-  CFBundleShortVersionString: '1.1.0',
-  CFBundleVersion: '10100',
+  CFBundleShortVersionString: '1.1.2',
+  CFBundleVersion: '10102',
 };
 const next = {
   ...old,
@@ -36,13 +40,15 @@ test('missing, invalid or short system idle evidence fails closed', () => {
 
 test('only the three cases and reviewed release source are admitted', () => {
   for (const IDLE_CASE of ['draft', 'clean', 'answer'])
-    assert.ok(supports({ ...env, IDLE_CASE }));
+    assert.ok(supports({ ...env, IDLE_CASE }, source));
   for (const IDLE_CASE of [undefined, 'idle', 'constructor', 'CLEAN'])
-    assert.equal(supports({ ...env, IDLE_CASE }), false);
+    assert.equal(supports({ ...env, IDLE_CASE }, source), false);
   const clean = { ...env, IDLE_CASE: 'clean' };
-  assert.equal(supports({ ...clean, UPDATE_FROM: '1.0.3' }), false);
+  // Before a commit is named, nothing is admitted.
+  assert.equal(supports(clean, null), false);
+  assert.equal(supports({ ...clean, UPDATE_FROM: '1.0.3' }, source), false);
   assert.equal(
-    supports({ ...clean, RELEASE_SOURCE_SHA: 'a'.repeat(40) }),
+    supports({ ...clean, RELEASE_SOURCE_SHA: 'a'.repeat(40) }, source),
     false
   );
 });
@@ -66,7 +72,7 @@ test('a clean exit alone, an unfinished install or a wrong successor fails', () 
     assert.equal(restarted(41, pid, next, false), false);
   for (const installing of [true, undefined, null])
     assert.equal(restarted(41, 42, next, installing), false);
-  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10100' }])
+  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10102' }])
     assert.equal(restarted(41, 42, bad, false), false);
 });
 
@@ -106,23 +112,103 @@ test('the same answer must be writing on every observation', () => {
     assert.equal(continues(identity, [{ ...active, ...change }]), false);
 });
 
+// The checked fields of the loopback replies, with synthetic identifiers.
+const { done, detail } = fixture;
+
 test('the original chat has exactly one complete synthetic turn', () => {
   const identity = writing([active]);
-  const turn = {
-    question: active.question,
-    answer: 'We have 12 kilos of rice.',
-  };
-  const detail = { thread: { id: active.chat }, turns: [turn] };
-  const done = [{ ...active, state: 'done' }];
-  assert.ok(completed(identity, done, detail));
-  for (const bad of [[], [active], [{ ...done[0], run: 'replacement' }]])
-    assert.equal(completed(identity, bad, detail), false);
+  const [turn] = detail.turns;
+  const fault = (list, saved = detail) =>
+    completionFault(identity, list, saved);
+  assert.equal(fault([done]), null);
+  for (const list of [null, []])
+    assert.equal(fault(list), 'Missing answer entry');
+  assert.equal(fault([done, done]), 'Unexpected answer count');
+  assert.equal(fault([active]), 'Unfinished answer');
+  assert.equal(fault([{ ...active, state: 'failed' }]), 'Failed answer');
+  assert.equal(fault([{ ...done, run: 'replacement' }]), 'Another run');
+  assert.equal(fault([{ ...done, chat: 'two' }]), 'Another chat');
+  for (const change of [
+    { question: active.question },
+    { question: 'A different question' },
+    { question: undefined },
+    { question: null },
+    { provider: 'other' },
+    { model: 'other' },
+  ])
+    assert.equal(fault([{ ...done, ...change }]), 'Changed answer entry');
+  assert.equal(fault([done], null), 'Missing stored chat');
   assert.equal(
-    completed(identity, done, { ...detail, thread: { id: 'other' } }),
-    false
+    fault([done], { ...detail, thread: { id: 'other' } }),
+    'Another stored chat'
   );
-  for (const turns of [[], [turn, turn], [{ ...turn, answer: 'We have' }]])
-    assert.equal(completed(identity, done, { ...detail, turns }), false);
+  const stored = (turns) => fault([done], { ...detail, turns });
+  assert.equal(stored([]), 'Missing stored turn');
+  assert.equal(stored([turn, turn]), 'Unexpected stored turn count');
+  assert.equal(stored([{ ...turn, question: '' }]), 'Changed stored question');
+  assert.equal(
+    stored([{ ...turn, answer: 'We have' }]),
+    'Changed stored answer'
+  );
+});
+
+test('only a missing chat detail maps a 404 to a missing stored chat', () => {
+  assert.ok(missingChat('chat/one', 404));
+  for (const path of ['chat', 'chat/', 'answers', 'other/one', 'chat/one/send'])
+    assert.equal(missingChat(path, 404), false);
+  for (const status of [200, 401, 500])
+    assert.equal(missingChat('chat/one', status), false);
+});
+
+test('finish reads both replies together and never rechecks a terminal result', async () => {
+  for (const [last, saved, expected] of [
+    [[done], detail, null],
+    [[], detail, 'Missing answer entry'],
+    [[done], null, 'Missing stored chat'],
+    [[done], { ...detail, turns: [] }, 'Missing stored turn'],
+    [[{ ...active, state: 'failed' }], detail, 'Failed answer'],
+  ]) {
+    const replies = [[active], detail, last, saved];
+    const calls = [];
+    const result = await finishAnswer(
+      writing([active]),
+      { end: async () => calls.push('end') },
+      async (path) => {
+        calls.push(path);
+        return replies.shift();
+      },
+      async (seconds, read) => {
+        assert.equal(seconds, 20);
+        assert.equal(await read(), false);
+        return await read();
+      }
+    );
+    assert.deepEqual(calls, [
+      'end',
+      'answers',
+      'chat/one',
+      'answers',
+      'chat/one',
+    ]);
+    assert.deepEqual(result, {
+      detail: expected ? null : detail,
+      fault: expected,
+    });
+  }
+});
+
+test('an answer still being written at the deadline has not finished', async () => {
+  const result = await finishAnswer(
+    writing([active]),
+    { end: async () => {} },
+    async (path) => (path === 'answers' ? [active] : detail),
+    async (seconds, read) => {
+      assert.equal(seconds, 20);
+      assert.equal(await read(), false);
+      return null;
+    }
+  );
+  assert.deepEqual(result, { detail: null, fault: 'Unfinished answer' });
 });
 
 test('125 seconds start after proof and include a final observation', async () => {

@@ -48,6 +48,8 @@ export type ProviderKeys = {
 export type KeysHere = 'keychain' | 'file' | 'never' | null;
 
 export type AiModelsState = {
+  /** The engine isn't there yet, so this is what it said last. */
+  waiting?: boolean;
   /** No model provider has been queried for this snapshot. */
   discoveryPending?: boolean;
   /** AI was turned off in Lumen itself. Then Chat uses no model either. */
@@ -79,6 +81,8 @@ export const AI_MODELS_CODES = [
   ...['own_key_unreadable', 'workspace_deleted', 'invalid_request'],
   /** Nobody can tell where a key would go, or it would go into a file. */
   'keys_refused',
+  /** macOS has no keychain for this person. Nothing was sent. */
+  'keychain_missing',
   /** This app saves no keys. */
   'keys_never',
   /** Keys go to another place than the person was told. Nothing was sent. */

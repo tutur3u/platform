@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
 import {
   createServer,
@@ -104,6 +105,10 @@ async function standIn(t: TestContext) {
       today: {},
     } as object,
     changes: { on: true, atOnce: false } as object,
+    /** What the engine says about files, for the model that is asked for. */
+    goes: (_url: URL): object => ({ receivers: [], files: [], reads: true }),
+    /** The models of the programs on this Mac. */
+    installed: {} as Record<string, object[]>,
     /** Answers that are not the usual ones, by method and path. */
     other: new Map<string, (to: ServerResponse) => void>(),
   };
@@ -125,6 +130,9 @@ async function standIn(t: TestContext) {
           models: say.models,
           more: [
             { provider: 'openai', label: 'OpenAI', need: 'key', hint: 'x' },
+            ...(say.models.some(({ provider }) => provider === 'ollama')
+              ? []
+              : [{ provider: 'ollama', label: 'Ollama', need: 'setup' }]),
           ],
           usual: { ask: say.usual, suggest: null },
         });
@@ -134,8 +142,19 @@ async function standIn(t: TestContext) {
           baseURL: say.address[url.split('/').at(-1) ?? ''],
           state: 'running',
           ...(url.endsWith('/lmstudio') && { link: say.link, linked: true }),
-          models: [],
+          label: 'Server',
+          models: say.installed[url.split('/').at(-1) ?? ''] ?? [],
         });
+      if (url.startsWith('/api/chat-files/goes'))
+        return json(say.goes(new URL(url, 'http://x')));
+      if (method === 'POST' && url === '/api/chat-files') {
+        const at = heard.filter((one) => one.url === url).length;
+        return json({
+          original: { id: `original-${at}`, record: `record-${at}`, name: 'x' },
+          cut: false,
+          existed: false,
+        });
+      }
       if (url === '/api/answers') return json(say.answers);
       if (url === '/api/web') return json(say.web);
       if (url === '/api/chat-changes/settings') return json(say.changes);
@@ -165,11 +184,12 @@ async function standIn(t: TestContext) {
 export async function aChatApp(t: TestContext, given: Partial<ChatHost> = {}) {
   const engine = await standIn(t);
   const now = {
-    engine: { origin: engine.origin, secret: SECRET, version: '0.7.0' } as {
-      origin: string;
-      secret: string;
-      version: string;
-    } | null,
+    engine: {
+      origin: engine.origin,
+      secret: SECRET,
+      contract: nativeContract,
+      version: '0.7.0',
+    } as ReturnType<ChatHost['engine']>,
     isOpen: true,
     files: true,
     /** Clicks of the person that nothing has used yet. */

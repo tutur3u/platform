@@ -19,6 +19,18 @@ export function TaskBoardLifecycleSettings({
   const router = useRouter();
   const t = useTranslations();
 
+  if (board.can_manage_lifecycle === false) {
+    return (
+      <SettingsSection title={t('common.actions')}>
+        <SettingsSectionBlock>
+          <p className="text-muted-foreground text-sm">
+            {t('ws-task-boards.row_actions.restricted_description')}
+          </p>
+        </SettingsSectionBlock>
+      </SettingsSection>
+    );
+  }
+
   return (
     <SettingsSection
       description={t('ws-task-boards.row_actions.settings_description')}

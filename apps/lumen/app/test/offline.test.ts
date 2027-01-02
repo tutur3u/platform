@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { closedFetch, isOffline, offlineIn, staysOnComputer } from '../src/net/offline';
+import { canSwitch, closedFetch, isOffline, offlineIn, staysOnComputer } from '../src/net/offline';
 import { checkout, cliEntry, readInstance } from '../src/cli-instance';
 import { readApart } from '../src/data/text-extract';
 import { tokenPath } from '../src/paths';
@@ -159,7 +159,8 @@ test('the process that reads a file is told as well, also by an empty value', as
       if (value === undefined) delete process.env.LUMEN_OFFLINE; else process.env.LUMEN_OFFLINE = value;
       await readApart(Buffer.from('a,b\n1,2\n'), 'table:csv');
       const [, options] = spawn.mock.calls.at(-1) as unknown as [string[], { env: Record<string, string> }];
-      expect(options.env.LUMEN_OFFLINE).toBe(value as string);
+      // Where the switch can change later, this process is closed from its start.
+      expect(options.env.LUMEN_OFFLINE).toBe((value ?? (canSwitch() ? '1' : undefined)) as string);
     }
   } finally {
     if (before === undefined) delete process.env.LUMEN_OFFLINE; else process.env.LUMEN_OFFLINE = before;
@@ -202,6 +203,8 @@ test('no other file has a way out of its own', () => {
   for (const path of ways) if (path !== 'src/llm/local-url.ts') expect(readFileSync(join(checkout, path), 'utf8')).toContain('refuseOffline();');
   // Before all else, or a library could keep an open way from before.
   for (const path of ['src/cli.ts', 'src/data/document-child.ts']) expect(/^import .*$/m.exec(readFileSync(join(checkout, path), 'utf8'))![0]).toContain("/net/offline'");
+  // The desktop service can change later, so its gate has to be there from the start.
+  expect(/^import .*$/m.exec(readFileSync(join(checkout, 'src/desktop-service.ts'), 'utf8'))![0]).toBe("import './net/offline-gate';");
   // A worker gets a `fetch` of its own, which nobody closed. One watches time and memory, the other looks after the app's own files.
   expect(holding(/new (?:Shared)?Worker\(|worker_threads/)).toEqual(['src/data/document-child.ts', 'src/desktop/runtime.ts', 'src/desktop/worker.ts']);
 });

@@ -11,7 +11,17 @@
   "workers_dev": false,
   "preview_urls": false,
   "limits": { "cpu_ms": 10 },
-  "observability": { "enabled": true, "head_sampling_rate": 0.01 },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.01,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 0.01,
+      "invocation_logs": false,
+    },
+    "traces": { "enabled": false },
+  },
   // These vars and bindings are the serving redirect (tuturuuu-apex-redirect
   // v8 4cd902dc), pinned by apps/gateway/redirect-live-preimage.json. A
   // release that drops a listed app, its binding or the Tasks status would

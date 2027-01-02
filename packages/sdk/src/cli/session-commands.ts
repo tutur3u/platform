@@ -1,6 +1,7 @@
 import { type FlagValue } from './args';
-import { type CliConfig, DEFAULT_BASE_URL, writeCliConfig } from './config';
+import type { CliConfig } from './config';
 import { login } from './login-command';
+import { runLogoutCommand } from './logout-command';
 import { getMfaFreshness, stepUpCliSession } from './mfa';
 import { render } from './render';
 import { runSessionsCommand } from './sessions-command';
@@ -24,8 +25,7 @@ export async function runSessionCommand(options: {
     const updated = await stepUpCliSession(config);
     render({ mfa: getMfaFreshness(updated.session.accessToken) }, { json });
   } else if (group === 'logout') {
-    await writeCliConfig({ baseUrl: config.baseUrl || DEFAULT_BASE_URL });
-    process.stdout.write('Logged out.\n');
+    await runLogoutCommand({ config, json });
   } else {
     return false;
   }

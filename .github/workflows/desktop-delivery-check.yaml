@@ -1,0 +1,156 @@
+name: Check what the website delivers of Tuturuuu
+run-name: Check the delivery of ${{ inputs.channel }} ${{ inputs.version }}
+
+# After a version is public, this reads the lists that people and installed
+# copies get, downloads the files, and lets the installed version before it
+# update itself. What they have to be stands in scripts/desktop-delivery/releases,
+# reviewed before. For the Stable version of this commit it can also come from the
+# run that signed it: then the run and its receipt pass the same checks as before
+# a publication, and the sums are those that its trials opened. It has no
+# credentials for the website and changes nothing there.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: The channel that offers this version
+        required: true
+        type: choice
+        options: [stable, nightly]
+      version:
+        description: Version as X.Y.Z
+        required: true
+        type: string
+      update_from:
+        description: Public version that updates itself. Only for Stable
+        required: false
+        type: choice
+        options: ['1.1.1', '1.1.0']
+        default: '1.1.1'
+      signing_run:
+        description: Run that signed this Stable version, if no reviewed file names it
+        required: false
+        type: string
+      checked_run:
+        description: Repetition that passed every check, if that run did not
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: desktop-delivery-check-${{ inputs.channel }}
+  cancel-in-progress: false
+
+env:
+  CHANNEL: ${{ inputs.channel }}
+  VERSION: ${{ inputs.version }}
+  SIGNING_RUN: ${{ inputs.signing_run }}
+  CHECKED_RUN: ${{ inputs.checked_run }}
+
+jobs:
+  files:
+    name: Lists and files
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/desktop/app
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read what the signed run made
+        if: inputs.signing_run != '' && inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="scripts/desktop-delivery/releases/stable-macos-arm64-$VERSION.json"
+          # A reviewed file is never replaced.
+          test ! -e "$file"
+          node scripts/desktop-stable/fill.mjs delivery "$SIGNING_RUN" "${CHECKED_RUN:--}" "$GITHUB_SHA" > "$file"
+      - name: Download what people get
+        run: node scripts/desktop-delivery/download.mjs "$RUNNER_TEMP/public"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-receipt-download-${{ github.run_id }}
+          path: ${{ runner.temp }}/public-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  update:
+    name: From ${{ inputs.update_from }} by its own update
+    needs: files
+    # A version that came back after a rollback has nothing to update to.
+    if: inputs.channel == 'stable' && inputs.version != inputs.update_from
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      UPDATE_FROM: ${{ inputs.update_from }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: main
+          sparse-checkout: |
+            apps/desktop/app
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read what the signed run made
+        if: inputs.signing_run != '' && inputs.channel == 'stable'
+        working-directory: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="scripts/desktop-delivery/releases/stable-macos-arm64-$VERSION.json"
+          # A reviewed file is never replaced.
+          test ! -e "$file"
+          node scripts/desktop-stable/fill.mjs delivery "$SIGNING_RUN" "${CHECKED_RUN:--}" "$GITHUB_SHA" > "$file"
+      # The release names the steps, and main has to have that commit.
+      - name: Find the steps
+        id: tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(jq -er .tools "main/scripts/desktop-delivery/releases/stable-macos-arm64-$VERSION.json")
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+          state=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" --jq .status)
+          [[ "$state" == ahead || "$state" == identical ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ steps.tools.outputs.sha }}
+          path: tools
+      - name: Download what people get
+        run: node main/scripts/desktop-delivery/download.mjs "$RUNNER_TEMP/release"
+      - name: Fetch the version that people have
+        run: |
+          set -euo pipefail
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older.zip" \
+            "https://tuturuuu.com/desktop/download/$UPDATE_FROM/Tuturuuu-macos-arm64.zip"
+      - name: Build the helper that reads and presses
+        run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Let the app update itself
+        env:
+          TOOLS_SHA: ${{ steps.tools.outputs.sha }}
+        run: node main/scripts/desktop-delivery/update.mjs tools "$RUNNER_TEMP/release" "$RUNNER_TEMP/older.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: delivery-receipt-update-${{ github.run_id }}
+          path: ${{ runner.temp }}/update-receipt.json
+          if-no-files-found: error
+          retention-days: 90

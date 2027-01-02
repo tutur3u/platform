@@ -4,17 +4,31 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const repo = 'tutur3u/platform';
-// App publishers, then the website release and the production database run.
+// App publishers, then the website, coordinator, Meet and production database
+// runs. The gateway is released by web-opennext.yaml.
 export const BUSY_WORKFLOWS = Object.freeze([
   'serving-workers-production.yaml',
   'satellite-workers-production.yaml',
   'wave1-native-production.yaml',
+  'tasks-cloudflare.yaml',
+  'mastermind-cloudflare.yaml',
   'web-opennext.yaml',
+  'web-vinext-families-publish.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'meet-cloudflare.yaml',
+  'meet-realtime-cloudflare.yaml',
   'supabase-production.yaml',
 ]);
-// This workflow also runs after merges, where it only checks. Only a start by
-// hand can write.
-const writesOnlyByHand = new Set(['supabase-production.yaml']);
+// These workflows also run on pull requests or after merges, where they only
+// check. Only a dispatch can write.
+const writesOnlyByHand = new Set([
+  'tasks-cloudflare.yaml',
+  'mastermind-cloudflare.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'meet-cloudflare.yaml',
+  'meet-realtime-cloudflare.yaml',
+  'supabase-production.yaml',
+]);
 // No normal release or database run takes this long. Waiting quietly for one
 // that never ends would stop every release without anybody noticing.
 export const STUCK_AFTER_HOURS = 4;
@@ -69,13 +83,15 @@ function request(path) {
 }
 
 // How many finished driver runs are searched for one that started a release.
-export const HISTORY_LIMIT = 48;
+export const HISTORY_LIMIT = 100;
 const TAG_JOB = 'tag-and-dispatch';
 const CLAIM_STEP = 'Claim and validate catalog dispatches (no deploy key)';
 
-// True only if GitHub's record shows that no attempt of this run came as far as
-// claiming an app. Anything else counts as started.
-function startedNothing(run, read) {
+// True only if GitHub's record shows for every attempt of this run that it never
+// came as far as claiming an app, or that the job ended well. That job succeeds
+// after a failed publisher only if the coordinator confirmed the failure, so
+// the app is paused or retried on its own. Anything else counts as open.
+function leftNothingOpen(run, read) {
   const data = read(
     `repos/${repo}/actions/runs/${run.id}/jobs?filter=all&per_page=100`
   );
@@ -86,7 +102,7 @@ function startedNothing(run, read) {
     jobs.length > 0 &&
     jobs.every((job) => {
       if (job.status !== 'completed') return false;
-      if (job.conclusion === 'skipped') return true;
+      if (['skipped', 'success'].includes(job.conclusion)) return true;
       const claims = (job.steps ?? []).filter(
         ({ name }) => name === CLAIM_STEP
       );
@@ -95,12 +111,12 @@ function startedNothing(run, read) {
   );
 }
 
-// A failed run that started nothing leaves nothing to settle. An older one may:
-// look back to the last success or the last run that did start a release.
+// A failed run can leave nothing to settle while an older one does: look back
+// to the last success or the last run with an open release.
 function needsPerson(history, read) {
   for (const run of history) {
     if (run.conclusion === 'success') return false;
-    if (!startedNothing(run, read)) return true;
+    if (!leftNothingOpen(run, read)) return true;
   }
   return history.length >= HISTORY_LIMIT;
 }

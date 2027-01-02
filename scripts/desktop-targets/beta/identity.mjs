@@ -8,6 +8,8 @@ const versions = new Map([
   ['linux-x64', '0.7.3'],
 ]);
 
+export const versionOf = (target) => versions.get(target);
+
 export function requireIdentity(target, version, hash, approved) {
   assert.ok(versions.has(target));
   assert.equal(version, versions.get(target), 'Wrong service version');

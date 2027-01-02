@@ -21,7 +21,7 @@ import {
 } from '@tuturuuu/ui/accordion';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import { SectionCard } from '../studio/section-card';
 import { CodeSnippet } from './code-snippet';

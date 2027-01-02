@@ -9,7 +9,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import { formatBytes } from '@tuturuuu/utils/format';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import type { GitHubContent } from '@/lib/github/types';
 import { RepositoryMarkdown } from './repository-markdown';
 import { RepositorySource } from './repository-source';

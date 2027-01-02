@@ -60,14 +60,41 @@ export async function validateRequestCategory({
   return null;
 }
 
-/** Validates both request references; the first failure wins. */
+/** A time tracking request's `break_type_id` must belong to its workspace. */
+export async function validateRequestBreakType({
+  breakTypeId,
+  client,
+  wsId,
+}: {
+  breakTypeId: string | null | undefined;
+  client: TypedSupabaseClient;
+  wsId: string;
+}): Promise<ReferenceError | null> {
+  if (!breakTypeId) return null;
+  if (!UUID_PATTERN.test(breakTypeId))
+    return { message: 'Invalid break type', status: 400 };
+  const { data, error } = await client
+    .from('workspace_break_types')
+    .select('id')
+    .eq('id', breakTypeId)
+    .eq('ws_id', wsId)
+    .maybeSingle();
+  if (error) return { message: 'Failed to validate break type', status: 500 };
+  if (!data) return { message: 'Invalid break type', status: 400 };
+  return null;
+}
+
+/** Validates the request references; the first failure wins. */
 export async function validateRequestReferences(input: {
+  breakTypeId: string | null | undefined;
   categoryId: string | null | undefined;
   client: TypedSupabaseClient;
   taskId: string | null | undefined;
   wsId: string;
 }): Promise<ReferenceError | null> {
   return (
-    (await validateRequestTask(input)) ?? (await validateRequestCategory(input))
+    (await validateRequestTask(input)) ??
+    (await validateRequestCategory(input)) ??
+    (await validateRequestBreakType(input))
   );
 }

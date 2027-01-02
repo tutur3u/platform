@@ -1,0 +1,169 @@
+{
+  "version": "1.0.1",
+  "number": 44,
+  "at": "2026-12-27T21:01:00Z",
+  "changes": [
+    {
+      "id": "local-search-open",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Open a task, event or note on this Mac directly from search results.",
+        "vi": "Mở công việc, sự kiện hoặc ghi chú trên máy Mac này ngay từ kết quả tìm kiếm."
+      }
+    },
+    {
+      "id": "local-lists-side",
+      "about": "tasks",
+      "kind": "better",
+      "text": {
+        "en": "Choose a task list in the sidebar. In Calendar, the sidebar shows the next seven days.",
+        "vi": "Chọn danh sách công việc ở thanh bên. Trong Lịch, thanh bên hiển thị bảy ngày tới."
+      }
+    },
+    {
+      "id": "local-long-text",
+      "about": "forms",
+      "kind": "fixed",
+      "text": {
+        "en": "Forms, Contacts and CMS warn you when text is too long and keep it for you to edit.",
+        "vi": "Biểu mẫu, Danh bạ và CMS sẽ báo khi nội dung quá dài và giữ lại để bạn chỉnh sửa."
+      }
+    },
+    {
+      "id": "graph-history-picture",
+      "about": "chat",
+      "kind": "new",
+      "text": {
+        "en": "See how the graph looked earlier, explore links between datasets or save a picture.",
+        "vi": "Xem lại đồ thị ở thời điểm trước, tìm hiểu liên kết giữa các tập dữ liệu hoặc lưu ảnh."
+      }
+    },
+    {
+      "id": "profile-public-settings",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Open public profile settings or find upgrade options in the account menu.",
+        "vi": "Mở phần cài đặt hồ sơ công khai hoặc tìm các lựa chọn nâng cấp trong trình đơn tài khoản."
+      }
+    },
+    {
+      "id": "tools-cms-sidebar",
+      "about": "tools",
+      "kind": "better",
+      "text": {
+        "en": "Switch tools and browse CMS pages from the window sidebar.",
+        "vi": "Đổi công cụ và duyệt các trang CMS từ thanh bên của cửa sổ."
+      }
+    },
+    {
+      "id": "local-drafts-late",
+      "about": "notes",
+      "kind": "fixed",
+      "text": {
+        "en": "Edits you make while a note is being saved stay in the editor.",
+        "vi": "Nội dung bạn nhập trong lúc lưu ghi chú vẫn còn trong trình soạn thảo."
+      }
+    },
+    {
+      "id": "lumen-in-apps",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Pin Lumen and team Chat separately. Switch between Chat, Records, Graph and Memory in Lumen’s sidebar.",
+        "vi": "Ghim riêng Lumen và Trò chuyện nhóm. Chuyển giữa Trò chuyện, Bản ghi, Đồ thị và Ghi nhớ trên thanh bên của Lumen."
+      }
+    },
+    {
+      "id": "home-dismiss-sign-in",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Dismiss the sign-in reminder on Home once. You can still sign in from the sidebar.",
+        "vi": "Chỉ cần đóng lời nhắc đăng nhập trên Trang chủ một lần. Bạn vẫn có thể đăng nhập từ thanh bên."
+      }
+    },
+    {
+      "id": "docs-contacts-sidebar",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "On this Mac, browse documents and contacts in the sidebar.",
+        "vi": "Trên máy Mac này, bạn có thể xem danh sách tài liệu và liên hệ ở thanh bên."
+      }
+    },
+    {
+      "id": "docs-markdown-files",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Paste Markdown into Docs to format it, or save a document as Markdown. Docs warns you if the file would leave anything out.",
+        "vi": "Dán Markdown vào Docs để định dạng văn bản hoặc lưu tài liệu dưới dạng Markdown. Docs sẽ báo nếu có nội dung không thể lưu vào tệp."
+      }
+    },
+    {
+      "id": "keep-long-drafts",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "Tasks and Calendar now keep overlong text on screen so you can shorten it or discard your changes.",
+        "vi": "Khi văn bản quá dài, Tasks và Calendar giữ nguyên nội dung trên màn hình để bạn rút ngắn hoặc bỏ thay đổi."
+      }
+    },
+    {
+      "id": "contact-cms-results",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Open a contact or a CMS entry directly from search results.",
+        "vi": "Mở liên hệ hoặc mục trong CMS ngay từ kết quả tìm kiếm."
+      }
+    },
+    {
+      "id": "worlds-edufest",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Find the EduFest hall inside Worlds on this Mac.",
+        "vi": "Trên máy Mac này, bạn có thể vào hội trường EduFest từ Worlds."
+      }
+    },
+    {
+      "id": "tools-qr-logo",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "Tools checks QR code colours and logos, explains weak passwords and keeps your place when you use the keyboard.",
+        "vi": "Tools kiểm tra màu sắc và biểu trưng của mã QR, giải thích vì sao mật khẩu yếu và giữ vị trí chọn khi bạn dùng bàn phím."
+      }
+    },
+    {
+      "id": "chat-unlock-refresh",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "Chat checks for new replies again after you unlock the app.",
+        "vi": "Chat kiểm tra lại câu trả lời mới sau khi bạn mở khóa ứng dụng."
+      }
+    },
+    {
+      "id": "quiet-update-quit",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "If Chat is still writing, an update leaves the app open. When you quit yourself, you can choose whether to wait.",
+        "vi": "Nếu Chat vẫn đang viết, ứng dụng sẽ tiếp tục mở khi có yêu cầu thoát để cập nhật. Khi tự thoát, bạn có thể chọn chờ hoặc dừng câu trả lời."
+      }
+    },
+    {
+      "id": "office-lists-in-sidebar",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "On this Mac, the lists of Forms, Sheets, Slides and Whiteboards are now in the sidebar, not in a second column beside the page.",
+        "vi": "Trên máy Mac này, danh sách của Forms, Sheets, Slides và Whiteboards nay nằm ở thanh bên, không còn là một cột riêng cạnh trang."
+      }
+    }
+  ]
+}

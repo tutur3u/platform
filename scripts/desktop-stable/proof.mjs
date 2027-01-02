@@ -94,11 +94,16 @@ function isUnder(processes, pid, root) {
 /**
  * Why the engine that wrote `note` is not the one of this start, or null. A
  * note can be left from before, and its port can belong to another program.
+ * `runs` are the words behind the program, which differ between the engines.
  */
-export function engineFault(note, processes, { program, app, since }) {
+export function engineFault(
+  note,
+  processes,
+  { program, app, since, runs = ' start --port ' }
+) {
   const own = processes.find(({ pid }) => pid === note?.pid);
   if (!own) return 'The engine of the note does not run';
-  if (!isProgram(own.args, program) || !own.args.includes(' start --port '))
+  if (!isProgram(own.args, program) || !own.args.includes(runs))
     return 'The note names another program';
   if (own.started < Math.floor(since / 1000) * 1000)
     return 'The engine is older than this start';
@@ -139,6 +144,11 @@ export const keysIn = (dump, service) =>
 /** New keys may be there too, but none of the older ones may be gone. */
 export const hasEvery = (before, now) =>
   before.length > 0 && before.every((key) => now.includes(key));
+/** The same keys, none more and none less. */
+export const isOnly = (wanted, now) => wanted.join('\n') === now.join('\n');
+/** One key is gone, and every other one is the same as before. */
+export const isOneLess = (before, now) =>
+  now.length === before.length - 1 && now.every((key) => before.includes(key));
 
 /** What a browser writes on a file that it has downloaded. */
 export const markOfBrowser = (now, id) =>
@@ -148,6 +158,23 @@ export function copyScript(app) {
   if (/["\\]/u.test(app)) throw new Error('This path cannot be told Finder');
   const file = (path) => `(POSIX file "${path}" as alias)`;
   return `tell application "Finder" to duplicate ${file(app)} to ${file('/Applications')} with replacing`;
+}
+
+/**
+ * The app in `ps -o pid=,args=` that runs from the read-only copy of macOS, or
+ * null. Its helpers have longer paths.
+ */
+export function copyRunning(text, product) {
+  for (const line of text.split('\n')) {
+    const [, pid, program] = line.match(/^\s*(\d+)\s+(\/.*\S)\s*$/u) ?? [];
+    if (
+      program?.includes('/AppTranslocation/') &&
+      /^\/[^/]+\/d\/(.+)$/u.exec(program.split('/AppTranslocation')[1])?.[1] ===
+        `${product}.app/Contents/MacOS/${product}`
+    )
+      return { pid: Number(pid), program };
+  }
+  return null;
 }
 
 /** macOS keeps the line after the work, with a dash instead of its process. */

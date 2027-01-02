@@ -110,7 +110,10 @@ export const GET = withSessionAuth<{ wsId: string }>(
       const canAccessApiKeys = apiKeysEnabled && canManageApiKeys;
       const canAccessBilling =
         canManageSubscription || canManageWorkspaceBilling;
-      const canAccessInquiries = isRootWorkspace && isTuturuuuMember;
+      const canAccessInquiries =
+        isRootWorkspace &&
+        isTuturuuuMember &&
+        permissions.membershipType === 'MEMBER';
       const canAccessIntegrations =
         discordAllowed || canManageWorkspaceIntegrations;
       // Same gates as the SSO and Domains APIs; the dialog also hides SSO in

@@ -10,6 +10,7 @@
 // hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
 // hands PID last TEXT quit|kill MILLISECONDS
 // hands PID only SECONDS THERE GONE | hands path
+// hands PID top SECONDS PATTERN
 // hands PID wide POINTS | hands PID scroll PATTERN
 import AppKit
 import ApplicationServices
@@ -142,9 +143,31 @@ func focused(_ app: AXUIElement) -> String {
   return (value(one as! AXUIElement, "AXValue") as? String) ?? ""
 }
 
+func screenReader() -> (CGFloat, CGFloat) -> AXUIElement? {
+  let system = AXUIElementCreateSystemWide()
+  return { x, y in
+    var result: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &result) == .success else { return nil }
+    return result
+  }
+}
+
+// Chromium can answer from its last hit while resolving this point asynchronously.
+// Discard that first answer even when it is the field. Never choose between hits.
+func confirmedHit(_ hit: () -> AXUIElement?) -> AXUIElement? {
+  _ = hit()
+  Thread.sleep(forTimeInterval: 0.3)
+  let second = hit()
+  Thread.sleep(forTimeInterval: 0.3)
+  let third = hit()
+  guard let second, let third, CFEqual(second, third) else { return nil }
+  return third
+}
+
 // A single complete reading, retaining the elements for hit testing. Never
 // return arbitrary page text. The caller supplies the fixed labels to report.
-func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> String? {
+func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String],
+                 hit: (CGFloat, CGFloat) -> AXUIElement? = screenReader()) -> String? {
   var complete = true
   func read(_ e: AXUIElement, _ name: String) -> AnyObject? {
     var out: CFTypeRef?
@@ -185,12 +208,6 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
     }
     return nil
   }
-  let system = AXUIElementCreateSystemWide()
-  func hit(_ x: CGFloat, _ y: CGFloat) -> AXUIElement? {
-    var result: AXUIElement?
-    guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &result) == .success else { return nil }
-    return result
-  }
   func valid(_ rect: CGRect) -> Bool {
     rect.size.width > 0 && rect.size.height > 0 &&
       [rect.minX, rect.minY, rect.maxX, rect.maxY].allSatisfy { $0.isFinite }
@@ -214,9 +231,21 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
   let composer = fields.count == 1 ? fields.first : nil
   let box = composer.flatMap(bounds)
   let chat = composer.flatMap(area)
-  var reachable = false
-  if let box, let composer, let top = hit(box.midX, box.midY) {
-    reachable = CFEqual(top, composer)
+  // Follow only the third hit. A text area on the same page need not be this field.
+  var hitPath: [[String: Any]] = []
+  if let box, let composer, let top = confirmedHit({ hit(box.midX, box.midY) }) {
+    var node = top
+    for _ in 0..<64 {
+      let role = value(node, "AXRole") as? String ?? "unknown"
+      let same = CFEqual(node, composer)
+      hitPath.append(["role": role, "field": same])
+      if same || ["AXWebArea", "AXWindow", "AXApplication", "AXUnknown", "unknown"].contains(role) {
+        break
+      }
+      guard let parent = value(node, "AXParent"),
+            CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+      node = parent as! AXUIElement
+    }
   } else {
     // Only a successful hit on another element can mean Chat is still behind it.
     complete = false
@@ -256,7 +285,7 @@ func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> Str
     } else if let chat, let other, !CFEqual(chat, other), pages.count == points.count,
               pages.allSatisfy({ CFEqual($0, chat) }) { row["visible"] = false }
   }
-  let result: [String: Any] = ["complete": complete, "fieldHit": reachable, "matches": rows]
+  let result: [String: Any] = ["complete": complete, "hitPath": hitPath, "matches": rows]
   guard let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) else { return nil }
   return String(data: data, encoding: .utf8)
 }
@@ -370,6 +399,38 @@ case "press" where words.count == 3 || (words.count == 4 && words[3] == "bar"):
     here = value(one, "AXParent").map { $0 as! AXUIElement }
   }
   end("cannot be pressed: \(name)", 1)
+// A page can be read while it still loads behind another one or moves. This
+// waits until a click on these words would reach them, at a place that stays.
+case "top" where words.count == 4:
+  // The words, something in them, or the button or the entry around them.
+  func reaches(_ hit: AXUIElement, _ e: AXUIElement) -> Bool {
+    func line(_ from: AXUIElement) -> [AXUIElement] {
+      var all = [from]
+      while all.count < 4, let parent = value(all[all.count - 1], "AXParent") { all.append(parent as! AXUIElement) }
+      return all
+    }
+    if line(hit).contains(where: { CFEqual($0, e) }) { return true }
+    guard let role = value(hit, "AXRole") as? String, ["AXButton", "AXPopUpButton", "AXComboBox", "AXMenuItem"].contains(role) else { return false }
+    return line(e).contains { CFEqual($0, hit) }
+  }
+  let reach = screenReader()
+  let start = Date(), seconds = Double(words[2]) ?? 5
+  let waited = { String(format: "%.1f s", Date().timeIntervalSince(start)) }
+  guard find(app, words[3], seconds) != nil else { end("not there after \(waited())", 1) }
+  // Of the last look only, so one sight of another page long ago is no answer.
+  var seen: String?
+  repeat {
+    seen = nil
+    // The same one that `click` takes.
+    if let e = all(app).first(where: { names($0).contains { $0.range(of: words[3], options: .regularExpression) != nil } }),
+       let place = frame(e), let hit = confirmedHit({ reach(place.midX, place.midY) }) {
+      if reaches(hit, e), frame(e) == place { end("on top after \(waited())", 0) }
+      seen = "\((value(hit, "AXRole") as? String) ?? "unknown") \(names(hit).first ?? "")"
+    }
+    Thread.sleep(forTimeInterval: 0.2)
+  } while Date().timeIntervalSince(start) < seconds
+  guard let seen else { end("unclear after \(waited())", 1) }
+  end("something else after \(waited()): \(seen)", 3)
 case "click" where words.count >= 3:
   guard let (e, name) = find(app, words[2], 6), let place = value(e, "AXPosition"), let size = value(e, "AXSize") else { end("not there: \(words[2])", 1) }
   var p = CGPoint.zero, s = CGSize.zero

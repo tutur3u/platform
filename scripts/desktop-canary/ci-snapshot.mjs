@@ -6,7 +6,9 @@ import {
   OWNER_POLICY,
   publicFeed,
 } from '../../apps/desktop/app/src/main/private-update/owner.ts';
+import { get } from './ci-main.mjs';
 import { buildNumber } from './ci-pin.mjs';
+import { requireDelivery } from './owner-switches.mjs';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
 import {
   authorize,
@@ -180,14 +182,19 @@ export async function replaceSnapshot(
   store,
   incoming,
   recheck,
-  clock = Date.now
+  clock = Date.now,
+  read = get
 ) {
   const expiry = prepareSnapshot(env, store, incoming, clock());
   const next = store.commit();
   requireOwner(sha.test(next));
   await recheck();
   requireOwner(store.current() === store.head);
-  if (incoming) requireOwner(expiry > clock());
+  if (incoming) {
+    // A withdrawal stays possible while delivery is off.
+    await requireDelivery(read);
+    requireOwner(expiry > clock());
+  }
   store.replace(next);
   requireOwner(store.current() === next);
 }

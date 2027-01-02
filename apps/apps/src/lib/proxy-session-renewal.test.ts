@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from '@tuturuuu/start-bridge/next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const order = vi.hoisted(() => [] as string[]);

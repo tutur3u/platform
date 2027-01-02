@@ -14,8 +14,9 @@ the last Vercel deployment until a reviewed cutover admits this app.
 - `src/routes/` renders only the password, not-found and invalid-destination
   pages from the model the Worker resolved.
 
-`next.config.ts` and `src/i18n/` stay only for the repository SEO and next-intl
-registries; they are not the active runtime.
+`src/i18n/` stays only for the repository next-intl registry; it is not part of
+the active runtime. The app has no direct Next.js dependency: `NextRequest`
+comes from the `@tuturuuu/start-bridge/next/server` shim.
 
 ## Redirect contract coverage
 

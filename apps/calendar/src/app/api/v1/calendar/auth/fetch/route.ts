@@ -1,4 +1,5 @@
 import { google, OAuth2Client } from '@tuturuuu/google';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { convertGoogleAllDayEvent } from '@tuturuuu/utils/calendar-utils';
 import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
@@ -184,8 +185,9 @@ export async function GET(request: Request) {
       const calendar = google.calendar({ version: 'v3', auth });
 
       // Get calendar connections to determine which calendars to sync from
+      const sbAdmin = await createAdminClient({ noCookie: true });
       const { data: calendarConnections, error: connectionsError } =
-        await supabase
+        await sbAdmin
           .from('calendar_connections')
           .select('calendar_id, is_enabled')
           .eq('ws_id', normalizedWsId)

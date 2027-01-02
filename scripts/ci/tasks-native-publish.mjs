@@ -17,6 +17,10 @@ import {
   inheritanceSource,
   uploadTasksVersion,
 } from './tasks-cf-upload.mjs';
+import {
+  freshIdentityFetch,
+  qualifyTasksPreview,
+} from './tasks-preview-qualification.mjs';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
 import { RollbackRefusedError } from './rollback-floor-guard.mjs';
 import { guardTasksRollback } from './tasks-rollback-guard.mjs';
@@ -67,10 +71,15 @@ async function provider(path, data, signal) {
   return body.result;
 }
 
-async function activeDeployment(signal) {
+async function readDeployments(signal) {
   const { deployments } = await provider(deploymentsPath, undefined, signal);
-  const active = deployments?.[0];
-  assert.match(active?.id ?? '', uuid, 'No active Tasks deployment');
+  assert.ok(Array.isArray(deployments), 'Unreadable Tasks deployment history');
+  assert.match(deployments[0]?.id ?? '', uuid, 'No active Tasks deployment');
+  return deployments;
+}
+
+async function activeDeployment(signal) {
+  const [active] = await readDeployments(signal);
   return active;
 }
 
@@ -82,7 +91,7 @@ function save(receipt) {
   renameSync(pending, receiptPath);
 }
 
-function request(version) {
+function request(version, fetcher = fetch) {
   return (url, init = {}) => {
     const uncached = new URL(url);
     assert.equal(uncached.origin, origin);
@@ -90,18 +99,20 @@ function request(version) {
       uncached.searchParams.set('_tasks_release_check', randomUUID());
     }
     const headers = new Headers(init.headers);
-    headers.set('cache-control', 'no-cache');
+    headers.set('cache-control', version ? 'no-cache, no-store' : 'no-cache');
     if (version) {
       headers.set(
         'Cloudflare-Workers-Version-Overrides',
         `${worker}="${version}"`
       );
     }
-    return fetch(uncached, {
+    const timeout = AbortSignal.timeout(8_000);
+    return fetcher(uncached, {
       ...init,
       headers,
+      ...(version && { cache: 'no-store' }),
       redirect: 'manual',
-      signal: AbortSignal.timeout(8_000),
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
     });
   };
 }
@@ -128,10 +139,10 @@ async function waitForSha(expected, version) {
   throw new Error(`Tasks did not serve ${expected} at the expected route`);
 }
 
-async function smoke(version) {
+async function smoke(fetcher = request()) {
   const report = await runSmoke(
     { origin, app: 'tasks', expectRuntime: 'native' },
-    request(version)
+    fetcher
   );
   for (const result of report.results) {
     console.log(
@@ -185,7 +196,53 @@ async function setTraffic(receipt, phase, versions, expectedId) {
   });
 }
 
-async function rollback() {
+async function verifyRestore(receipt) {
+  assert.match(receipt.rollbackDeployment, uuid);
+  assert.match(receipt.rollbackFromDeployment, uuid);
+  assert.ok(
+    receipt.rollbackBy === 'publish' || receipt.rollbackBy === 'reconcile',
+    'Tasks restore step is missing from the receipt'
+  );
+  const signal = AbortSignal.timeout(10_000);
+  let [active, predecessor] = await readDeployments(signal);
+  // A stale list can still start with the deployment the restore replaced.
+  for (
+    let retry = 0;
+    retry < 2 && active.id === receipt.rollbackFromDeployment;
+    retry++
+  ) {
+    await delay(1_000, undefined, { signal });
+    [active, predecessor] = await readDeployments(signal);
+  }
+  assert.equal(
+    active.id,
+    receipt.rollbackDeployment,
+    'Tasks restore deployment changed'
+  );
+  assert.equal(
+    predecessor?.id,
+    receipt.rollbackFromDeployment,
+    'Tasks restore predecessor changed'
+  );
+  assert.equal(
+    active.annotations?.['workers/message'],
+    `${receipt.operation}:rollback`,
+    'Tasks restore annotation changed'
+  );
+  assert.ok(
+    servesOnly(active, receipt.previousVersion),
+    'Tasks restore does not serve only the previous version at 100%'
+  );
+}
+
+async function confirmRestore(receipt) {
+  await waitForSha(receipt.previousSha);
+  await verifyRestore(receipt);
+  receipt.rollbackVerified = true;
+  save(receipt);
+}
+
+async function rollback(step) {
   let receipt;
   try {
     receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
@@ -203,18 +260,28 @@ async function rollback() {
   assert.match(receipt.previousSha, sha);
   if (!receipt.candidateVersion) return;
 
+  if (receipt.rollbackDeployment !== undefined) {
+    await verifyRestore(receipt);
+    if (receipt.rollbackVerified !== true) await confirmRestore(receipt);
+    console.log(
+      `Tasks version ${receipt.previousVersion} was restored by the ${receipt.rollbackBy} step`
+    );
+    return;
+  }
+
   const active = await activeDeployment();
   const message = active.annotations?.['workers/message'];
   if (
     message !== `${receipt.operation}:preview` &&
     message !== `${receipt.operation}:activate`
   ) {
-    if (!servesOnly(active, receipt.previousVersion)) {
-      console.error(
-        'Tasks deployment has another owner. Check the retained receipt.'
-      );
-      process.exitCode = 1;
-    }
+    assert.ok(
+      !receipt.previewDeployment &&
+        !receipt.deployment &&
+        active.id === receipt.previousDeployment &&
+        servesOnly(active, receipt.previousVersion),
+      'Tasks deployment has another owner. Check the retained receipt.'
+    );
     return;
   }
   assert.ok(
@@ -249,9 +316,13 @@ async function rollback() {
   );
   assert.match(restored.id ?? '', uuid);
   receipt.rollbackDeployment = restored.id;
+  receipt.rollbackFromDeployment = active.id;
+  receipt.rollbackBy = step;
   save(receipt);
-  await waitForSha(receipt.previousSha);
-  console.log(`Restored Tasks version ${receipt.previousVersion}`);
+  await confirmRestore(receipt);
+  console.log(
+    `Restored Tasks version ${receipt.previousVersion} in the ${step} step`
+  );
 }
 
 async function latestVersion() {
@@ -348,6 +419,8 @@ function discardCandidate(receipt, version) {
 }
 
 async function publish() {
+  // Reserve the rest of the 22-minute step for activation, observation and recovery.
+  const qualificationDeadline = performance.now() + 8 * 60_000;
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   // Reserve this operation before an upload. An interrupted operation is
   // reconciled from its existing receipt before a new directory is used.
@@ -421,18 +494,34 @@ async function publish() {
     ],
     active.id
   );
+  const stagedAt = performance.now();
   assert.match(preview.id ?? '', uuid);
   receipt.previewDeployment = preview.id;
   save(receipt);
-  await waitForSha(sourceSha, candidate);
-  const preflight = await smoke(candidate);
+  receipt.previewEvidence = [];
+  const preflight = await qualifyTasksPreview({
+    origin,
+    worker,
+    sourceSha,
+    previousSha,
+    version: candidate,
+    previousVersion,
+    stagedAt,
+    endsAt: Math.min(
+      qualificationDeadline,
+      performance.now() + (fence?.previewTimeRemaining() ?? Infinity)
+    ),
+    fetchIdentity: request(candidate, freshIdentityFetch),
+    fetchSmoke: request(candidate),
+    runSmoke: smoke,
+    smokeMatches: (report) => matchesTasksPublicationSmoke(report, baseline),
+    record(entry) {
+      receipt.previewEvidence.push(entry);
+      save(receipt);
+    },
+  });
   receipt.preview = preflight.results;
   save(receipt);
-  assert.equal(await buildSha(candidate), sourceSha);
-  assert.ok(
-    matchesTasksPublicationSmoke(preflight, baseline),
-    'Tasks version override smoke failed'
-  );
 
   const deployed = await setTraffic(
     receipt,
@@ -478,11 +567,11 @@ if (operation === 'publish') {
     await publish();
   } catch (error) {
     console.error(error.message);
-    await rollback();
+    await rollback('publish');
     process.exitCode = 1;
   }
 } else if (operation === 'rollback') {
-  await rollback();
+  await rollback('reconcile');
 } else {
   throw new Error('Expected publish or rollback');
 }

@@ -7,6 +7,8 @@ export type SyncHealthState =
 
 export interface SyncDashboardRecord {
   status: string | null;
+  /** What the run did: 'inbound', 'outbound' or 'both'. */
+  source?: string | null;
   start_time: string | null;
   end_time: string | null;
   error_message?: string | null;
@@ -42,11 +44,17 @@ export function classifyCalendarSyncHealth(args: {
   recentRuns: SyncDashboardRecord[];
   hasOrphanedConnections?: boolean;
   hasEnabledConnections?: boolean;
+  /** The viewer switched off importing, so a new import can't clear a warning. */
+  importSwitchedOff?: boolean;
   now?: Date;
 }): CalendarSyncHealthSummary {
   const nowMs = (args.now ?? new Date()).getTime();
-  const runs = [...args.recentRuns].sort(
+  const allRuns = [...args.recentRuns].sort(
     (a, b) => timestamp(b.start_time) - timestamp(a.start_time)
+  );
+  // A finished run that only sent events out says nothing about imports.
+  const runs = allRuns.filter(
+    (run) => run.source !== 'outbound' || run.status !== 'completed'
   );
   const lastSuccess = runs.find(
     (run) => run.status === 'completed' || run.status === 'success'
@@ -57,7 +65,9 @@ export function classifyCalendarSyncHealth(args: {
     const age = nowMs - timestamp(run.start_time);
     return run.status === 'running' && age >= 0 && age < RUNNING_WINDOW_MS;
   });
-  const latestAge = latest ? nowMs - timestamp(latest.start_time) : Infinity;
+  const latestAge = allRuns[0]
+    ? nowMs - timestamp(allRuns[0].start_time)
+    : Infinity;
   const summary = {
     lastSuccessAt: lastSuccess?.end_time ?? null,
     lastFailureAt: lastFailure?.end_time ?? lastFailure?.start_time ?? null,
@@ -79,6 +89,16 @@ export function classifyCalendarSyncHealth(args: {
   if (currentRun) return result('syncing', 'running');
   if (args.hasEnabledConnections === false)
     return result('paused', 'no_enabled_calendars');
+  // Others may still import for the workspace; then its state is shown as is.
+  const isFresh =
+    !!lastSuccess &&
+    latest === lastSuccess &&
+    nowMs - timestamp(lastSuccess.end_time) <= STALE_WINDOW_MS;
+  // Sending still works with imports off, so a failed send keeps its warning.
+  const lastSendFailed =
+    allRuns[0]?.source === 'outbound' && allRuns[0].status === 'failed';
+  if (args.importSwitchedOff && !isFresh && !lastSendFailed)
+    return result('paused', 'import_switched_off');
   if (latest?.status === 'running') return result('degraded', 'sync_stalled');
   if (latest?.status === 'failed') {
     return result('degraded', latest.error_type || 'last_run_failed');

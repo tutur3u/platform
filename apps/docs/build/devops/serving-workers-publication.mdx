@@ -90,12 +90,17 @@ node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> --rerun <run id> [-
 and never dispatches on `main`. `main` can keep moving: a release only needs its
 SHA to stay reachable from `main`. A tag start creates
 `release/<app>/<sha12>` when it is missing, which needs a repository
-administrator, and refuses a SHA that is not newer than `--live`. The deploy
+administrator, and refuses a SHA that is not newer than `--live`. A tag runs the
+workflow files of its own commit, so the tool also refuses a SHA whose workflow
+would skip a job or step on the tag that it runs on `main`. The deploy
 coordinator accepts such a start without a main-follow claim only from a person
 and only when it names the live commit. It checks the ancestry itself and
 refuses with `STALE_LIVE_SHA` if anything else has gone live since. A start by
 hand does not compare database migrations, so compare the SHA with production
-first. A rerun keeps the original `GITHUB_SHA`;
+first. Before choosing an older commit, read what was fixed on `main` after it.
+The next main-follow run publishes the newest green commit over it, so hold the
+app first if that one must not go live. A personal access token counts as a
+person. A rerun keeps the original `GITHUB_SHA`;
 never rerun to a SHA older than the live build. The same tools serve every app
 in the main-follow catalog (`scripts/ci/main-follow-catalog.mjs`), including
 the satellite and wave-1 publishers.
@@ -391,8 +396,8 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
   paths are exempt, and only when the seal holds no file at that path; any
   other `/cdn-cgi/` reference is checked like an app asset. Every such asset
-  the probed pages reference is fetched once per origin, up to 120 distinct
-  URLs; a smoke with more fails as `<page>: more than 120 distinct assets to
+  the probed pages reference is fetched once per origin, up to 240 distinct
+  URLs; a smoke with more fails as `<page>: more than 240 distinct assets to
   check`. The failures read:
   - `<page>: not served by the candidate after K reads (x-tuturuuu-worker-version: <worker>@<version>)`:
     the override never reached that page's machines, or the candidate's entry

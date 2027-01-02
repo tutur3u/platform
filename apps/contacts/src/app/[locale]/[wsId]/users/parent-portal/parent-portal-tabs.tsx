@@ -3,7 +3,11 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+import {
+  CONTACTS_EDUCATION_EXTRAS,
+  CONTACTS_PARENT_ACCOUNTS,
+} from '@/lib/education-extras';
+import { Accounts } from './accounts';
 import { Announcements } from './announcements';
 import { ClassPortal } from './class-portal';
 import { MessageEditor } from './message-editor';
@@ -18,14 +22,38 @@ export function ParentPortalTabs({
   canManage: boolean;
   wsId: string;
 }) {
-  if (!CONTACTS_EDUCATION_EXTRAS) return <ParentPortalClient wsId={wsId} />;
-  // Messages go to parents of any class, so they are for managers.
+  if (!CONTACTS_EDUCATION_EXTRAS) {
+    return CONTACTS_PARENT_ACCOUNTS && canManage ? (
+      <FamilyTabs wsId={wsId} />
+    ) : (
+      <ParentPortalClient wsId={wsId} />
+    );
+  }
+  // Accounts and messages cover parents of any class, so they are for managers.
   if (!canManage) {
     return (
       <ClassPortal canManage={false} onMessage={() => undefined} wsId={wsId} />
     );
   }
   return <PortalTabs wsId={wsId} />;
+}
+
+function FamilyTabs({ wsId }: { wsId: string }) {
+  const t = useTranslations('parent-portal');
+  return (
+    <Tabs defaultValue="families">
+      <TabsList>
+        <TabsTrigger value="families">{t('families')}</TabsTrigger>
+        <TabsTrigger value="accounts">{t('accounts.tab')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="families">
+        <ParentPortalClient wsId={wsId} />
+      </TabsContent>
+      <TabsContent value="accounts">
+        <Accounts wsId={wsId} />
+      </TabsContent>
+    </Tabs>
+  );
 }
 
 function PortalTabs({ wsId }: { wsId: string }) {
@@ -45,6 +73,7 @@ function PortalTabs({ wsId }: { wsId: string }) {
     <Tabs onValueChange={setTab} value={tab}>
       <TabsList>
         <TabsTrigger value="families">{t('by_class.classes')}</TabsTrigger>
+        <TabsTrigger value="accounts">{t('accounts.tab')}</TabsTrigger>
         <TabsTrigger value="messages">{t('messages.tab')}</TabsTrigger>
       </TabsList>
       <TabsContent value="families">
@@ -63,6 +92,9 @@ function PortalTabs({ wsId }: { wsId: string }) {
           }}
           wsId={wsId}
         />
+      </TabsContent>
+      <TabsContent value="accounts">
+        <Accounts wsId={wsId} />
       </TabsContent>
       <TabsContent value="messages">
         {message ? (

@@ -5,14 +5,19 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { requirePinnedSource } from '../../../desktop-stable/pinned-source.mjs';
 import { assertAlone } from '../../../desktop-dev/approval.mjs';
+import { RELEASE } from '../../../desktop-stable/contract.mjs';
 
 export const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
+/** The version that the reviewed Stable source makes. */
+export const { version } = RELEASE;
 export const image = 'Tuturuuu-macos-x64.dmg';
 // Populated only after review of the public app fixes and the native receipts.
 export const pin = Object.freeze({
-  fixes: '145d5b93840db5673b52d421ba80b9a9e00d7fd73cf42f3d43e9a7b56f3ef546',
+  fixes: 'a69ab75c37dfb597abd56c4e7cc372412e51480da8950cc49494eaa00d4829c0',
   adapter: 'ec6c8da9ca5bdfd05bec4745978730ae4b07f09c55225e17e12680b422c6dac6',
   engineCommit: '380bde4795939f25fb4f4d16d7e34d0f9d50b131',
+  // The commit of main that holds the proven engine. Main has moved on since.
+  engineSource: '69340a2706803aff778bae1cf656f789d4f2bf17',
   engineTree: 'fa9f5a5b0b14fdac27c71cdab4ae22c36b68f76f',
   diagnosticRun: 52734422792,
   engineHash:
@@ -23,6 +28,20 @@ export const pin = Object.freeze({
 export const hash = (data) => createHash('sha256').update(data).digest('hex');
 const env = process.env;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+
+function pinnedInputs() {
+  for (const field of [pin.engineHash, pin.notices, pin.fixes, pin.adapter])
+    assert.match(field, /^[0-9a-f]{64}$/u);
+  for (const field of [pin.engineTree, pin.engineCommit, pin.engineSource])
+    assert.match(field, /^[0-9a-f]{40}$/u);
+  for (const n of [pin.diagnosticRun, pin.engineSize])
+    assert(Number.isSafeInteger(n) && n > 0);
+  for (const [name, digest] of [
+    ['app-fixes.patch', pin.fixes],
+    ['fixes.mjs', pin.adapter],
+  ])
+    assert.equal(hash(readFileSync('scripts/desktop-stable/' + name)), digest);
+}
 
 export function approvedInputs() {
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
@@ -35,18 +54,19 @@ export function approvedInputs() {
   assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
   assert.match(env.EXPECTED_SHA, /^[a-f0-9]{40}$/u);
   assert.equal(git('rev-parse', 'HEAD'), env.EXPECTED_SHA);
-  for (const field of [pin.engineHash, pin.notices, pin.fixes, pin.adapter])
-    assert.match(field, /^[0-9a-f]{64}$/u);
-  for (const field of [pin.engineTree, pin.engineCommit])
-    assert.match(field, /^[0-9a-f]{40}$/u);
-  for (const n of [pin.diagnosticRun, pin.engineSize])
-    assert(Number.isSafeInteger(n) && n > 0);
-  assert.equal(git('rev-parse', 'HEAD:apps/lumen/app'), pin.engineTree);
-  for (const [name, digest] of [
-    ['app-fixes.patch', pin.fixes],
-    ['fixes.mjs', pin.adapter],
-  ])
-    assert.equal(hash(readFileSync('scripts/desktop-stable/' + name)), digest);
+  pinnedInputs();
+}
+
+/** For the checks of a pull request, which approve, pack and sign nothing. */
+export function checkedInputs() {
+  assert.equal(env.INTEL_CHECKS, 'only');
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(env.GITHUB_EVENT_NAME, 'pull_request');
+  assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
+  assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
+  assert.match(env.INTEL_HEAD, /^[a-f0-9]{40}$/u);
+  assert.equal(git('rev-parse', 'HEAD'), env.INTEL_HEAD);
+  pinnedInputs();
 }
 
 async function read(path) {
@@ -87,7 +107,7 @@ export function checkApproval(context, stage, now = Date.now()) {
   assert.deepEqual(request, {
     schema: 1,
     target: 'darwin-x64',
-    version: '1.1.0',
+    version,
     mode,
     number: Number(context.GITHUB_RUN_NUMBER),
     commit: context.EXPECTED_SHA,
@@ -119,6 +139,17 @@ export async function qualify(
   return prove({ app: 'desktop', source, dispatch });
 }
 
+/** The engine comes from an earlier commit of main, with exactly the proven files. */
+export async function requireEngineSource(context, get = read) {
+  const { engineSource, engineTree } = pin;
+  const tree = await get('git/trees/' + engineSource + ':apps/lumen/app');
+  assert.equal(tree.sha, engineTree, 'Another engine source');
+  const range = engineSource + '...' + context.EXPECTED_SHA;
+  const between = await get('compare/' + range + '?per_page=1');
+  assert.equal(between.merge_base_commit.sha, engineSource);
+  assert.equal(between.behind_by, 0, 'The engine is not from this history');
+}
+
 export async function requireUnsigned(context, get = read) {
   const { unsignedRun } = JSON.parse(context.INTEL_APPROVAL);
   const run = await get('actions/runs/' + unsignedRun);
@@ -147,6 +178,28 @@ export async function requireUnsigned(context, get = read) {
   }
 }
 
+/** The step that builds the engine twice and tests it. A focused run has none. */
+const PROOF = 'Compare two service builds and verify unsigned app refusal';
+
+/** Only a full diagnostic of the pinned engine commit proves that engine. */
+export async function requireEngineProof(get = read) {
+  const { diagnosticRun, engineCommit } = pin;
+  const run = await get('actions/runs/' + diagnosticRun);
+  assert.equal(run.head_sha, engineCommit);
+  assert.equal(run.path, '.github/workflows/desktop-intel-diagnostic.yaml');
+  assert.equal(run.run_attempt, 1);
+  assert.equal(run.conclusion, 'success');
+  assert.equal(run.event, 'pull_request');
+  const { total_count: count, jobs } = await get(
+    'actions/runs/' + diagnosticRun + '/jobs'
+  );
+  assert.equal(count, 1);
+  assert.equal(jobs[0].conclusion, 'success');
+  const steps = jobs[0].steps.filter((step) => step.name === PROOF);
+  assert.equal(steps.length, 1, 'Not a full diagnostic');
+  assert.equal(steps[0].conclusion, 'success');
+}
+
 async function authorize() {
   const stage = process.argv[2];
   if (stage !== 'build') checkApproval(env, stage);
@@ -160,15 +213,8 @@ async function authorize() {
   if (stage === 'seal') return checkApproval(env, stage);
   if (env.INTEL_MODE === 'sign' && stage !== 'build')
     await requireUnsigned(env);
-  const task = await read('actions/runs/' + pin.diagnosticRun);
-  assert.equal(task.head_sha, pin.engineCommit);
-  assert.equal(task.path, '.github/workflows/desktop-intel-diagnostic.yaml');
-  assert.equal(task.run_attempt, 1);
-  assert.equal(task.conclusion, 'success');
-  assert.equal(task.event, 'pull_request');
-  const jobs = await read('actions/runs/' + pin.diagnosticRun + '/jobs');
-  assert.equal(jobs.total_count, 1);
-  assert.equal(jobs.jobs[0].conclusion, 'success');
+  await requireEngineProof();
+  await requireEngineSource(env);
   const evidence = await qualify(env);
   console.log(JSON.stringify(evidence));
   const own = await read('actions/runs/' + env.GITHUB_RUN_ID);

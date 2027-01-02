@@ -4,9 +4,13 @@ const { createHash } = require('node:crypto');
 
 const MAX_RECEIPT_BYTES = 512 * 1024;
 const MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024;
-const SHARDS = ['unit', 'root', 'types']
-  .flatMap((kind) => [0, 1, 2, 3].map((shard) => `${kind}-${shard}`))
-  .concat('lint-0');
+const SHARDS = [
+  ...[0, 1, 2, 3, 4, 5].map((n) => `unit-${n}`),
+  ...['root', 'types'].flatMap((kind) =>
+    [0, 1, 2, 3].map((n) => `${kind}-${n}`)
+  ),
+  'lint-0',
+];
 
 class PublicReceiptError extends Error {
   constructor(code) {

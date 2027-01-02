@@ -6,7 +6,9 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { packMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { requestFrom } from './contract.mjs';
+import { engine } from './engine.mjs';
 import { inspect } from './inspect.mjs';
+import { checkApp, readApp } from './licence-check.mjs';
 import { partOf } from './transport.mjs';
 
 const { RUNNER_TEMP: temp, GITHUB_OUTPUT: output } = process.env;
@@ -24,6 +26,8 @@ execFileSync('/usr/bin/plutil', [
   join(app, 'Contents/Info.plist'),
 ]);
 await inspect(app, requestFrom(process.env), 'built');
+// The list of licences names the engine already, so this stops before a signing.
+checkApp(readApp(app, engine.sha256));
 // `ci-transport.mjs unsigned` encrypts the file in exactly this folder.
 const folder = join(temp, 'unsigned');
 mkdirSync(folder, { mode: 0o700 });

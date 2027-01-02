@@ -122,6 +122,16 @@ settings put secure accessibility_enabled 1`);
     await sleep(1000);
   }
 
+  async requireNoWarning(name, expectedId, seconds) {
+    await this.find(name, byId(expectedId), { seconds });
+    // Keep the same successful reading for the assertion and its evidence.
+    writeFileSync(path.join(this.evidence, name + '-screen.xml'), this.xml);
+    this.save(name);
+    if (this.nodes.some(byId('keptDataNotice'))) {
+      throw new Error(`${name}: unexpected uninstall warning`);
+    }
+  }
+
   save(name) {
     this.count += 1;
     const base = path.join(

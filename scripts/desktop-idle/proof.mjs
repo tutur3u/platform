@@ -1,9 +1,9 @@
 // Evidence rules independent of the hosted Mac and the signed app.
 import { PUBLIC, RELEASE, SUCCESSOR } from '../desktop-stable/contract.mjs';
+import { SOURCE } from '../desktop-stable/release-source.mjs';
 
 export const HOLD_MS = 125_000;
 export const QUIET_MS = 60_000;
-export const SOURCE = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 
 export function quiet(seconds, requiredMs) {
   return (
@@ -14,10 +14,11 @@ export function quiet(seconds, requiredMs) {
   );
 }
 
-export function supports(env) {
+export function supports(env, source = SOURCE) {
   return (
     env.UPDATE_FROM === RELEASE.version &&
-    env.RELEASE_SOURCE_SHA === SOURCE &&
+    typeof source === 'string' &&
+    env.RELEASE_SOURCE_SHA === source &&
     ['draft', 'answer', 'clean'].includes(env.IDLE_CASE)
   );
 }
@@ -55,11 +56,11 @@ const QUESTION = 'How much rice is in stock?';
 const ANSWER = 'We have 12 kilos of rice.';
 const id = (value) => typeof value === 'string' && value.trim().length > 0;
 
-function answerIn(list, state) {
+export function writing(list) {
   if (!Array.isArray(list) || list.length !== 1) return null;
   const one = list[0];
   if (
-    one?.state !== state ||
+    one?.state !== 'writing' ||
     !id(one.chat) ||
     !id(one.run) ||
     one.question !== QUESTION ||
@@ -70,26 +71,54 @@ function answerIn(list, state) {
   return { chat: one.chat, run: one.run };
 }
 
-export const writing = (list) => answerIn(list, 'writing');
-
 export function continues(original, list) {
   const one = writing(list);
   return !!one && original?.chat === one.chat && original.run === one.run;
 }
 
-export function completed(original, list, detail) {
-  const done = answerIn(list, 'done');
-  const turns = detail?.turns;
-  return (
-    !!done &&
-    original?.chat === done.chat &&
-    original.run === done.run &&
-    detail?.thread?.id === original.chat &&
-    Array.isArray(turns) &&
-    turns.length === 1 &&
-    turns[0]?.question === QUESTION &&
-    turns[0].answer === ANSWER
-  );
+// On completion the engine clears the question from the notification.
+// Only the stored turn can prove both the question and the answer.
+export function completionFault(original, list, detail) {
+  if (!Array.isArray(list) || !list.length) return 'Missing answer entry';
+  if (list.length !== 1) return 'Unexpected answer count';
+  const [one] = list;
+  if (!id(one?.chat) || one.chat !== original?.chat) return 'Another chat';
+  if (!id(one.run) || one.run !== original.run) return 'Another run';
+  if (one.state === 'failed') return 'Failed answer';
+  if (one.state !== 'done') return 'Unfinished answer';
+  if (
+    one.question !== '' ||
+    one.provider !== 'ollama' ||
+    one.model !== 'made-up:1b'
+  )
+    return 'Changed answer entry';
+  if (!detail?.thread) return 'Missing stored chat';
+  if (detail.thread.id !== original.chat) return 'Another stored chat';
+  const { turns } = detail;
+  if (!Array.isArray(turns) || !turns.length) return 'Missing stored turn';
+  if (turns.length !== 1) return 'Unexpected stored turn count';
+  if (turns[0]?.question !== QUESTION) return 'Changed stored question';
+  if (turns[0].answer !== ANSWER) return 'Changed stored answer';
+  return null;
+}
+
+export function missingChat(path, status) {
+  return status === 404 && /^chat\/[^/]+$/u.test(path);
+}
+
+export async function finishAnswer(first, held, get, until) {
+  await held.end();
+  const path = `chat/${encodeURIComponent(first.chat)}`;
+  let fault = 'Unfinished answer';
+  const result = await until(20, async () => {
+    const list = await get('answers');
+    const saved = await get(path);
+    fault = completionFault(first, list, saved);
+    // Only the same answer still being written may need another reading.
+    if (continues(first, list)) return false;
+    return { detail: fault ? null : saved, fault };
+  });
+  return result ?? { detail: null, fault };
 }
 
 // An unreadable interval must not be counted as time protected by the app.

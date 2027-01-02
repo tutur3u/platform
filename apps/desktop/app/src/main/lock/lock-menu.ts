@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { TIMES } from '../../shared/lock.ts';
+import { timesWith } from '../../shared/lock.ts';
 import { PRODUCT_NAME } from '../config.ts';
 import type { LockSettings } from './settings.ts';
 import type { LockText } from './text.ts';
@@ -46,8 +46,8 @@ export const lockItems = (
     submenu: [
       { label: t.on, type: 'checkbox', checked: on, click: () => turn(!on) },
       { type: 'separator' },
-      ...TIMES.map((minutes) => ({
-        label: t.times[minutes] ?? '',
+      ...timesWith(after).map((minutes) => ({
+        label: t.time(minutes),
         type: 'radio' as const,
         enabled: on,
         checked: minutes === after,

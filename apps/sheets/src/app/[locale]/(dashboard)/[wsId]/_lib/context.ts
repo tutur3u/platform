@@ -5,7 +5,7 @@ import {
   type OfficeItemSummary,
   workspaceOffice,
 } from '@tuturuuu/internal-api/office';
-import { notFound } from 'next/navigation';
+import { notFound } from '@tuturuuu/start-bridge/next/navigation';
 import { cache } from 'react';
 import { isPersonalWorkspaceSlug } from '@/lib/entry';
 import { officeApiOptions, requireSheetsSession } from '@/lib/office-api';

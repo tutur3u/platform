@@ -126,12 +126,20 @@ uv run python -c "import daily_report; import commands; import discord_client; i
 
 #### 6. **Security Audit**
 
-Scans dependencies for known security vulnerabilities using Safety.
+Checks the packages that `uv.lock` installs on Linux for known vulnerabilities
+with pip-audit. A finding fails the job, and with it the automatic Modal deploy.
+The Modal image in `app.py` installs its packages from the same `uv.lock`.
 
 ```bash
 # Run locally
-uv tool run safety check
+uv export --locked --all-groups --no-emit-project --quiet --output-file /tmp/discord-requirements.txt
+uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes --requirement /tmp/discord-requirements.txt
 ```
+
+The local command also lists what the workflow ignores. Update the package
+first. Add `--ignore-vuln` in the workflow only when no fixed
+version exists and the bot cannot reach the affected code; state both beside it,
+and remove it once a fixed version exists.
 
 #### 7. **Matrix Test**
 

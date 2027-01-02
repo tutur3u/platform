@@ -32,5 +32,5 @@ export const accountServices: typeof realAccountServices = (
     },
   });
   const library = createEngineHost({ service, account: kept });
-  return { val: [], kept, library };
+  return { val: [], kept, library, chat: { kept } };
 };

@@ -23,13 +23,17 @@ export function localRoutes(store: Store, baseFetch?: Fetch, proof?: RunsHere): 
       defaultBaseURL: provider.defaultBaseURL,
       ...status,
       // While it is closed there is nothing to say.
-      ...(provider.id === 'lmstudio' && status.state === 'running' && await proof?.linked(status.baseURL) ? { linked: true as const } : {}),
+      ...(provider.id === 'lmstudio' && status.state === 'running' && proof ? await linkOf(proof, status.baseURL) : {}),
       models: status.models.map((model) => {
         const context = model.loadedContext ?? modelSettings(store, provider.id, model.id).contextLength;
         const tested = provider.id === 'lmstudio' ? describeTested(model, modelSettings(store, provider.id, model.id)) : undefined;
         return { ...model, ...(context ? { context } : {}), ...(tested ? { tested } : {}) };
       }),
     };
+  };
+  const linkOf = async (proof: RunsHere, baseURL: string) => {
+    const linkShown = await proof.shownLink(baseURL);
+    return { linkShown, ...(linkShown === 'on' && { linked: true as const }) };
   };
   return [
     // For this screen only: nothing here is stored, logged or sent on.

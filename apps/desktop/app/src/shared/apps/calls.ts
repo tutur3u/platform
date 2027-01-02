@@ -34,6 +34,9 @@ export type AppsCalls = {
   signIn: { given: { app: OpenId | null }; answer: null };
   pin: { given: { app: AppId; on: boolean }; answer: null };
   move: { given: { app: AppId; place: number }; answer: null };
+  /** Leaves the page of this Mac for the same app in the account. */
+  onlineTasks: { given: Record<never, never>; answer: null };
+  onlineTrack: { given: Record<never, never>; answer: null };
   /** Shows this shop on the website. Only Storefront's own page may ask. */
   openShop: { given: { shop: string }; answer: null };
 };
@@ -44,5 +47,7 @@ export const AFTER_A_CLICK: readonly AppsCall[] = [
   'open',
   'openHere',
   'openShop',
+  'onlineTasks',
+  'onlineTrack',
   'signIn',
 ];

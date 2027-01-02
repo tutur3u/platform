@@ -29,14 +29,15 @@ export function homeAddress(target: Target): string | null {
       const place = `${workspace.id}/boards/${board.id}`;
       return `${APP_ORIGIN}/tasks/${place}?task=${id}`;
     }
-    // The website can't open one of them by its address.
+    // The website can't open one of them by its address, only its own Home.
     case 'chat':
-      return MIRA;
+      return null;
     case 'unread':
       return isCounted(target.app) ? appAddress(target.app, null) : null;
     case 'see':
+      // Mira is a page of the app. The website's address for it is its Home.
       return target.see === 'mira'
-        ? MIRA
+        ? null
         : appAddress(target.see, wordOf(target.library));
   }
 }
@@ -45,5 +46,4 @@ export function homeAddress(target: Target): string | null {
 const COUNTED = ['tasks', 'mail', 'chat', 'track'] as const;
 const isCounted = (app: string): app is (typeof COUNTED)[number] =>
   COUNTED.some((one) => one === app);
-const MIRA = `${APP_ORIGIN}/mira`;
 const today = () => new Date().setHours(0, 0, 0, 0);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { revalidateMcpActor } from './authorization';
 import {
-  calendarOutput,
+  MAX_NAME,
   McpAccessError,
   type McpActor,
   type McpAuthority,
@@ -20,17 +20,11 @@ const taskInput = z
     offset: z.number().int().min(0).max(10000).default(0),
   })
   .strict();
-const calendarInput = z
-  .object({
-    workspace_id: uuid,
-    start_at: z.iso.datetime({ offset: true }),
-    end_at: z.iso.datetime({ offset: true }),
-  })
-  .strict();
 const navigationInput = z
   .object({ workspace_id: uuid, surface: z.enum(['tasks', 'calendar']) })
   .strict();
-const name = (value: string) => value.slice(0, 200);
+// Cuts between characters, never inside one.
+const name = (value: string) => [...value].slice(0, MAX_NAME).join('');
 
 export class HostedMcpReads {
   constructor(
@@ -112,55 +106,10 @@ export class HostedMcpReads {
     });
   }
 
-  async calendar(input: unknown) {
-    const args = calendarInput.parse(input);
-    const duration = Date.parse(args.end_at) - Date.parse(args.start_at);
-    if (duration <= 0 || duration > 7 * 86400000)
-      throw new McpAccessError(
-        400,
-        'Choose a Calendar range of up to seven days.'
-      );
-    await this.workspace(args.workspace_id, 'mcp:calendar:read');
-    const rows = await this.reads.calendar(
-      args.workspace_id,
-      args.start_at,
-      args.end_at
-    );
-    if (
-      rows.length > 100 ||
-      rows.some(
-        (row) =>
-          row.ws_id !== args.workspace_id ||
-          !Number.isFinite(Date.parse(row.start_at)) ||
-          !Number.isFinite(Date.parse(row.end_at)) ||
-          Date.parse(row.end_at) <= Date.parse(row.start_at) ||
-          Date.parse(row.start_at) >= Date.parse(args.end_at) ||
-          Date.parse(row.end_at) <= Date.parse(args.start_at)
-      )
-    ) {
-      throw new McpAccessError(
-        503,
-        'Calendar response exceeds the permitted scope.'
-      );
-    }
-    await this.workspace(args.workspace_id, 'mcp:calendar:read');
-    return calendarOutput.parse({
-      workspace_id: args.workspace_id,
-      events: rows.map((row) => ({
-        id: row.id,
-        title: name(row.title),
-        start_at: row.start_at,
-        end_at: row.end_at,
-      })),
-    });
-  }
-
   async navigation(input: unknown) {
     const args = navigationInput.parse(input);
-    await this.workspace(
-      args.workspace_id,
-      args.surface === 'tasks' ? 'mcp:tasks:read' : 'mcp:calendar:read'
-    );
+    // The link holds no workspace data; the page it opens checks the person.
+    await this.workspace(args.workspace_id, 'mcp:workspaces:read');
     return navigationOutput.parse({
       ...args,
       url: `https://${args.surface}.tuturuuu.com/${args.workspace_id}${args.surface === 'tasks' ? '/tasks' : ''}`,

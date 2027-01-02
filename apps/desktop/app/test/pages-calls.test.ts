@@ -11,6 +11,7 @@ import {
   changeEntry,
   removeEntry,
 } from '../src/main/this-mac/apps/entries.ts';
+import { finishAll } from '../src/main/this-mac/subtasks.ts';
 import { ThisMac } from '../src/main/this-mac/this-mac.ts';
 import { aMac, event, NAMES, task, written } from './this-mac-help.ts';
 
@@ -151,8 +152,9 @@ test('the pages read and write this Mac, but do not move its own screens', async
   assert.deepEqual(
     [...storeTable(thisMac).names].sort(),
     `add boards bringBack change changeSeen cmsCollections cmsEntries contacts
-     counts docs done events find findContacts forms lists notes presentations
-     read readVersion remove sheets tasks useVersion versions`
+     counts docs done events find findContacts finishAll forms hasSubtasks lists notes
+     openAgain openBelow presentations putBelow read readVersion remove sheets
+     subtasks tasks tasksFor useVersion versions`
       .split(/\s+/)
       .sort()
   );
@@ -264,7 +266,7 @@ const aDoc = (title: string) => ({
   ...{ parent: null, position: 0, archived: 0 },
 });
 
-/** A store with a list, a task and a list in the trash, behind the pages. */
+/** A store with a list, two tasks and a list in the trash, behind the pages. */
 async function aStore(t: TestContext) {
   t.mock.method(console, 'warn', () => {});
   const mac = await aMac(t);
@@ -283,6 +285,8 @@ async function aStore(t: TestContext) {
   const store = await thisMac.storeToWrite();
   const list = store.add('list', named('Rice')).id;
   const chore = store.add('task', task(list, 'Cook')).id;
+  const ready = store.add('task', task(list, 'Wash')).id;
+  const { at: finished } = finishAll(store, ready);
   const gone = store.add('list', named('Old')).id;
   store.remove('list', gone);
   const doc = addEntry(store, 'doc', aDoc('Trip')).id;
@@ -294,10 +298,13 @@ async function aStore(t: TestContext) {
   const all = () => ({
     docs: store.db.prepare('SELECT * FROM docs ORDER BY id').all(),
     ...{ lists: store.all('list'), tasks: store.all('task') },
+    subtasks: store.hasTable('subtasks')
+      ? store.db.prepare('SELECT * FROM subtasks ORDER BY task').all()
+      : [],
     ...{ events: store.all('event'), trash: store.trash() },
   });
   const call = (name: string, value: object) => calls(name, value, clicked);
-  const ids = { chore, doc, gone, list, lost, seen };
+  const ids = { chore, doc, finished, gone, list, lost, ready, seen };
   return { ...ids, all, call, now, store, table, thisMac };
 }
 type Filled = Awaited<ReturnType<typeof aStore>>;
@@ -307,6 +314,9 @@ const WRITES: Record<string, (has: Filled) => object> = {
   add: () => ({ kind: 'list', id: ID, fields: named('Tea') }),
   change: ({ list }) => ({ kind: 'list', id: list, fields: named('Tea') }),
   done: ({ chore }) => ({ id: chore, done: true }),
+  finishAll: ({ chore }) => ({ id: chore }),
+  openAgain: ({ finished, ready }) => ({ id: ready, at: finished }),
+  putBelow: ({ chore, ready }) => ({ id: ready, parent: chore }),
   remove: ({ list }) => ({ kind: 'list', id: list }),
   bringBack: ({ gone }) => ({ kind: 'list', id: gone }),
   'add doc': () => ({ kind: 'doc', id: ID, fields: aDoc('Tea') }),
@@ -326,6 +336,7 @@ const nameOf = (what: string) => what.split(' ')[0] ?? '';
 /** These only look. */
 const READS = [
   ...['lists', 'counts', 'tasks', 'events', 'read'],
+  ...['subtasks', 'openBelow', 'tasksFor', 'hasSubtasks'],
   ...['notes', 'contacts', 'docs', 'sheets', 'presentations', 'boards'],
   ...['forms', 'cmsCollections', 'cmsEntries'],
   ...['find', 'findContacts', 'versions', 'readVersion'],

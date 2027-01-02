@@ -39,6 +39,7 @@ const NON_TYPECHECK = new Set([
 export const MOBILE_DIRS = [
   'apps/mobile-react-native',
   'apps/meet-realtime',
+  'packages/habits-core',
   'packages/realtime',
 ];
 

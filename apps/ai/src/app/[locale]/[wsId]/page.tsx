@@ -1,7 +1,7 @@
 import { ArrowUpRight } from '@tuturuuu/icons';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getTranslations } from 'next-intl/server';
 import { OverviewPanel } from '@/components/overview/overview-panel';
 import { StudioPageShell } from '@/components/studio/studio-page-shell';

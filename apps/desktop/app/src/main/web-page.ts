@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { type WebContents, WebContentsView } from 'electron';
 import { pageGone, pageLoads, pageSeen } from './account-renewal.ts';
 import { drawnBeside } from './app-bar.ts';
-import { SESSION_PARTITION } from './config.ts';
+import { account } from './active-account.ts';
 import { placeOf } from './app-place.ts';
 import { appLocale } from './language.ts';
 import type { AppPage, Picture } from './kept-apps.ts';
@@ -13,6 +13,7 @@ import {
   shouldShowOfflinePage,
 } from './offline.ts';
 import { cssColour } from './page-colour.ts';
+import { answerShareWindow } from './screen-share/window.ts';
 import { styleWebPage } from './web-focus.ts';
 
 /** A page that never reports a drawing is shown after this long. */
@@ -52,6 +53,8 @@ export class WebPage implements AppPage {
   readonly view: WebContentsView;
   /** Kept here because a view loses its contents when the page closes. */
   readonly contents: WebContents;
+  /** Where it lives: the store that was the active one when it was made. */
+  readonly store = account.store().key;
   /** The page's own colour, for what the app draws around it. */
   colour: string;
   /** The page has unsaved text and was let go before its target was known. */
@@ -102,7 +105,7 @@ export class WebPage implements AppPage {
     this.#bringToFront = options.bringToFront;
     this.view = new WebContentsView({
       webPreferences: {
-        partition: SESSION_PARTITION,
+        partition: account.partition,
         preload: fileURLToPath(
           new URL('../preload/preload.cjs', import.meta.url)
         ),
@@ -272,6 +275,11 @@ export class WebPage implements AppPage {
     this.contents.send('page:answer');
   }
 
+  /** The close is called off. A late answer to it closes nothing any more. */
+  keep(): void {
+    this.#closing = false;
+  }
+
   setWaiting(waiting: boolean): void {
     if (!this.contents.isDestroyed())
       this.contents.send('page:waiting', waiting);
@@ -339,8 +347,11 @@ export class WebPage implements AppPage {
         event.preventDefault();
     });
     contents.on('will-attach-webview', (event) => event.preventDefault());
-    // The app has one window: first-party popups open in it.
-    contents.setWindowOpenHandler(({ url, referrer }) => {
+    // The app has one window: first-party popups open in it. The other is the
+    // small one that a Meet call opens while it shares the screen.
+    contents.setWindowOpenHandler(({ url, frameName, referrer }) => {
+      const share = answerShareWindow(contents, url, frameName);
+      if (share) return share;
       events.popup(this, url, referrer.url);
       return { action: 'deny' };
     });

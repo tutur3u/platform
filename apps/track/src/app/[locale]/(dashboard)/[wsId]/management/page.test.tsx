@@ -17,6 +17,8 @@ import TimeTrackerManagementPage from './page';
 
 const mocks = vi.hoisted(() => ({
   verified: vi.fn(),
+  getPermissions: vi.fn(),
+  verifyMembership: vi.fn(),
   getGroupedSessionsPaginated: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   getTimeTrackingStats: vi.fn(),
@@ -34,6 +36,10 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: mocks.getPermissions,
+  verifyWorkspaceMembershipType: mocks.verifyMembership,
+}));
 vi.mock('@tuturuuu/utils/email/client', () => ({
   isValidTuturuuuEmail: () => true,
 }));
@@ -50,6 +56,10 @@ describe('TimeTrackerManagementPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.verified.mockResolvedValue(staff);
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'manage_time_tracking_requests',
+    });
     mocks.getSatelliteAppSessionUser.mockResolvedValue({
       email: 'member@tuturuuu.com',
       id: 'user-1',
@@ -60,6 +70,7 @@ describe('TimeTrackerManagementPage', () => {
     });
     mocks.getTimeTrackingStats.mockResolvedValue(undefined);
     mocks.createAdminClient.mockResolvedValue({ client: 'admin' });
+    mocks.verifyMembership.mockResolvedValue({ ok: true });
   });
 
   it('stops a non-staff account before returning the workspace tree', async () => {
@@ -75,6 +86,59 @@ describe('TimeTrackerManagementPage', () => {
     ).rejects.toThrow('NOT_FOUND');
     expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
     expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['other permissions only', { containsPermission: () => false }],
+    ['no place in the workspace', null],
+  ])('stops staff with %s before loading data', async (_label, permissions) => {
+    mocks.getPermissions.mockResolvedValue(permissions);
+    await expect(
+      TimeTrackerManagementPage({
+        params: Promise.resolve({ wsId: 'workspace-1' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NOT_FOUND');
+    expect(mocks.getPermissions).toHaveBeenCalledWith({
+      user: { email: 'member@tuturuuu.com', id: 'user-1' },
+      wsId: 'workspace-1',
+    });
+    expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
+    expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
+  });
+
+  const openContent = async (searchParams: { limit?: string } = {}) => {
+    const page = (await TimeTrackerManagementPage({
+      params: Promise.resolve({ wsId: 'workspace-1' }),
+      searchParams: Promise.resolve(searchParams),
+    })) as ReactElement<{
+      children: (value: { wsId: string }) => Promise<ReactNode>;
+    }>;
+    return page.props.children({ wsId: 'workspace-1' });
+  };
+
+  it('stops staff without membership before reading any time', async () => {
+    mocks.verifyMembership.mockResolvedValue({ ok: false });
+    await expect(openContent()).rejects.toThrow('NOT_FOUND');
+    expect(mocks.verifyMembership).toHaveBeenCalledWith({
+      supabase: { client: 'admin' },
+      userId: 'user-1',
+      wsId: 'workspace-1',
+    });
+    expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
+    expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['1000', 200],
+    ['0', 20],
+    ['many', 20],
+  ])('reads the limit %s as %i', async (limit, expected) => {
+    await openContent({ limit });
+    expect(mocks.getGroupedSessionsPaginated.mock.calls[0]?.[2]).toMatchObject({
+      limit: expected,
+      page: 1,
+    });
   });
 
   it('renders management for a root member in the selected workspace', async () => {

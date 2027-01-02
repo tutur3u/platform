@@ -18,6 +18,10 @@ import {
   productHasCurrency,
   type SupabaseErrorLike,
 } from './polar-core';
+import {
+  canChargeStorefrontCurrency,
+  StorefrontCurrencyError,
+} from './storefront-currency';
 
 /**
  * Polar checkouts charge a single product and have no line-item/quantity
@@ -90,6 +94,11 @@ export async function createInventoryPolarCheckout({
   storefrontSlug: string;
   storefrontUrl: string;
 }) {
+  // Nothing is sent to the provider when it would read the amount differently.
+  if (!canChargeStorefrontCurrency(checkout.currency)) {
+    throw new StorefrontCurrencyError('storefront_currency_not_chargeable');
+  }
+
   const settings = await getInventoryPolarSettings(checkout.wsId);
   // Prefer the storefront's explicit environment; fall back to the deployment.
   const environment =

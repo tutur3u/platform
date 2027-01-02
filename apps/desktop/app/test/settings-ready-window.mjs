@@ -47,6 +47,9 @@ const READS = new Set([
   ...['look.state', 'look.icons', 'settings.facts', 'appLock', 'labs.state'],
   ...['choices.state', 'choices.load', 'notices.state', 'notices.load'],
   'settings.profile',
+  'settings.publicProfile',
+  ...['settings.factors', 'settings.sessions'],
+  ...['settings.plan', 'settings.credits'],
   'settings.chatDisplay',
   'memoryPreferences.learning',
   'memoryPreferences.use',
@@ -76,17 +79,23 @@ const privateReads = ['projects', 'datasets', 'profile', 'data', 'history'].map(
 );
 const indicators = {
   appearance: '.settings-section button',
-  'account-security': '.settings-section button, .settings-section a',
+  'public-profile': '.settings-section',
+  'account-security': '.settings-section button',
+  plan: '.settings-section button',
+  security: '.settings-section button, .settings-section a',
   shortcuts: 'input',
   notifications: '#notices-account',
   privacy: '[role=switch]',
+  sync: '[role=switch]',
   storage: '#storage-chat',
-  models: '#models-keys',
+  models: '#models-chat, [data-check-models]',
+  'api-keys': '#models-keys',
   'chat-display': '[role=switch]',
   'lumen-memory': '.settings-row',
   projects: '#projects-demo',
   datasets: '#datasets-list',
-  data: '#data-backups',
+  data: '#data-keeps',
+  backups: '#data-backups',
   history: '#history-changes',
   profile: '#profile-me',
   labs: '[role=switch]',
@@ -95,7 +104,8 @@ const indicators = {
   contacts: '#contacts-account',
   'whats-new': 'ol',
   'open-source': '#licences button',
-  about: '#updates',
+  updates: '#updates',
+  about: 'dl',
 };
 function aMac(signedIn, running = true) {
   const project = { id: 'example', name: 'Example' };
@@ -172,6 +182,28 @@ function aMac(signedIn, running = true) {
       assert.ok(signedIn);
       return { name: 'Demo Person', email: 'demo@example.invalid' };
     },
+    'settings.publicProfile': async () => {
+      await sleep(ACCOUNT_MS);
+      assert.ok(signedIn);
+      return { name: 'Demo Person', handle: 'demo', bio: '', picture: '' };
+    },
+    'settings.factors': () => [],
+    'settings.plan': () => ({
+      current: null,
+      offered: [
+        { name: 'Free', isCurrent: true, isPerSeat: false, prices: [] },
+      ],
+    }),
+    'settings.credits': () => ({ left: 40, total: 100, until: '' }),
+    'settings.sessions': () => ({
+      sessions: [
+        ...[
+          { kind: 'desktop-app', name: '', system: 'macOS', isCurrent: true },
+          { kind: 'browser', name: 'Safari', system: 'iOS', isCurrent: false },
+        ].map((one) => ({ ...one, lastAt: '2026-01-02T03:04:05.000Z' })),
+      ],
+      total: 2,
+    }),
     'settings.chatDisplay': () => false,
     'memoryPreferences.learning': () => ({ value: { mode: 'off' } }),
     'memoryPreferences.use': () => ({ value: { recall: false } }),
@@ -361,7 +393,7 @@ async function goThrough(window, signedIn) {
       !IS_AHEAD && asked.slice(from).some(({ name }) => name.endsWith('.load'));
     const later = it.changes.filter((what) => !isLate || what === 'boxes');
     const local = await run(
-      "['models','lumen-memory','profile','projects','datasets','history','data'].includes(location.hash.split('/').at(-1))"
+      "['models','api-keys','skills','lumen-memory','profile','projects','datasets','history','data','backups'].includes(location.hash.split('/').at(-1))"
     );
     const changing = asked
       .slice(from)
@@ -498,11 +530,13 @@ async function stopped(window, part) {
     'all stopped Settings pages mounted'
   );
   const read =
-    part === 'models'
-      ? 'models.local'
-      : part === 'lumen-memory'
-        ? 'memoryPreferences.learning'
-        : 'lumenSettings.' + part;
+    part === 'skills'
+      ? 'skills.list'
+      : part === 'models' || part === 'api-keys'
+        ? 'models.local'
+        : part === 'lumen-memory'
+          ? 'memoryPreferences.learning'
+          : 'lumenSettings.' + (part === 'backups' ? 'data' : part);
   assert.ok(
     await until(() => asked.some(({ name }) => name === read), 2500),
     part
@@ -546,11 +580,14 @@ app
     for (const signedIn of [true, false]) await goThrough(window, signedIn);
     for (const part of [
       'models',
+      'api-keys',
+      'skills',
       'projects',
       'datasets',
       'history',
       'profile',
       'data',
+      'backups',
       'lumen-memory',
     ])
       await stopped(window, part);

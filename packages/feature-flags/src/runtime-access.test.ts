@@ -145,8 +145,8 @@ describe('catalog families', () => {
       'mobile-build': 2,
       'mobile-runtime': 16,
       runtime: 5,
-      'workspace-secret': 40,
-      total: 63,
+      'workspace-secret': 39,
+      total: 62,
     });
     expect(
       featureFlagCatalog.flags

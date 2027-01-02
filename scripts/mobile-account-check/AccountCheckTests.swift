@@ -2,7 +2,7 @@ import XCTest
 
 /// Uses the app as two people would, one after the other, and sends what the
 /// screen showed to the stand-in server. judge.mjs decides what it means.
-final class AccountCheckTests: XCTestCase {
+class AccountCheckTests: XCTestCase {
   struct Reading: Encodable {
     let at: Double
     let text: String

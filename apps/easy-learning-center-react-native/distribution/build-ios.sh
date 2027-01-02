@@ -5,9 +5,12 @@
 #   build-ios.sh sign    <staging|production> <build number>
 #
 # Run both from the app folder with EASY_BUILD_DIR set to a private folder and
-# the public values listed in README.md. `compile` refuses credentials, so no
-# package's build code ever runs next to them. `sign` runs no package code and
-# must run in its own job, only on a GitHub-hosted runner. It takes:
+# the public values listed in README.md. EASY_OFFLINE_DEMO=true compiles the
+# offline entry with made-up data, and EASY_STAFF_SAMPLE=true the connected app
+# that can also show it. Both go to internal testers only. `compile` refuses
+# credentials, so no package's build code ever runs next to them. `sign` runs no
+# package code and must run in its own job, only on a GitHub-hosted runner. It
+# takes:
 #   EASY_COMPILED_SHA256        SHA-256 of unsigned.tar.gz from the compile job
 #   EASY_APPLE_DISTRIBUTION_KEY EASY's own signing key (PEM, secret)
 #   EASY_APPLE_CERTIFICATE      its Apple Distribution certificate (base64, public)
@@ -30,21 +33,23 @@ out="${EASY_BUILD_DIR:?a private folder outside the repository}/ios-$flavor-$num
 compiled="$out/unsigned.tar.gz"
 
 compile() {
-  local workspaces
+  local kind workspaces
   refuse_credentials
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
+  kind="$(app_kind "${EASY_OFFLINE_DEMO:-false}")"
+  [ "$kind" = connected ] || [ "$internal_only" = true ] ||
+    fail "sample data requires internal TestFlight"
   mkdir -p "$out"
+  # app.config.ts leaves every server out of the sample app.
+  export EASY_SAMPLE="${EASY_OFFLINE_DEMO:-false}" EASY_STAFF_SAMPLE="${EASY_STAFF_SAMPLE:-false}"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
   bun x --no-install expo prebuild --clean --platform ios --no-install
   (cd ios && pod install)
   shopt -s nullglob
   workspaces=(ios/*.xcworkspace)
   [ "${#workspaces[@]}" -eq 1 ] || fail "expected one Xcode workspace"
-  local entry="$PWD/index.tsx"
-  if [ "${EASY_OFFLINE_DEMO:-false}" = true ]; then
-    [ "$internal_only" = true ] || fail "demo requires internal TestFlight"
-    entry="$PWD/internal.tsx"
-  fi
+  local entry
+  entry="$PWD/$(entry_of "$kind")"
   xcodebuild archive COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Caches/EASY-Xcode" ENTRY_FILE="$entry" \
     -workspace "${workspaces[0]}" \
     -scheme "$(basename "${workspaces[0]}" .xcworkspace)" \

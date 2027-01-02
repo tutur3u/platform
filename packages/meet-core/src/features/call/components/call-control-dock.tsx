@@ -5,7 +5,7 @@ import { MEET_REACTION_EMOJI_SUPPORTED } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
-import { microphonePress } from '../hooks/call-media-actions';
+import { callDevicePresses } from '../hooks/call-media-actions';
 import type { useRoomRecording } from '../hooks/use-room-recording';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
 import { offersJoinQrPin } from '../hooks/use-stage-join-qr';
@@ -78,7 +78,10 @@ export function CallControlDock({
   roomControls,
   deviceControls,
   roomMenu,
+  onShareStart,
 }: {
+  /** Runs in the press that opens the picker, after it. */
+  onShareStart?: () => void;
   /** Controls beside the camera, such as Audio below `xl`. */
   deviceControls?: ReactNode;
   /** The bar's leading status cluster (`CallHeader`). */
@@ -154,6 +157,7 @@ export function CallControlDock({
       ? room.reactEmoji
       : undefined;
   const openSettings = useOpenMeetSettings();
+  const presses = callDevicePresses(room, sharedAudio, runMediaAction);
   const pages = useCallActivityPages({
     meetingId,
     room,
@@ -235,7 +239,7 @@ export function CallControlDock({
             : undefined
         }
         cameraOn={room.media.videoEnabled}
-        micOn={!sharedAudio.microphonePaused && room.media.audioEnabled}
+        micOn={presses.micOn}
         screenOn={room.media.screenEnabled}
         handRaised={handRaised}
         busyDevices={busyDevices}
@@ -246,21 +250,14 @@ export function CallControlDock({
         waitingCount={state.waiting.length}
         viewer={state.role === 'viewer'}
         onLeave={onLeave}
-        onToggleMic={() =>
-          sharedAudio.microphonePaused
-            ? runMediaAction(sharedAudio.useOwnMicrophone, 'microphone')
-            : runMediaAction(...microphonePress(room))
-        }
-        onToggleCamera={() =>
-          runMediaAction(room.toggleCamera, 'camera', room.media.videoEnabled)
-        }
-        onToggleScreen={() =>
-          runMediaAction(
-            room.toggleScreenShare,
-            'screen',
-            room.media.screenEnabled
-          )
-        }
+        onToggleMic={presses.onMicrophone}
+        onToggleCamera={presses.onCamera}
+        onToggleScreen={() => {
+          const starts = !room.media.screenEnabled;
+          runMediaAction(room.toggleScreenShare, 'screen', !starts);
+          // The picker needs the press first: the window uses it up.
+          if (starts) onShareStart?.();
+        }}
         onToggleHand={() => room.raiseHand(!handRaised)}
         onTogglePanel={onDrawer}
         onToggleRecording={

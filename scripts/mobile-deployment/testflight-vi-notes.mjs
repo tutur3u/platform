@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Adds a Vietnamese TestFlight "What to Test" next to the verified en-US notes.
 // Best effort: Apple can refuse a locale the app has no beta localization for,
-// and that must never fail an upload testers can already install.
+// and that must never fail an upload testers can already install. The step
+// output `vi_notes` lets the store receipt alert on external builds without them.
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { connectApple } from './verify-store.mjs';
 
@@ -56,6 +58,9 @@ export async function ensureVietnameseTestNotes(apple, buildId) {
   return existing ? 'filled' : 'created';
 }
 
+export const notesStatus = (result) =>
+  ['preserved', 'filled', 'created'].includes(result) ? 'present' : 'missing';
+
 async function main(buildNumber) {
   const { apple, appId } = await connectApple();
   const builds = await apple(
@@ -67,6 +72,7 @@ async function main(buildNumber) {
   console.log(
     `Vietnamese TestFlight notes for build ${buildNumber}: ${result}.`
   );
+  return notesStatus(result);
 }
 
 if (
@@ -74,13 +80,16 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const [buildNumber] = process.argv.slice(2);
+  let status = 'missing';
   try {
     if (!/^[1-9]\d*$/u.test(buildNumber ?? ''))
       throw new Error('A numeric build number is required');
-    await main(buildNumber);
+    status = await main(buildNumber);
   } catch (error) {
     console.log(
       `::warning title=Vietnamese TestFlight notes skipped::${error.message}`
     );
   }
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `vi_notes=${status}\n`);
 }

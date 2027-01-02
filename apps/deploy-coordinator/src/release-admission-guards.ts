@@ -23,9 +23,6 @@ import { InvalidInput } from './validate';
 // its value.
 export const ANCESTRY_TOKEN_HEADER = 'x-github-read-token';
 const ANCESTRY_TOKEN = /^[A-Za-z0-9._-]{20,4096}$/u;
-// Their release jobs hold a token with deployments: write, which must not
-// leave the job for a read.
-const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
 
 export function withAncestryToken<E extends AdmissionEnv>(
   request: Request,
@@ -36,8 +33,7 @@ export function withAncestryToken<E extends AdmissionEnv>(
   if (
     token === null ||
     target.environment !== 'production' ||
-    target.project.externalRepository ||
-    ANONYMOUS_ANCESTRY_PROJECTS.has(target.project.id)
+    target.project.externalRepository
   )
     return env;
   if (!ANCESTRY_TOKEN.test(token))

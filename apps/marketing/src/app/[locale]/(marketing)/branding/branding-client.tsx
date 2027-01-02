@@ -4,7 +4,7 @@ import { ArrowRight, Download, FileText } from '@tuturuuu/icons/lucide';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useReducedMotion } from 'framer-motion';
-import { Inter, Noto_Sans } from 'next/font/google';
+import { Inter, Noto_Sans } from '@tuturuuu/start-bridge/next/font/google';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { HeroAtmosphere } from '@/components/landing/shared/atmosphere';

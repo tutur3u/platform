@@ -3,14 +3,21 @@ import { app, type BaseWindow, dialog } from 'electron';
 import type { Language } from '../../page/dates.ts';
 import type { ModelName } from '../../shared/ai-models.ts';
 import { AI_KEYS_HERE } from '../key-window/key-apps.ts';
+import { hasKeychain } from '../key-window/default-keychain.ts';
 import { keyPlaceIn } from '../key-window/key-place.ts';
 import { askForKey, type TypedKey } from '../key-window/key-window.ts';
 import { appLanguage } from '../language.ts';
 import { lockTurn, whileOpen } from '../lock/state.ts';
+import { dictationHost } from '../dictation/host.ts';
+import { dictationTable } from '../dictation/table.ts';
 import type { LumenService } from '../lumen/service.ts';
+import { allowWork } from '../local-models/allow.ts';
+import { localModelsHost } from '../local-models/host.ts';
+import { localModelsTable } from '../local-models/table.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { passive } from '../settings/engine.ts';
 import { ChatModel } from './chat-model.ts';
+import { KeptKeys } from './kept-keys.ts';
 import { openedProject } from './project.ts';
 import { type AiModelsHost, aiModelsTable } from './table.ts';
 import { removalQuestion } from './words.ts';
@@ -26,6 +33,7 @@ export type AiModelsApp = {
   lumenFolder: string;
   language(): Language;
   chat: ChatModel;
+  kept: KeptKeys;
   /** Tells every page of the app that something changed. */
   changed(): void;
   /** Whether this build saves keys. */
@@ -38,6 +46,7 @@ export function aiModelsHost({
   lumenFolder,
   language,
   chat,
+  kept,
   changed,
   hasKeys = AI_KEYS_HERE,
 }: AiModelsApp): AiModelsHost {
@@ -50,13 +59,14 @@ export function aiModelsHost({
     maySend: async () => (await lumen()?.maySend()) ?? false,
     maySendKey: async () => (await lumen()?.maySendKey()) ?? false,
     keyPlace: () => (hasKeys ? keyPlaceIn(lumenFolder) : null),
+    hasKeychain,
     lockTurn,
     // The lock closes both windows, and none opens over the lock.
-    async askKey(question) {
+    async askKey(question, until) {
       const over = window();
       if (over === null) return null;
       return whileOpen<TypedKey | null>(
-        (signal) => askForKey(over, question, true, language(), signal),
+        (signal) => askForKey(over, question, true, language(), signal, until),
         null
       );
     },
@@ -69,6 +79,7 @@ export function aiModelsHost({
       }, false);
     },
     chat,
+    kept,
     changed,
   };
 }
@@ -85,15 +96,31 @@ export function aiModels(
     appWindow: { window: BaseWindow } | null;
     tellPages(): void;
   }
-): { table: OwnTable; preferred(): ModelName | null } {
+): { tables: OwnTable[]; preferred(): ModelName | null } {
   const chat = chatModelIn(app.getPath('userData'));
+  const window = () => now().appWindow?.window ?? null;
   const host = aiModelsHost({
     lumen: () => now().lumen,
-    window: () => now().appWindow?.window ?? null,
+    window,
     lumenFolder,
     language: appLanguage,
     chat,
+    kept: new KeptKeys(join(app.getPath('userData'), 'key-list.json')),
     changed: () => now().tellPages(),
   });
-  return { table: aiModelsTable(passive(host)), preferred: () => chat.chosen };
+  allowWork(host.engine);
+  const local = localModelsHost(host, {
+    window,
+    language: appLanguage,
+    chosen: () => chat.chosen,
+    folder: app.getPath('userData'),
+  });
+  return {
+    tables: [
+      aiModelsTable(passive(host)),
+      localModelsTable(local),
+      dictationTable(dictationHost(host, { window, language: appLanguage })),
+    ],
+    preferred: () => chat.chosen,
+  };
 }

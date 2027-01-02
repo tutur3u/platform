@@ -13,6 +13,8 @@ export interface DuplicateUser {
   isLinked: boolean;
   linkedPlatformUserId: string | null;
   createdAt: string;
+  /** How many people name this user as the person who referred them */
+  referralCount?: number;
 }
 
 /**
@@ -58,8 +60,8 @@ export interface MergeResult {
   /** Number of custom field values merged */
   customFieldsMerged: number;
   /**
-   * Kinds of data on the source user that a merge does not move. When set, the
-   * merge was refused and changed nothing.
+   * Kinds of data that made the server refuse the merge. The refused step has
+   * changed nothing, but earlier steps of a partial merge are not undone.
    */
   blockedBy?: string[];
   /** When both users are linked to different platform accounts (error case) */

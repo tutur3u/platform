@@ -98,6 +98,8 @@ export function setup(extra: object = {}) {
   const bodies = () => sent.map(({ init }) => JSON.parse(String(init.body)));
   return {
     ...t,
+    /** What the auth server answers with. */
+    session,
     auth,
     identity,
     users,

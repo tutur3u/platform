@@ -175,6 +175,20 @@ describe('seat mutation boundary', () => {
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.sync).toHaveBeenCalled();
   });
+  it.each([
+    ['refuses a change', 5, 409],
+    ['reconciles an applied change', 4, 200],
+  ])('%s while a payment is retried', async (_name, seats, status) => {
+    actor();
+    mocks.get.mockResolvedValue({
+      id: 'polar-sub',
+      product: { id: 'product' },
+      seats,
+      status: 'past_due',
+    });
+    expect((await request(4)).status).toBe(status);
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
   it('rejects provider drift before changing purchased capacity', async () => {
     actor();
     mocks.get.mockResolvedValue({

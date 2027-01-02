@@ -14,7 +14,6 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
-| `/api/v1/workspaces/[wsId]/external-projects/members/roles/[roleId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/%5BroleId%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/members/roles/default` | GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/default/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/members/roles` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/roles/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-projects/members` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-projects/members/route.ts) |
@@ -51,6 +50,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/lettin/drive-copy/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/lettin/drive-copy/upload-url/route.ts) |
 | `/api/v1/workspaces/[wsId]/logo` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/logo/route.ts) |
 | `/api/v1/workspaces/[wsId]/logo/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/logo/upload-url/route.ts) |
+| `/api/v1/workspaces/[wsId]/mastermind/fleet` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/mastermind/fleet/route.ts) |
 | `/api/v1/workspaces/[wsId]/meet/plans` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meet/plans/route.ts) |
 | `/api/v1/workspaces/[wsId]/meet/settings` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meet/settings/route.ts) |
 | `/api/v1/workspaces/[wsId]/meetings/[meetingId]/assistant/personal` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/meetings/%5BmeetingId%5D/assistant/personal/route.ts) |
@@ -107,6 +107,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/office/items/[id]/revisions` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/office/items/%5Bid%5D/revisions/route.ts) |
 | `/api/v1/workspaces/[wsId]/office/items/[id]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/office/items/%5Bid%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/office/items` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/office/items/route.ts) |
+| `/api/v1/workspaces/[wsId]/parent-portal/accounts` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/parent-portal/accounts/route.ts) |
 | `/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/send` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/parent-portal/announcements/%5BannouncementId%5D/send/route.ts) |
 | `/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/parent-portal/announcements/%5BannouncementId%5D/withdraw/route.ts) |
 | `/api/v1/workspaces/[wsId]/parent-portal/announcements/drafts/[draftId]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/parent-portal/announcements/drafts/%5BdraftId%5D/route.ts) |
@@ -193,6 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/templates/background` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/background/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/upload-url/route.ts) |
-| `/api/v1/workspaces/[wsId]/time-tracker/stats` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/time-tracker/stats/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

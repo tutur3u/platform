@@ -44,16 +44,31 @@ export function newestFile(path) {
   return typeOf(name) ? name : null;
 }
 
+/**
+ * The library sources that belong to a version, by the version that holds them.
+ * The app asks for them under its own version, whatever its channel is. A Nightly
+ * stands here only while it has the engine and the Electron of that version.
+ */
+const LIBRARIES = new Map([
+  ['1.1.0', '1.1.0'],
+  ['1.1.1', '1.1.0'],
+  ['1.1.2', '1.1.0'],
+  ['1.1.26123102', '1.1.0'],
+  ['1.1.26123103', '1.1.0'],
+  ['1.1.27010101', '1.1.0'],
+]);
+
 /** Describes one public path below the prefix, or returns null. */
 export function describeDesktop(path) {
   if (path === 'latest.json') return LATEST;
   if (path === 'latest/releases.json') return FEED;
   if (path === NATIVE_FEED.key) return NATIVE_FEED;
   const [version, name, ...rest] = path.split('/');
-  const type = (version === '1.1.0' && sourceType(name)) || typeOf(name);
+  const source = LIBRARIES.has(version) && sourceType(name);
+  const type = source || typeOf(name);
   if (rest.length || !isVersion(version) || !type) return null;
   return {
-    key: `fixed/${path}`,
+    key: `fixed/${source ? LIBRARIES.get(version) : version}/${name}`,
     type,
     cache: 'public, max-age=31536000, immutable, no-transform',
   };

@@ -11,7 +11,15 @@ export type DownloadAction = {
   external: boolean;
 };
 
-/** What to read before installing. It is never folded away. */
+/** One thought per entry. `**` marks the names of buttons and menus. */
+export type NoteStep = { text?: string; action?: DownloadAction };
+
+export type NotePart = { points: string[] } | { steps: NoteStep[] };
+
+/** An entry that opens on its own, also through a link to its `id`. */
+export type NoteFold = { id: string; title: string; parts: NotePart[] };
+
+/** What to read before installing. */
 export type DownloadNote = {
   // Names its place on the page, so links lead there.
   id: string;
@@ -20,12 +28,12 @@ export type DownloadNote = {
   title: string;
   // The link to it in the list, when the title is too long there.
   shortTitle?: string;
-  // Warnings about losing data stand first and in bold.
-  important: string[];
-  texts: string[];
+  // Always visible, so only what nobody may miss. `OPEN_POINTS` at most.
+  points: string[];
+  // Shown in a fold of its own.
   sha256?: string;
   links: DownloadAction[];
-  restore?: { steps: string; action: DownloadAction };
+  folds: NoteFold[];
 };
 
 // Fully translated view model. Text is plain; the document escapes it.

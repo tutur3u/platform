@@ -13,15 +13,20 @@ import type {
   HabitEntryController,
   HabitEntryOutcome,
 } from '../../state/habit-entry-controller';
-import { Dialog, Text } from '../../ui';
+import { Banner, Dialog, Text } from '../../ui';
 import { screenStatus } from '../requestMessages';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useDayPicker } from '../useDayPicker';
 import { dayText, entryText } from './habitItems';
 import { entryChangeProblem, habitReadProblem } from './habitMessages';
 
 export interface HabitEntryPageProps {
   readonly form: HabitEntryController;
+  /** The day a new entry starts with. Null means today. */
+  readonly day?: string | null;
   readonly scopeKey: string;
+  /** True where other people see the entries. */
+  readonly shared: boolean;
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   /** Passes an outcome on, for the session that may have ended. */
@@ -34,7 +39,9 @@ export interface HabitEntryPageProps {
 /** Logs or changes one entry of a habit. */
 export function HabitEntryPage({
   form,
+  day = null,
   scopeKey,
+  shared: inShared,
   clock,
   locale,
   watch,
@@ -43,6 +50,8 @@ export function HabitEntryPage({
   const m = getMessages(locale);
   const { load, failure, detail, entry, total, conflict } =
     useSyncExternalStore(form.subscribe, form.getSnapshot);
+  const [unsaved, setUnsaved] = useState(false);
+  useHoldSignIn(unsaved);
   const [replacing, setReplacing] = useState(false);
   const { timeZone } = clock();
   const today = habitToday(clock());
@@ -56,7 +65,7 @@ export function HabitEntryPage({
 
   const finish = async (work: Promise<HabitEntryOutcome>) => {
     const outcome = await watch(work);
-    if (outcome === 'saved') return;
+    if (outcome === 'saved' || outcome === 'kept') return;
     // The form shows the message and keeps what was typed.
     throw new Error(entryChangeProblem(outcome, locale));
   };
@@ -66,7 +75,11 @@ export function HabitEntryPage({
   const replace = async () => {
     setReplacing(true);
     try {
-      if ((await watch(form.replaceTheirs())) === 'saved') onClose();
+      const outcome = await watch(form.replaceTheirs());
+      // The server changed since, so there is another question to answer.
+      if (outcome === 'conflict') return;
+      // A kept entry stays in the list until it went through.
+      if (outcome === 'saved' || outcome === 'kept' || form.resumes) onClose();
     } catch {
       form.keepEditing();
     } finally {
@@ -82,7 +95,13 @@ export function HabitEntryPage({
     now: form.openedAt,
     status: screenStatus(
       load,
-      detail || failure === 'dayTaken' ? null : failure,
+      // Neither comes from a habit that cannot be shown.
+      detail ||
+        failure === 'dayTaken' ||
+        failure === 'entryChanged' ||
+        failure === 'notKept'
+        ? null
+        : failure,
       detail !== null
     ),
     offline: !detail && failure === 'offline',
@@ -92,6 +111,8 @@ export function HabitEntryPage({
     canManage: true,
     onPickEntryDate: pickDay,
     onBack: onClose,
+    onUnsavedChange: setUnsaved,
+    notice: inShared ? <Banner title={m.habitsSharedHabit} /> : null,
     onRetry: detail ? undefined : () => void watchLoad(),
   };
   const watchLoad = () =>
@@ -113,7 +134,7 @@ export function HabitEntryPage({
               ? (blocks as readonly HabitExerciseBlock[] as never)
               : undefined
           }
-          initialEntryDate={entry?.entryDate}
+          initialEntryDate={entry?.entryDate ?? day}
           initialNote={entry?.note ?? ''}
           initialTags={entry?.tags.join(', ') ?? ''}
           preservedValues={entry?.values}
@@ -135,6 +156,7 @@ export function HabitEntryPage({
           {...shared}
           tracker={tracker}
           initialEntry={entry}
+          initialDate={day}
           currentPeriodTotal={total}
           latestValue={detail?.currentMember?.latestValue}
           latestOccurredAt={detail?.currentMember?.latestOccurredAt}
@@ -149,20 +171,28 @@ export function HabitEntryPage({
         title={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedTitle
-            : m.taskConflictTitle
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingTitle
+              : m.taskConflictTitle
         }
         description={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedBody
-            : m.habitsEntryChangedBody
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingBody
+              : m.habitsEntryChangedBody
         }
-        confirmLabel={m.taskConflictReplace}
+        confirmLabel={
+          conflict?.kind === 'missing'
+            ? m.habitsMissingAdd
+            : m.taskConflictReplace
+        }
         confirmTestID="habit-entry-conflict-replace"
         cancelLabel={m.taskDetailKeepEditing}
-        destructive
+        destructive={conflict?.kind !== 'missing'}
         confirmLoading={replacing}
         onConfirm={() => void replace()}
-        onCancel={form.keepEditing}
+        onCancel={form.resumes ? onClose : form.keepEditing}
       >
         {tracker && conflict?.theirs ? (
           <Text variant="body-sm">
@@ -175,6 +205,13 @@ export function HabitEntryPage({
               .filter(Boolean)
               .join('\n')}
           </Text>
+        ) : null}
+        {conflict && failure === 'notKept' ? (
+          <Banner
+            tone="warning"
+            title={m.habitsEntryOnlyHere}
+            testID="habit-entry-not-kept"
+          />
         ) : null}
       </Dialog>
     </>

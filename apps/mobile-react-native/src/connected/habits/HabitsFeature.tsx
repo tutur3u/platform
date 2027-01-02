@@ -6,29 +6,35 @@ import React, {
 } from 'react';
 import { BackHandler, View } from 'react-native';
 import { HabitsApi } from '../../data/habits-api';
+import type { WaitingEntry } from '../../data/kept-entries';
 import { WorkspaceRequests } from '../../data/workspace-requests';
 import { resolveDefaultTimeZone } from '../../features/habits/habitEntryModel';
 import { HabitDetailScreen } from '../../features/habits/HabitDetailScreen';
-import { HabitsScreen } from '../../features/habits/HabitsScreen';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import type { HabitClock } from '../../logic/habits';
-import { LISTED_ENTRIES } from '../../state/habit-entry-controller';
+import { HabitDay } from '../../state/habit-day';
+import { LISTED_ENTRIES } from '../../state/habit-entry-rules';
+import { HabitHistory } from '../../state/habit-history';
 import {
   HabitsController,
   type OpenHabit,
 } from '../../state/habits-controller';
-import { EmptyState, Screen } from '../../ui';
-import { readProblem, screenStatus } from '../requestMessages';
+import { Banner, EmptyState, Screen } from '../../ui';
+import { screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
+import { workspaceLabel } from '../workspaceLabel';
+import { ArchivedHabitsPage } from './ArchivedHabitsPage';
 import { HabitEntryPage } from './HabitEntryPage';
 import { HabitFormPage } from './HabitFormPage';
-import { toHabitDetail, toHabitItem } from './habitItems';
+import { HabitsDayPage } from './day/HabitsDayPage';
+import { shownTotal, toHabitDetail } from './habitItems';
 import {
   entryChangeProblem,
   habitChangeProblem,
   habitReadProblem,
 } from './habitMessages';
+import { WaitingPanel } from './WaitingPanel';
 
 const phoneClock = (): HabitClock => ({
   now: new Date(),
@@ -44,31 +50,72 @@ export function HabitsFeature({
   clock = phoneClock,
 }: FeatureProps & { readonly clock?: () => HabitClock }) {
   const m = getMessages(locale);
-  const [controller] = useState(
-    () =>
-      new HabitsController(
-        workspace.id,
-        new HabitsApi(new WorkspaceRequests({ ...api, base: api.tasksBase })),
+  const [{ controller, history, actions }] = useState(() => {
+    const service = new HabitsApi(
+      new WorkspaceRequests({ ...api, base: api.tasksBase })
+    );
+    const newId = () => api.newId().toLowerCase();
+    const kept = api.keptEntries.for(api.userId, workspace.id);
+    const days = new HabitHistory(workspace.id, service);
+    const habitsOf = new HabitsController(
+      workspace.id,
+      service,
+      clock,
+      newId,
+      api.sessionEnded,
+      kept,
+      days
+    );
+    return {
+      controller: habitsOf,
+      history: days,
+      actions: new HabitDay({
+        workspaceId: workspace.id,
+        api: service,
         clock,
-        () => api.newId().toLowerCase(),
-        api.sessionEnded
-      )
-  );
+        newId,
+        kept,
+        habits: habitsOf,
+        history: days,
+      }),
+    };
+  });
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
   );
-  const [query, setQuery] = useState('');
-  const { load, failure, habits, userId, open, form, habitForm, problem } =
-    state;
+  /** Null is today. It stays while a form or a habit is open. */
+  const [day, setDay] = useState<string | null>(null);
+  const {
+    failure,
+    habits,
+    userId,
+    open,
+    form,
+    formDay,
+    habitForm,
+    archived,
+    waiting,
+    undoing,
+  } = state;
 
   useEffect(() => {
     controller.start();
-    return controller.dispose;
-  }, [controller]);
+    actions.start();
+    return () => {
+      actions.dispose();
+      controller.dispose();
+    };
+  }, [controller, actions]);
   const { refreshing, refresh } = useReload(controller.refresh, {
-    paused: form !== null || habitForm !== null,
+    paused: form !== null || habitForm !== null || archived !== null,
   });
+
+  // What the person asks for also reads the days that look unchanged.
+  const refreshAll = () => {
+    history.expire();
+    refresh();
+  };
 
   const isOpen = open !== null;
   useEffect(() => {
@@ -83,16 +130,13 @@ export function HabitsFeature({
     return () => subscription.remove();
   }, [controller, isOpen]);
 
-  const items = useMemo(
-    () => (habits ?? []).map((row) => toHabitItem(row, clock(), locale)),
-    [clock, habits, locale]
-  );
-
   if (form) {
     return (
       <HabitEntryPage
         form={form}
+        day={formDay}
         scopeKey={workspace.id}
+        shared={!workspace.personal}
         clock={clock}
         locale={locale}
         watch={controller.watch}
@@ -106,6 +150,7 @@ export function HabitsFeature({
       <HabitFormPage
         form={habitForm}
         scopeKey={workspace.id}
+        shared={!workspace.personal}
         clock={clock}
         locale={locale}
         watch={controller.watch}
@@ -114,10 +159,24 @@ export function HabitsFeature({
     );
   }
 
+  if (archived) {
+    return (
+      <ArchivedHabitsPage
+        archived={archived}
+        shared={!workspace.personal}
+        timeZone={clock().timeZone}
+        locale={locale}
+        watch={controller.watch}
+        onClose={controller.closeArchived}
+      />
+    );
+  }
+
   if (open) {
     return (
       <HabitPage
         open={open}
+        waiting={waiting}
         userId={userId}
         workspace={workspace}
         clock={clock}
@@ -154,41 +213,39 @@ export function HabitsFeature({
   }
 
   return (
-    <HabitsScreen
-      status={screenStatus(load, failure, habits !== null)}
-      offline={failure === 'offline'}
-      errorBanner={
-        problem
-          ? entryChangeProblem(problem, locale)
-          : habits && failure && failure !== 'offline'
-            ? readProblem(failure, locale)
-            : null
-      }
-      errorDescription={failure ? readProblem(failure, locale) : undefined}
+    <HabitsDayPage
+      controller={controller}
+      history={history}
+      actions={actions}
+      chosenDay={day}
+      onChangeDay={setDay}
+      workspace={workspaceLabel(workspace, locale)}
+      clock={clock}
       locale={locale}
-      tabs={['overview']}
-      activeTab="overview"
-      onTabChange={() => {}}
-      searchQuery={query}
-      onSearchChange={setQuery}
-      habits={items}
-      onCreateHabit={habits ? () => controller.openHabitForm(null) : undefined}
-      onQuickCheck={({ id }) => controller.checkOff(id)}
-      onStartLog={({ id }) => controller.openForm(id)}
-      onOpenHabit={({ id }) => controller.openHabit(id)}
       refreshing={refreshing}
-      onRefresh={refresh}
-      onRetry={() => {
-        controller.dismissProblem();
-        refresh();
-      }}
+      onRefresh={refreshAll}
       onBack={onBack}
+      notice={
+        <>
+          {/* One tap logs from here, without another page that says so. */}
+          {workspace.personal ? null : <Banner title={m.habitsSharedList} />}
+          <WaitingPanel
+            waiting={[...waiting, ...undoing]}
+            habits={habits}
+            locale={locale}
+            onReview={controller.reviewWaiting}
+            onRetry={controller.retryWaiting}
+            onDelete={controller.dropWaiting}
+          />
+        </>
+      }
     />
   );
 }
 
 function HabitPage({
   open,
+  waiting,
   userId,
   workspace,
   clock,
@@ -203,6 +260,7 @@ function HabitPage({
   onRefresh,
 }: {
   readonly open: OpenHabit;
+  readonly waiting: readonly WaitingEntry[];
   readonly userId: string;
   readonly workspace: FeatureProps['workspace'];
   readonly clock: () => HabitClock;
@@ -219,8 +277,16 @@ function HabitPage({
   const m = getMessages(locale);
   const { detail, failure, load, total } = open;
   const tracker = useMemo(
-    () => detail && toHabitDetail(detail, total, userId, clock(), locale),
-    [detail, total, userId, clock, locale]
+    () =>
+      detail &&
+      toHabitDetail(
+        detail,
+        shownTotal(detail.tracker, total, waiting, clock()),
+        userId,
+        clock(),
+        locale
+      ),
+    [detail, total, waiting, userId, clock, locale]
   );
   const problem = failure ? habitReadProblem(failure, locale) : undefined;
   return (

@@ -110,6 +110,52 @@ describe('app identity', () => {
     }
   });
 
+  test('a sample build carries no server, key or alerts', () => {
+    const variables = {
+      NEXT_PUBLIC_SUPABASE_URL: release.supabaseUrl,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: release.supabasePublishableKey,
+      API_BASE_URL: release.apiBaseUrl,
+      TURNSTILE_SITE_KEY: release.turnstileSiteKey,
+      TURNSTILE_BASE_URL: release.turnstileBaseUrl,
+      EASY_PUSH: 'true',
+      EASY_GOOGLE_SERVICES_FILE: './google-services.json',
+    };
+    const before = { ...process.env };
+    Object.assign(process.env, variables, { EASY_SAMPLE: 'false' });
+    try {
+      expect(load('production')?.extra).toMatchObject(release);
+      process.env.EASY_SAMPLE = 'true';
+      const config = load('production');
+      expect(config?.extra).toEqual({});
+      expect(config?.android?.googleServicesFile).toBeUndefined();
+      expect(JSON.stringify(config)).not.toContain('example.test');
+    } finally {
+      for (const name of ['EASY_SAMPLE', ...Object.keys(variables)]) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    }
+  });
+
+  test('a staff build says so and keeps its servers', () => {
+    const before = process.env.EASY_STAFF_SAMPLE;
+    try {
+      delete process.env.EASY_STAFF_SAMPLE;
+      expect(load('production')?.extra).not.toHaveProperty('staffSample');
+      process.env.EASY_STAFF_SAMPLE = 'true';
+      expect(load('production')?.extra).toMatchObject({
+        staffSample: true,
+        supabaseUrl: expect.any(String),
+      });
+      process.env.EASY_SAMPLE = 'true';
+      expect(() => load('production')).toThrow('only one of');
+    } finally {
+      delete process.env.EASY_SAMPLE;
+      if (before === undefined) delete process.env.EASY_STAFF_SAMPLE;
+      else process.env.EASY_STAFF_SAMPLE = before;
+    }
+  });
+
   test('an unknown variant fails', () => {
     expect(() => load('prod')).toThrow('APP_VARIANT');
   });

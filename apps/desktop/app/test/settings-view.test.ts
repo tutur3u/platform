@@ -1,4 +1,6 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test, { type TestContext } from 'node:test';
 import type { Kind } from '../src/main/pages/view.ts';
@@ -43,8 +45,12 @@ const NAMES = [
   'lumenData.exportAll',
   'lumenData.backup',
   'lumenData.addFiles',
+  ...['dictation.state', 'dictation.download'],
+  ...['dictation.cancel', 'dictation.remove'],
   'memoryPreferences.learning',
   'memoryPreferences.use',
+  'skills.list',
+  'skills.set',
   'settings.chatDisplay',
   'settings.expandActivity',
   ...['look.state', 'look.icons', 'look.mode', 'look.theme', 'look.textSize'],
@@ -62,23 +68,33 @@ const NAMES = [
     'look.export',
   ],
   'settings.profile',
+  'settings.publicProfile',
+  ...['settings.factors', 'settings.sessions'],
+  ...['settings.plan', 'settings.credits'],
   'settings.startEngine',
   ...['settings.facts', 'settings.close', 'settings.go', 'settings.check'],
+  ...['settings.fold', 'settings.keep', 'settings.offline'],
+  ...['choices.state', 'choices.load', 'choices.set', 'choices.setHere'],
   ...['settings.updateAuto', 'settings.updateWhen', 'settings.install'],
   ...['settings.channel', 'settings.export'],
   ...['settings.retry', 'settings.accept'],
-  ...['choices.state', 'choices.load', 'choices.set'],
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
+  'miraStage.check',
   ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
+  ...['localModels.state', 'localModels.jobs', 'localModels.load'],
+  ...['localModels.unload', 'localModels.download', 'localModels.pause'],
+  ...['localModels.forget', 'localModels.delete', 'localModels.start'],
+  ...['localModels.openService', 'localModels.assign'],
+  'localModels.background',
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
-  ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
+  ...['keys.add', 'keys.replace', 'keys.use', 'keys.rename', 'keys.remove'],
 ];
 const OTHERS = [
   ...['apps.state', 'apps.open', 'apps.pin', 'chat.list', 'chat.send'],
-  ...['tasks', 'notes', 'read', 'add', 'remove', 'saveFile', 'signIn'],
+  ...['contacts', 'notes', 'read', 'add', 'remove', 'saveFile', 'signIn'],
 ];
 const refused = { ok: false, why: 'failed' };
 
@@ -158,16 +174,41 @@ test('Settings reaches exactly the names that are written out for it', async (t)
   assert.deepEqual(reached, NAMES);
 });
 
+test('models are looked for only from the page Models', async (t) => {
+  const { calls, reached } = theCalls();
+  const settings = await aView(t, 'settings', calls);
+  for (const to of [
+    '/settings/about',
+    '/settings/api-keys',
+    '/settings/modelsx',
+  ]) {
+    settings.goTo(to);
+    settings.press();
+    assert.deepEqual(await settings.ask('models.state'), refused, to);
+  }
+  settings.goTo('/settings/models');
+  assert.deepEqual(await settings.ask('models.state'), {
+    ok: true,
+    value: null,
+  });
+  assert.deepEqual(reached, ['models.state']);
+});
+
 test('the apps reach none of them, except how to draw', async (t) => {
   const { calls, reached } = theCalls();
   const apps = await aView(t, 'apps', calls);
+  const theirs = OTHERS.filter((name) => !['contacts', 'notes'].includes(name));
   for (const name of [...NAMES, ...OTHERS]) {
     apps.press();
     const answer = await apps.ask(name);
-    const mine = name === 'look.state' || OTHERS.includes(name);
+    // Each has a document of its own, so this one gets none of them.
+    const mine = name === 'look.state' || theirs.includes(name);
     assert.deepEqual(answer, mine ? { ok: true, value: null } : refused, name);
   }
-  assert.deepEqual(reached, ['look.state', ...OTHERS]);
+  // Tasks has a page of its own, and only that page asks for them.
+  apps.press();
+  assert.deepEqual(await apps.ask('tasks'), refused);
+  assert.deepEqual(reached, ['look.state', ...theirs]);
 });
 
 test('Settings has no way to the engine of Lumen', async (t) => {
@@ -189,7 +230,7 @@ test('each view answers only at its own addresses', async (t) => {
     assert.deepEqual(await apps.ask('look.state'), refused, to);
     assert.deepEqual(await apps.ask('settings.facts'), refused, to);
   }
-  apps.goTo('/notes');
+  apps.goTo('/tools');
   assert.deepEqual(await apps.ask('look.state'), { ok: true, value: null });
   assert.deepEqual(reached, ['look.state']);
   // Before it even says that it moved, the address counts.
@@ -426,6 +467,21 @@ test('Lumen Settings keeps one project until clear, lock or document replacement
   await read('four');
 });
 
+test('Settings asks the account only for somebody who is signed in for certain, and never offline', async () => {
+  const { hasNoProfile } = await import('../src/main/settings/profile.ts');
+  const apps = (signedIn: boolean | null, offline = false) => ({
+    isSignedIn: () => signedIn,
+    isOffline: () => offline,
+  });
+  assert.equal(hasNoProfile(apps(true), 'anna'), false);
+  for (const signedIn of [false, null])
+    assert.equal(hasNoProfile(apps(signedIn), 'anna'), true);
+  assert.equal(hasNoProfile(apps(true, true), 'anna'), true);
+  for (const nobody of [null, undefined])
+    assert.equal(hasNoProfile(apps(true), nobody), true);
+  assert.equal(hasNoProfile(undefined, 'anna'), true);
+});
+
 test('Settings profile returns only the current name and email, never a late answer', async () => {
   const { profileTable } = await import('../src/main/settings/profile.ts');
   let person = 'anna';
@@ -463,6 +519,17 @@ test('Settings profile returns only the current name and email, never a late ans
     ok: true,
     value: { name: 'Anna', email: 'a@example.invalid' },
   });
+  assert.deepEqual(
+    await table.run('settings.publicProfile', {}, () => true, {
+      project: null,
+      isCurrent: () => true,
+    }),
+    {
+      ok: true,
+      value: { name: 'Anna', handle: '', bio: 'private', picture: '' },
+    }
+  );
+  requests -= 1;
   assert.equal((await ask({ person: 'ben' })).ok, false);
   offline = true;
   assert.equal((await ask()).ok, false);
@@ -480,6 +547,76 @@ test('Settings profile returns only the current name and email, never a late ans
   assert.equal(requests, 3);
 });
 
+test('Settings carries the skill ticket across IPC calls only until the next clear or lock', async (t) => {
+  const { skillsTable } = await import('../src/main/skills/table.ts');
+  const engine = {
+    origin: 'http://localhost',
+    secret: 'synthetic',
+    contract: nativeContract,
+  };
+  let writes = 0;
+  let notices = 0;
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (_url: unknown, init?: RequestInit) => {
+      if (init?.method === 'PUT') writes++;
+      return Response.json({
+        revision: (writes ? 'b' : 'a').repeat(32),
+        builtinOff: writes ? ['meeting'] : [],
+      });
+    }
+  );
+  const skills = skillsTable(
+    {
+      engine: () => engine,
+      isOpen: () => true,
+      turn: () => () => true,
+      start: async () => assert.fail('unexpected start'),
+      project: async () => 'one',
+      maySend: async () => true,
+    },
+    () => {
+      notices++;
+    }
+  );
+  const settings = await aView(
+    t,
+    'settings',
+    createOwnCalls([skills], () => true),
+    '/settings/skills'
+  );
+  const { contents } = settings;
+  const ask = (name: string, value: object) =>
+    contents.ipc.handlers.get('pages:own')!(
+      { senderFrame: contents.mainFrame },
+      name,
+      value
+    ) as Promise<{ ok: boolean; value: { ticket: string; off: string[] } }>;
+  const list = async () => {
+    const result = await ask('skills.list', {});
+    assert.ok(result.ok);
+    return result.value.ticket;
+  };
+  const save = (ticket: string) => {
+    settings.press();
+    return ask('skills.set', { ticket, skill: 'meeting', enabled: false });
+  };
+  const first = await list();
+  settings.view.send('pages:clear', 'account');
+  assert.deepEqual(await save(first), refused);
+  const second = await list();
+  setLocked(true);
+  setLocked(false);
+  assert.deepEqual(await save(second), refused);
+  const saved = await save(await list());
+  assert.ok(saved.ok);
+  assert.deepEqual(saved.value.off, ['meeting']);
+  assert.deepEqual((await ask('skills.list', {})).value.off, ['meeting']);
+  assert.equal(writes, 1);
+  assert.equal(notices, 1);
+});
+
 test('only local Settings routes may request the engine', async (t) => {
   const { calls, reached } = theCalls();
   const settings = await aView(t, 'settings', calls);
@@ -488,14 +625,27 @@ test('only local Settings routes may request the engine', async (t) => {
     assert.deepEqual(await settings.ask('settings.startEngine'), refused);
   }
   assert.deepEqual(reached, []);
+  // Read the pages from their own source, so a new one can't be left out.
+  const folder = new URL('../pages/src/ui/app/settings/', import.meta.url);
+  const source = (file: string) => readFileSync(new URL(file, folder), 'utf8');
+  const users = readdirSync(folder).filter((file) =>
+    source(file).includes('<LocalSection')
+  );
+  assert.deepEqual(users.sort(), [
+    'api-keys.tsx',
+    'built-pages.tsx',
+    'models.tsx',
+  ]);
+  const built = [
+    ...source('built-pages.tsx').matchAll(/id === '([a-z-]+)' \|\|/g),
+  ];
+  const last = /id === 'lumen-memory'\n/.test(source('built-pages.tsx'));
+  assert.ok(built.length >= 7 && last);
   for (const part of [
     'models',
+    'api-keys',
     'lumen-memory',
-    'projects',
-    'datasets',
-    'data',
-    'history',
-    'profile',
+    ...built.map((found) => found[1]),
   ]) {
     settings.goTo('/settings/' + part);
     assert.deepEqual(await settings.ask('settings.startEngine'), {

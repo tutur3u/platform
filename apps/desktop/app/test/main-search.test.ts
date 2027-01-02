@@ -9,7 +9,7 @@ import {
   powerMonitor,
   seen,
 } from './fake-electron.ts';
-import { BUILD, startWithPages } from './news-help.ts';
+import { BUILD, startWithTasks } from './news-help.ts';
 
 type Item = { label?: string; submenu?: Item[]; click?: () => void };
 /** Stands in no text of the app, so any file that has it got it from the box. */
@@ -34,7 +34,7 @@ test('the box searches the planner, and the lock ends it with all it knew', asyn
   for (const way of ['log', 'warn', 'error', 'info'] as const)
     t.mock.method(console, way, (...given: unknown[]) => said.push(...given));
   let folder = '';
-  const { places } = await startWithPages(t, (at) => {
+  const { places } = await startWithTasks(t, (at) => {
     folder = at;
     writeFileSync(join(at, 'started'), '');
     writeFileSync(join(at, 'labs.json'), '{"search":true}');

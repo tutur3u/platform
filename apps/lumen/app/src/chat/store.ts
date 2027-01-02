@@ -20,6 +20,7 @@ import { endTags, forgetGoneTags, tagsAgain, tagsUsed } from '../chat-tags/note'
 import type { SentTag } from '../chat-tags/sent';
 import { copyChat, originOf } from './copy';
 import { drafts } from './drafts';
+import { keepAnswer } from './kept';
 import { recalledNames } from './given';
 import { leftOutNames } from './left-out';
 import { checkChat } from './observation';
@@ -364,10 +365,10 @@ export class ChatStore {
   }
 
   append(id: string, input: Omit<ChatTurn, 'id' | 'createdAt' | 'priorReceipts' | 'learnOnSend' | 'hasLearningReceipt'>,
-    submission?: { observed: ChatObservation; replace?: string; erasures?: string }, submittedMode: LearningMode = this.learningMode()) {
+    submission?: { observed?: ChatObservation; replace?: string; erasures?: string }, submittedMode: LearningMode = this.learningMode()) {
     if (!input.question.trim()) throw new LumenError('invalid_request');
     const detail = this.db.transaction(() => {
-      if (submission) checkChat(this.store, id, submission.observed);
+      if (submission?.observed) checkChat(this.store, id, submission.observed);
       // The answer may repeat a record that was deleted for good while it was written.
       if (submission?.erasures !== undefined && submission.erasures !== this.store.erasures) throw new LumenError('chat_stale', 409);
       const replace = submission?.replace;
@@ -433,6 +434,11 @@ export class ChatStore {
     }).immediate();
     drafts(this.store).delete(id);
     return detail;
+  }
+
+  /** An answer that the desktop app got itself. */
+  keepAnswer(id: string, body: unknown) {
+    return keepAnswer(this.store, this, id, body);
   }
 
   /** Clear replaced messages, keeping applied work addressable by its original turn and item IDs. */

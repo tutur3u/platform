@@ -39,7 +39,12 @@ export function receiptText(
     .join('\n');
 }
 
-export function Receipt(props: { invoice: InvoiceDetails; childName: string }) {
+export function Receipt(props: {
+  invoice: InvoiceDetails;
+  childName: string;
+  /** The sample family: what is shared has to say so itself. */
+  demo: boolean;
+}) {
   const { t, language } = useStrings();
   const { colors } = useBrandTheme();
   const { invoice, childName } = props;
@@ -110,7 +115,8 @@ export function Receipt(props: { invoice: InvoiceDetails; childName: string }) {
         mode="outlined"
         icon="share"
         onPress={() => {
-          const message = receiptText(t, language, invoice, childName);
+          const text = receiptText(t, language, invoice, childName);
+          const message = props.demo ? `${t('sampleNotice')}\n\n${text}` : text;
           void Share.share({ message }).catch(() => undefined);
         }}
       >

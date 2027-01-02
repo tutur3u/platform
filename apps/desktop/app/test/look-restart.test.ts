@@ -130,7 +130,7 @@ test('the choices of icons are with or without the badge', async (t) => {
 
 test('each app leaves the Dock alone until somebody chooses another icon', async (t) => {
   for (const [channel, set, packed] of [
-    ['', 'standard', 'night-sky'],
+    ['', 'standard', 'light'],
     ['Nightly', 'nightly', 'night-sky'],
     ['Canary', 'canary', 'neon'],
     ['Dev', 'plain', 'blueprint'],
@@ -166,6 +166,13 @@ test('what an app only came with is no choice', async (t) => {
     ...['night-sky', false],
   ]);
   assert.deepEqual(await saved('Dev', 'plain', came), ['blueprint', null]);
+  // Stable once came with the icon of Nightly.
+  const old = { icon: 'night-sky' };
+  assert.deepEqual((await saved('', 'standard', old))[0], 'light');
+  assert.deepEqual(
+    (await saved('', 'standard', { ...old, iconChosen: true }))[0],
+    'night-sky'
+  );
   // Somebody chose these.
   assert.deepEqual(
     await saved('Nightly', 'nightly', { ...came, badgeChosen: true }),
@@ -256,4 +263,80 @@ test('the rows of apps in the sidebar stay after a restart', async (t) => {
   // A number that no version offers is as good as none.
   writeFileSync(join(root, 'look.json'), JSON.stringify({ appRows: 9 }));
   assert.equal((await opened(root).state()).appRows, 2);
+});
+
+/** An app with a packed icon that macOS draws when the test says so. */
+function drawing(t: test.TestContext) {
+  const root = folder(t);
+  icons(root, 'plain');
+  const dock: unknown[] = [];
+  const waiting: PromiseWithResolvers<{ drawn: true } | null>[] = [];
+  const icon = createAppIcon<{ drawn: true }>({
+    product: 'Tuturuuu (Dev)',
+    platform: 'darwin',
+    dock: {
+      setIcon: (picture) =>
+        void dock.push(
+          typeof picture === 'string' ? picture.split('/').at(-1) : picture
+        ),
+    },
+    drawn: () => {
+      const next = Promise.withResolvers<{ drawn: true } | null>();
+      waiting.push(next);
+      return next.promise;
+    },
+    folder: pathToFileURL(`${join(root, 'icons')}/`),
+  });
+  assert.ok(icon);
+  const settled = () => new Promise((done) => setImmediate(done));
+  return { icon, dock, waiting, settled };
+}
+const DRAWN = { drawn: true } as const;
+
+test('the Dock gets the packed icon of this build at the start', async (t) => {
+  const { icon, dock, waiting, settled } = drawing(t);
+  icon.show(icon.packed, false);
+  assert.deepEqual(dock, []);
+  waiting[0]?.resolve(DRAWN);
+  await settled();
+  assert.deepEqual(dock, [DRAWN]);
+  // A change of the theme shows the same icon again and asks for nothing.
+  icon.show(icon.packed, false);
+  await settled();
+  assert.deepEqual([dock.length, waiting.length], [1, 1]);
+
+  icon.show('tet', false);
+  icon.show(icon.packed, false);
+  assert.deepEqual(dock, [DRAWN, 'tet.png', null]);
+  waiting[1]?.resolve(DRAWN);
+  await settled();
+  assert.deepEqual(dock, [DRAWN, 'tet.png', null, DRAWN]);
+});
+
+test('a chosen icon is not covered by a late packed one', async (t) => {
+  const { icon, dock, waiting, settled } = drawing(t);
+  icon.show(icon.packed, false);
+  icon.show('tet', false);
+  waiting[0]?.resolve(DRAWN);
+  await settled();
+  assert.deepEqual(dock, ['tet.png']);
+
+  const next = drawing(t);
+  next.icon.show('tet', false);
+  await next.settled();
+  assert.deepEqual([next.dock, next.waiting.length], [['tet.png'], 0]);
+});
+
+test('without a drawn icon the Dock keeps the packed one', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { icon, dock, waiting, settled } = drawing(t);
+  icon.show(icon.packed, false);
+  waiting[0]?.reject(new Error('macOS did not draw it'));
+  await settled();
+  assert.deepEqual([dock, warn.mock.callCount()], [[], 1]);
+  icon.show('tet', false);
+  icon.show(icon.packed, false);
+  waiting[1]?.resolve(null);
+  await settled();
+  assert.deepEqual(dock, ['tet.png', null]);
 });

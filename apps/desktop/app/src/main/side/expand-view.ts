@@ -14,11 +14,13 @@ export const EXPAND_ROOM = LEFT + SIZE + LEFT;
 
 const page = (icon: string) =>
   partPage(
-    `button { all: unset; display: grid; place-items: center; width: ${SIZE}px; height: ${SIZE}px; border-radius: 8px; color: var(--muted-foreground); cursor: var(--control-cursor, pointer); }
+    `body[data-row] { display: flex; gap: ${LEFT}px; align-items: center; padding-inline: ${LEFT}px; height: ${TOP_ROOM}px; background: var(--background); box-shadow: inset 0 -1px var(--border); color: var(--foreground); app-region: drag; }
+strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 600; }
+button { all: unset; app-region: no-drag; flex: none; display: grid; place-items: center; width: ${SIZE}px; height: ${SIZE}px; border-radius: 8px; color: var(--muted-foreground); cursor: var(--control-cursor, pointer); }
 button:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); color: var(--foreground); }
 button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; color: var(--foreground); }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }`,
-    `<button type="button" aria-expanded="false">${icon}</button>`
+    `<button type="button" aria-expanded="false">${icon}</button><strong></strong>`
   );
 
 type Options = {
@@ -32,6 +34,7 @@ type Options = {
   leave(isBack: boolean): void;
   /** It had the keyboard and is gone. */
   lost(): void;
+  failed(): void;
 };
 
 /** Opens the folded sidebar from the top bar of the page, before its title. */
@@ -44,6 +47,8 @@ export class ExpandView {
   #wantsFocus = false;
   #at: Rectangle = { x: 0, y: 0, width: SIZE, height: SIZE };
 
+  #title: (() => string) | null = null;
+
   constructor(options: Options) {
     this.#options = options;
   }
@@ -54,12 +59,19 @@ export class ExpandView {
   }
 
   /** `edge` is where the page begins. Null: the button is not there. */
-  place(edge: number | null): void {
+  place(
+    edge: number | null,
+    row: { width: number; title(): string } | null = null
+  ): void {
     if (edge === null) return this.#hide();
     this.#view ??= this.#make();
     const y = (TOP_ROOM - SIZE) / 2;
     this.#at = { x: edge + LEFT, y, width: SIZE, height: SIZE };
-    this.#view.setBounds(this.#at);
+    this.#title = row?.title ?? null;
+    this.#view.setBounds(
+      row ? { x: edge, y: 0, width: row.width, height: TOP_ROOM } : this.#at
+    );
+    this.draw();
     if (this.#isShown) return;
     this.#isShown = true;
     this.#options.stage.addChildView(this.#view);
@@ -85,7 +97,12 @@ export class ExpandView {
   draw(): void {
     const contents = this.#view?.webContents;
     if (!this.#isReady || !contents || contents.isDestroyed()) return;
-    contents.send('expand:state', this.#options.label(), partLook());
+    contents.send(
+      'expand:state',
+      this.#options.label(),
+      partLook(),
+      this.#title?.() ?? null
+    );
   }
 
   close(): void {
@@ -138,9 +155,11 @@ export class ExpandView {
     contents.on('render-process-gone', () => {
       if (this.#view !== view) return;
       this.#stop?.();
+      this.#stop = undefined;
       this.#hide();
       this.#view = null;
       if (!contents.isDestroyed()) contents.close();
+      this.#options.failed();
     });
     const stops = [onColours, onLanguage].map((on) => on(() => this.draw()));
     this.#stop = () => {

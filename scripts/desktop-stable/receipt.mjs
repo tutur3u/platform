@@ -12,8 +12,8 @@ import {
   requestFrom,
   SUCCESSOR,
 } from './contract.mjs';
-import { engine } from './engine-pin.mjs';
-import { fixesNow } from './fixes.mjs';
+import { engine } from './engine.mjs';
+import { APP_TREE } from './release-source.mjs';
 import { SEALED } from './transport.mjs';
 
 const SUM = /^[a-f0-9]{64}$/u;
@@ -34,8 +34,8 @@ export function receiptFrom(env, { repeat = false } = {}) {
     schema: 1,
     app: PUBLIC.id,
     ...request,
-    // The commit in `source` with this patch is exactly this app.
-    fixes: fixesNow(),
+    // The app in the commit `source`.
+    app_tree: APP_TREE,
     migrationCheck: 'skipped-desktop-no-server-database-change',
     run: env.GITHUB_RUN_ID,
     engine: {
@@ -63,9 +63,9 @@ export function receiptFrom(env, { repeat = false } = {}) {
     published: false,
     needed_before_publishing: [
       repeat
-        ? 'a successful repeat with all six trials and this receipt'
+        ? 'a successful repeat with all eight trials and this receipt'
         : 'a green deletion of the private files',
-      'licence clearance',
+      'the licence check',
       'word for this version',
     ],
   };

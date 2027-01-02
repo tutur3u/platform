@@ -4,6 +4,10 @@ import { InternalApiError, parseInternalApiError } from './internal-api-error';
 export const ACCOUNT_DELETION_LAST_MANAGER_CODE =
   'ACCOUNT_DELETION_LAST_MANAGER';
 
+/** What is open in the billing of a workspace can only be ended by support. */
+export const ACCOUNT_DELETION_BILLING_OPEN_CODE =
+  'ACCOUNT_DELETION_BILLING_OPEN';
+
 export interface AccountDeletionLastManagerWorkspace {
   id: string;
   name: string;
@@ -70,6 +74,8 @@ async function parseAccountDeleteError(response: Response) {
 
 export interface AccountDeleteBlockingWorkspace {
   memberCount: number;
+  /** Billing can't end what is open here, so support has to. */
+  needsSupport?: boolean;
   tier: string;
   wsId: string;
   wsName: string;
@@ -84,6 +90,8 @@ export interface AccountDeletePrecheckResponse {
   blockingWorkspaces: AccountDeleteBlockingWorkspace[];
   canDelete: boolean;
   cleanupSummary: AccountDeleteCleanupSummary;
+  /** The account reads about a child in the EASY parent app. */
+  endsParentAccess?: boolean;
   lastManagerWorkspaces?: AccountDeletionLastManagerWorkspace[];
 }
 

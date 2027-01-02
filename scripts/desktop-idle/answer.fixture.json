@@ -1,0 +1,19 @@
+{
+  "done": {
+    "chat": "one",
+    "run": "first",
+    "state": "done",
+    "question": "",
+    "provider": "ollama",
+    "model": "made-up:1b"
+  },
+  "detail": {
+    "thread": { "id": "one" },
+    "turns": [
+      {
+        "question": "How much rice is in stock?",
+        "answer": "We have 12 kilos of rice."
+      }
+    ]
+  }
+}

@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AI_STUDIO_BASE_URL } from './developer-docs/snippets';

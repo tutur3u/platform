@@ -1,4 +1,6 @@
 import type { SupabaseClient, SupabaseUser } from '@tuturuuu/supabase';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
@@ -9,6 +11,9 @@ export type TaskShareAccessResult =
   | {
       success: true;
       data: {
+        /** Server access, for what the checks above allow. */
+        sbAdmin: TypedSupabaseClient;
+        boardId: string;
         supabase: SupabaseClient;
         user: SupabaseUser;
         normalizedWsId: string;
@@ -68,8 +73,10 @@ export async function verifyTaskShareAccess(
     };
   }
 
-  // Verify task belongs to workspace
-  const { data: task, error: taskError } = await supabase
+  // Tasks are read with server access for every kind of session. Membership is
+  // settled above, and the task must sit on a board of that workspace.
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const { data: task, error: taskError } = await sbAdmin
     .from('tasks')
     .select(
       `
@@ -77,6 +84,7 @@ export async function verifyTaskShareAccess(
       task_lists!inner (
         id,
         workspace_boards!inner (
+          id,
           ws_id
         )
       )
@@ -95,7 +103,8 @@ export async function verifyTaskShareAccess(
     };
   }
 
-  if (!task || task.task_lists?.workspace_boards?.ws_id !== normalizedWsId) {
+  const board = task?.task_lists?.workspace_boards;
+  if (!board || board.ws_id !== normalizedWsId) {
     return {
       success: false,
       response: NextResponse.json(
@@ -107,7 +116,14 @@ export async function verifyTaskShareAccess(
 
   return {
     success: true,
-    data: { supabase, user, normalizedWsId, taskId },
+    data: {
+      boardId: board.id,
+      normalizedWsId,
+      sbAdmin,
+      supabase,
+      taskId,
+      user,
+    },
   };
 }
 

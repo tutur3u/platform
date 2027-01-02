@@ -21,7 +21,7 @@ type SessionsDeps = CliSessionFetchDeps & {
   stdout?: Pick<NodeJS.WriteStream, 'write'>;
 };
 
-const SESSION_ID_PATTERN =
+export const SESSION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 function formatTime(value: string | null) {
@@ -105,6 +105,10 @@ async function revokeSession(
     );
     throw new Error(message);
   }
+  return readSessionRevocation(response);
+}
+
+export async function readSessionRevocation(response: Response) {
   return (await response.json()) as { revoked: boolean; sessionId: string };
 }
 

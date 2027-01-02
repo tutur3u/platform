@@ -56,6 +56,39 @@ test('the Tasks writer admits only its protected exact main dispatch', () => {
   }
 });
 
+test('Tasks preview leaves time in the same coordinator grant for activation', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'tasks-preview-grant-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const stateFile = join(directory, 'lease.json');
+  const fence = tasksReleaseFence(
+    { ...dispatch, DC_STATE_FILE: stateFile },
+    source
+  );
+  const grant = {
+    jobId: 'deployment',
+    attemptId: 'attempt',
+    epoch: 1,
+    workerId: 'tuturuuu-tasks',
+    targetLockId: 'tasks:production:default',
+    leaseDeadline: new Date(180_000).toISOString(),
+  };
+  writeFileSync(
+    stateFile,
+    JSON.stringify({ deploymentId: grant.jobId, grant })
+  );
+  assert.equal(fence.previewTimeRemaining(60_000), 30_000);
+  assert.equal(fence.previewTimeRemaining(100_000), 0);
+
+  const renewed = { ...grant, leaseDeadline: new Date(360_000).toISOString() };
+  writeFileSync(`${stateFile}.renewal`, JSON.stringify(renewed));
+  assert.equal(fence.previewTimeRemaining(60_000), 210_000);
+  writeFileSync(
+    `${stateFile}.renewal`,
+    JSON.stringify({ ...renewed, epoch: 2 })
+  );
+  assert.equal(fence.previewTimeRemaining(60_000), 30_000);
+});
+
 test('Tasks admission rejects a downgrade before capturing a release receipt', async () => {
   const previousSha = 'b'.repeat(40);
   const check = (status) =>
@@ -309,6 +342,43 @@ test('Tasks forward effects require a clean lease child and the exact main ref',
   denied = true;
   assert.throws(() => fence.forward(), /Lease denied/u);
   assert.deepEqual(calls, ['lease']);
+});
+
+test('only an opted-in release-tag forward check gets the job read token', () => {
+  const tag = `refs/tags/release/tasks/${source.slice(0, 12)}`;
+  const tagged = {
+    ...dispatch,
+    GITHUB_REF: tag,
+    GITHUB_WORKFLOW_REF: `tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@${tag}`,
+    GH_TOKEN: 'fixture-gh',
+    DC_RELEASE_READ_TOKEN: 'true',
+    CLOUDFLARE_API_TOKEN: 'fixture-cf',
+  };
+  const seen = (env) => {
+    const calls = [];
+    const fence = tasksReleaseFence(env, source, {
+      exec: (_command, [, phase], options) => {
+        assert.equal(options.env.CLOUDFLARE_API_TOKEN, undefined);
+        calls.push([phase, options.env.GH_TOKEN]);
+      },
+    });
+    fence.lease();
+    fence.recovery();
+    return calls;
+  };
+  const without = [
+    ['check', undefined],
+    ['check-tasks-recovery', undefined],
+  ];
+  assert.deepEqual(seen(tagged), [['check', 'fixture-gh'], without[1]]);
+  assert.deepEqual(
+    seen({ ...tagged, DC_RELEASE_READ_TOKEN: undefined }),
+    without
+  );
+  assert.deepEqual(
+    seen({ ...dispatch, GH_TOKEN: 'x', DC_RELEASE_READ_TOKEN: 'true' }),
+    without
+  );
 });
 
 test('the Tasks publisher wires the guarded upload and keeps recovery off the main pin', () => {

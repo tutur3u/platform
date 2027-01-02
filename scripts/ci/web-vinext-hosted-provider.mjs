@@ -20,6 +20,10 @@ import {
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
 import { ACCOUNT, buildConfig } from './web-vinext-hosted-config.mjs';
+import {
+  admitParentStaging,
+  parentStagingInput,
+} from './web-parent-staging-lists.mjs';
 import { admitWebSso, webSsoInput } from './web-sso-bindings.mjs';
 import { assertLeftoverSource } from './web-vinext-hosted-accept-chain.mjs';
 import { baselineSha } from './web-vinext-hosted-secret-baseline.mjs';
@@ -105,6 +109,7 @@ export function cloudflareProvider({
   operatorBaseline,
   interruptedOf = interruptedPublish,
   ssoInput = webSsoInput(process.env),
+  parentStaging = parentStagingInput(process.env),
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -268,6 +273,12 @@ export function cloudflareProvider({
     };
     const sso = admitWebSso(target, current.resources.bindings, ssoInput);
     if (sso) before.sso = sso.bindings;
+    const lists = admitParentStaging(
+      family,
+      [current, projected],
+      parentStaging
+    );
+    if (lists) before.parentStaging = lists.bindings;
     return {
       ...before,
       config: buildConfig(target, before, worker(family)),
@@ -300,12 +311,17 @@ export function cloudflareProvider({
     const ledger = join(folder, 'upload.ledger');
     const retryBlocked = `${ledger}.retry-blocked`;
     writeFileSync(config, JSON.stringify(before.config), { mode: 0o600 });
-    const secrets = admitWebSso(
-      target,
-      before.version.resources.bindings,
-      ssoInput
-    )?.secrets;
-    const secretsFile = secrets && join(folder, 'upload.secrets.json');
+    const secrets = {
+      ...admitWebSso(target, before.version.resources.bindings, ssoInput)
+        ?.secrets,
+      ...admitParentStaging(
+        target.family,
+        [before.version, before.projected ?? before.version],
+        parentStaging
+      )?.secrets,
+    };
+    const secretsFile =
+      Object.keys(secrets).length > 0 && join(folder, 'upload.secrets.json');
     if (secretsFile)
       writeFileSync(secretsFile, JSON.stringify(secrets), { mode: 0o600 });
     const guard = fileURLToPath(

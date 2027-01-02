@@ -146,7 +146,10 @@ for (const [file, label, reason] of [
     const passed = () => evaluateExpression(job.steps[0].env.PASSED, { needs });
     Object.assign(plan, { decision: 'true', run: 'true', uncertain: 'false' });
     if (types) inner.outputs.compile = 'success';
-    else needs.changes.outputs.code = 'true';
+    else {
+      needs.changes.outputs.code = 'true';
+      for (let i = 0; i < 6; i++) inner.outputs[`shard${i}`] = 'passed';
+    }
     assert.equal(passed(), true);
     for (const [id, dependency] of Object.entries(needs)) {
       for (const result of ['skipped', 'cancelled', 'failure', '']) {

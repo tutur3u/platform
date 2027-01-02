@@ -113,12 +113,16 @@ test('finds the protocol link among launch arguments', () => {
 });
 
 test('only first-party Lumen shortcuts name a local page, never team Chat', () => {
-  for (const path of ['/lumen', '/vi/research/', '/desktop/lab?from=apps'])
+  for (const path of [
+    ...['/lumen', '/vi/research/', '/desktop/lab?from=apps'],
+    ...['/mira', '/vi/rewise', '/mira?source=sidebar-apps'],
+  ])
     assert.equal(localDestination(open(path) ?? ''), 'lumen');
   for (const url of [
     'https://example.org/lumen',
     'https://tuturuuu.com/chat',
     'https://tuturuuu.com/tasks/lumen',
+    'https://tuturuuu.com/rewise/personal/c/1',
   ])
     assert.equal(localDestination(url), null);
 });

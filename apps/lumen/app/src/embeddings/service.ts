@@ -517,7 +517,7 @@ export class EmbeddingService {
           // Off, another model or another address was saved while Ollama was asked where the model runs.
           if (!this.agreed(config)) { givenUp = true; throw new LumenError('embeddings_waiting', 409); }
           still();
-        }, this.here);
+        }, this.here, !asks);
       this.failures.delete(configKey(config));
       if (this.missed?.key === configKey(config)) this.missed = undefined;
       if (purpose === 'query') this.keeper.resume();

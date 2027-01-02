@@ -29,6 +29,8 @@ const refreshMs = 12 * 60 * 60 * 1000;
 const snapshotFile = path.join('.turbo', 'snapshot-main', 'snapshot.json');
 // Uploaded by turbo-snapshot-watch.js after a contradiction, for seven days.
 const contradiction = 'turbo-watch-type-check-stop';
+const notStopped =
+  '::error title=Machines not stopped::The shared cache did not record the stop. If machines read it, switch its Worker off now (turbo-remote-cache.mdx).';
 const access = [
   'SNAPSHOT_ACCESS_ID',
   'SNAPSHOT_ACCESS_SECRET',
@@ -179,14 +181,19 @@ async function main(env, command) {
       console.log('Shared cache: machines are stopped.');
       return;
     }
-    console.log(
-      '::error title=Machines not stopped::The shared cache did not record the stop. If machines read it, switch its Worker off now (turbo-remote-cache.mdx).'
-    );
+    console.log(notStopped);
     process.exitCode = 1;
   } else throw new Error('Unknown command');
 }
 
 if (require.main === module)
-  main(process.env, process.argv[2]).catch(() =>
-    console.log('::warning title=Shared cache::Unavailable. Nothing written.')
-  );
+  main(process.env, process.argv[2]).catch(() => {
+    // A writer that fails may stay quiet; a stop that fails must not.
+    if (process.argv[2] === 'stop') {
+      console.log(notStopped);
+      process.exitCode = 1;
+    } else
+      console.log(
+        '::warning title=Shared cache::Unavailable. Nothing written.'
+      );
+  });

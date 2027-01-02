@@ -20,8 +20,6 @@ import {
   useState,
 } from 'react';
 import { useI18n } from '../../i18n';
-import { slides } from '../../lib/sliding-mark';
-import { AppSymbol } from '../../routes/apps/app-logo';
 import { onGo } from '../../this-mac';
 import { usePlace } from '../place';
 import { BuiltPages } from './built-pages';
@@ -34,16 +32,10 @@ import {
   settingsHere,
 } from './list';
 import { closeSettings, useAppFacts, useAppLock, useMacNews } from './mac-api';
+import { SettingsNavigation } from './navigation';
 import { preparePages } from './page-module';
-import { useProfile } from './profile-query';
+import { isOfAccount, useAccountAhead } from './profile-query';
 import { leadsToSearch } from './slash';
-
-const Mark = ({ place }: { place: SettingsPlace }) =>
-  place.group === 'apps' ? (
-    <AppSymbol app={place.app} className="size-4 text-muted-foreground" />
-  ) : (
-    <place.icon aria-hidden="true" />
-  );
 
 function Close({ className }: { className?: string }) {
   const { t } = useI18n();
@@ -78,7 +70,7 @@ export function SettingsDialog() {
   const facts = useAppFacts();
   const lock = useAppLock();
   useMacNews();
-  useProfile();
+  useAccountAhead();
   const [query, setQuery] = useState('');
   // A narrow window shows one of the two: the list, or the page picked from it.
   const [pane, setPane] = useState<'nav' | 'content'>('content');
@@ -109,9 +101,7 @@ export function SettingsDialog() {
     predicate: (query) =>
       query.state.status === 'pending' &&
       query.getObserversCount() > 0 &&
-      !(
-        query.queryKey[0] === 'settings-mac' && query.queryKey[1] === 'profile'
-      ),
+      !isOfAccount(query.queryKey),
   });
   const isWaiting =
     modules.isPending || !isKnown || shown !== place || asking > 0;
@@ -221,50 +211,19 @@ export function SettingsDialog() {
             {/* A narrow window has only the list here, without the bar. */}
             <Close className="settings-shell-nav-close" />
           </div>
-          <nav
-            aria-label={t('place.settings')}
-            className="settings-shell-groups"
-            ref={slides}
+          <SettingsNavigation
+            groups={isKnown ? groups : []}
+            place={place}
+            isSearching={query.trim() !== ''}
+            id={searchId}
+            choose={choose}
           >
-            {isKnown &&
-              groups.map((group) => (
-                <div
-                  key={group.id}
-                  role="group"
-                  aria-labelledby={`${searchId}-${group.id}`}
-                  className="settings-shell-group"
-                >
-                  <p
-                    id={`${searchId}-${group.id}`}
-                    className="settings-shell-group-label"
-                  >
-                    {t(group.name)}
-                  </p>
-                  <ul>
-                    {group.places.map((entry) => (
-                      <li key={entry.id}>
-                        <button
-                          type="button"
-                          className="settings-shell-item"
-                          data-slot="sidebar-menu-button"
-                          data-active={entry === place}
-                          aria-current={entry === place ? 'page' : undefined}
-                          onClick={() => choose(entry)}
-                        >
-                          <Mark place={entry} />
-                          <span className="min-w-0">{t(entry.name)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
             {isKnown && groups.length === 0 && (
               <p className="settings-shell-empty" role="status">
                 {t('settings.searchEmpty')}
               </p>
             )}
-          </nav>
+          </SettingsNavigation>
         </aside>
         <section
           className="settings-shell-main"

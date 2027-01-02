@@ -68,9 +68,20 @@ the parent's Bearer token. Responses stay in memory and are cleared on child
 switch, sign-out, account change, authorization loss and any failed refresh. They
 load again whenever the parent returns to the app. The session lives in the iOS
 keychain or Android keystore, and the first launch after an iOS reinstall removes
-the earlier one. If the server is
-unreachable when an expired session needs a refresh, the app keeps the session
-and loads no data until the refresh succeeds.
+the earlier one. The app opens a stored session only if its token belongs to the
+stored account, and refreshes an expired one before the first screen. If the
+server is unreachable then, the app keeps the session and loads no data until the
+refresh succeeds.
+
+Signing in ends any earlier session first and accepts only a session of the
+account that signed in. An answer that arrives after a sign-out or another
+sign-in opens nothing, and its session is ended. A sign-out that finds no stored
+session is not reported as confirmed. `test/account-switch.test.ts` covers this.
+
+Answers are never cached, and requests neither follow redirects nor send or keep
+cookies. `plugins/with-uncached-requests.js` sets this up on iOS and
+`plugins/with-requests-sent-once.js` on Android, where a request with a body is
+also never repeated by the network library.
 
 Alerts carry only the type of update. The phone's token goes to the parent API
 after the parent turns alerts on, and is removed at sign-out.
@@ -95,7 +106,17 @@ anything.
 
 `EASY_ANDROID_SAMPLE=true` compiles the offline app with one made-up family.
 `distribution/check-android-entry.sh` keeps it apart from the connected app.
-The sample app belongs in internal testing only.
+The sample app belongs in internal testing only. The build scripts set
+`EASY_SAMPLE=true` for it and for the iPhone preview, so `app.config.ts` leaves
+out every server address and key. `distribution/check-embedded-config.js` refuses
+a sample app whose configuration or code still contains one.
+
+`EASY_STAFF_SAMPLE=true` compiles `staff.tsx`: the connected app, which can also
+show the same family from its sign-in page. It is for internal testers only and
+marks itself in its configuration. The sample runs on its own services, so it
+reaches no server, stored session or alert, and nothing chosen in it is stored.
+A build without this setting is for parents, and both checks refuse one that
+contains any of the family.
 
 The expected servers and public keys are in `distribution/identity.json`, not in
 the variables the build uses. A changed variable therefore cannot point a store

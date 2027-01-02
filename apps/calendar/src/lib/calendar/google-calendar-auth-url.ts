@@ -25,17 +25,22 @@ export function buildGoogleCalendarAuthUrl(args: {
   consent: boolean;
   loginHint?: string | null;
   accountId?: string;
+  nativeFlow?: { state: string; flowId: string; redirectUri: string };
 }) {
   const auth = new OAuth2Client({
     clientId: args.clientId,
     clientSecret: args.clientSecret,
-    redirectUri: resolveGoogleCalendarOAuthRedirectUri(args.request),
+    redirectUri:
+      args.nativeFlow?.redirectUri ??
+      resolveGoogleCalendarOAuthRedirectUri(args.request),
   });
-  const { nonce, state } = createCalendarOAuthState(
-    'google',
-    { userId: args.userId, wsId: args.wsId, accountId: args.accountId },
-    args.clientSecret
-  );
+  const { nonce, state } = args.nativeFlow
+    ? { nonce: args.nativeFlow.flowId, state: args.nativeFlow.state }
+    : createCalendarOAuthState(
+        'google',
+        { userId: args.userId, wsId: args.wsId, accountId: args.accountId },
+        args.clientSecret
+      );
   const { codeChallenge } = deriveCalendarOAuthPkce(
     'google',
     nonce,

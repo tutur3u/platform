@@ -17,6 +17,21 @@ const plan = (root, options = {}) =>
     ...options,
   });
 
+test('workflow settings start a generated build on pull requests only', () => {
+  const workflow = callerWorkflow({
+    app: 'demo',
+    rootHost: 'demo.example',
+    packageName: '@tuturuuu/demo',
+    closure: ['packages/ui'],
+    formatPaths: ['apps/demo/src'],
+    hasTestScript: true,
+  });
+  const [pullRequest, push] = workflow.split('\n  push:\n');
+  assert.match(pullRequest, /'tuturuuu\.ci\.ts',/u);
+  assert.doesNotMatch(push, /'tuturuuu\.ci\.ts',/u);
+  assert.match(push, /'tuturuuu\.ts',/u);
+});
+
 test('a fork builds Pay with the staging address Pay requires', () => {
   const { staging } = JSON.parse(
     fs.readFileSync(

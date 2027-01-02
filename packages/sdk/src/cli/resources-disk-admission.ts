@@ -9,6 +9,7 @@ import {
   diskOverrideAllowed,
   diskRecovery,
 } from './resources-disk-override';
+import { macCapacity, type MacCapacity } from './resources-macos-capacity';
 import type { AutoReclaimOutcome } from './storage-auto-reclaim';
 import {
   formatBytes,
@@ -95,7 +96,10 @@ const realHolds = async (env: NodeJS.ProcessEnv) => {
 export async function diskAdmission({
   cwd,
   env = process.env,
-  probe = probeVolume,
+  probe = async (path) => {
+    const physical = await probeVolume(path);
+    return { ...physical, ...(await macCapacity(path, physical.totalBytes)) };
+  },
   suggestions = async () =>
     (await import('./storage.js')).readSuggestionCache(storageHome(env)),
   reclaim = realReclaim,
@@ -103,7 +107,7 @@ export async function diskAdmission({
 }: {
   cwd: string;
   env?: NodeJS.ProcessEnv;
-  probe?: (path: string) => Promise<VolumeProbe>;
+  probe?: (path: string) => Promise<VolumeProbe & MacCapacity>;
   suggestions?: () => Promise<StorageAction[] | null>;
   reclaim?: Reclaimer;
   holds?: (env: NodeJS.ProcessEnv) => Promise<Hold[]>;
@@ -111,7 +115,7 @@ export async function diskAdmission({
   if (await diskOverrideAllowed(env))
     return { pressure: 'unknown', refuse: false, message: null };
   env = await resourceDiskEnvironment(env);
-  let volume: VolumeProbe;
+  let volume: VolumeProbe & MacCapacity;
   try {
     volume = await probe(cwd);
   } catch (error) {
@@ -142,6 +146,43 @@ export async function diskAdmission({
     ...env,
     TTR_STORAGE_MIN_FREE_PERCENT: env.TTR_STORAGE_MIN_FREE_PERCENT ?? '0',
   });
+  // Do not feed reclaimable bytes into storage accounting or auto-reclaim.
+  // A previous physical 50 GiB refusal must not latch this job behind the
+  // legacy 100 GiB recovery line. Explicit recovery limits still apply.
+  if (
+    volume.importantBytes !== undefined &&
+    (volume.importantBytes !== null ||
+      env.TTR_RESOURCES_WRITE_GIB !== undefined)
+  ) {
+    const initial = volume;
+    const decision = await diskGate(cwd, env, async () => initial);
+    if (volume.importantBytes !== null) {
+      if (!env.TTR_STORAGE_RECOVER_FREE?.trim())
+        thresholds.recover.minFreeBytes = thresholds.low.minFreeBytes;
+      const state = recordVolumeState(volume, thresholds, {
+        home: storageHome(env),
+        host: hostId(env),
+      });
+      if (state.state === 'low')
+        return {
+          pressure: 'critical',
+          refuse: true,
+          message: state.reasons.join('; '),
+        };
+      if (decision.admit)
+        return {
+          pressure: storagePressure(volume, thresholds.low).pressure,
+          refuse: false,
+          message: null,
+        };
+    }
+    if (!decision.admit)
+      return {
+        pressure: decision.unknown ? 'unknown' : 'critical',
+        refuse: true,
+        message: decision.reason,
+      };
+  }
   thresholds.low.minFreeBytes = Math.max(
     thresholds.low.minFreeBytes,
     floor * 1024 ** 3

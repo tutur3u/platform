@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
+  AppLogo,
   Banner,
   Dialog,
   EmptyState,
@@ -518,8 +519,7 @@ export function AppsOrderEditorSheet({
                 key={app.id}
                 testID={`apps-editor-pinned-${app.id}`}
                 title={app.name}
-                leadingIcon={app.icon}
-                leadingTone={app.tone ?? 'blue'}
+                leading={<AppLogo app={app.id} icon={app.icon} />}
                 divider={index < orderedPinnedApps.length - 1}
                 trailing={
                   allowEdit ? (
@@ -563,8 +563,7 @@ export function AppsOrderEditorSheet({
                   key={app.id}
                   testID={`apps-editor-row-${app.id}`}
                   title={app.name}
-                  leadingIcon={app.icon}
-                  leadingTone={app.tone ?? 'blue'}
+                  leading={<AppLogo app={app.id} icon={app.icon} />}
                   divider={index < group.items.length - 1}
                   trailing={
                     allowEdit ? (
@@ -618,8 +617,7 @@ export function AppsOrderEditorSheet({
                 key={app.id}
                 testID={`apps-editor-hidden-${app.id}`}
                 title={app.name}
-                leadingIcon={app.icon}
-                leadingTone="gray"
+                leading={<AppLogo app={app.id} icon={app.icon} />}
                 divider={index < hiddenApps.length - 1}
                 trailing={
                   allowEdit && onToggleAppHidden ? (

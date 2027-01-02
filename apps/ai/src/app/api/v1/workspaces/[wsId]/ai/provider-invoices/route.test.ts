@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   range: vi.fn(),
 }));
-vi.mock('next/server', () => ({ connection: async () => {} }));
+vi.mock('@tuturuuu/start-bridge/next/server', () => ({
+  connection: async () => {},
+}));
 vi.mock('@/lib/session-api', () => ({
   authorizeAiStudioWorkspaceRequest: mocks.authorize,
 }));

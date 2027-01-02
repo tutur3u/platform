@@ -33,6 +33,9 @@ export const models = {
   /** Opens a window of the app itself. The key never comes here. */
   addKey: (provider: KeyProvider, label: string) =>
     ask<{ id: string }>('keys.add', { provider, label }),
+  /** The old key stays until the new one is saved. */
+  replaceKey: (provider: KeyProvider, id: string, label: string) =>
+    ask<{ removed: boolean }>('keys.replace', { provider, id, label }),
   useKey: (provider: KeyProvider, id: string) =>
     ask<null>('keys.use', { provider, id }),
   renameKey: (provider: KeyProvider, id: string, label: string) =>
@@ -54,6 +57,12 @@ export const modelsQuery = queryOptions({
   staleTime: Number.POSITIVE_INFINITY,
   retry: false,
 });
+
+/**
+ * The last full list. While a new one is looked for, the choices stay as they
+ * were instead of leaving the page and coming back.
+ */
+export const LAST_MODELS = ['settings-mac', 'models-last'] as const;
 
 /** The words for a code, or null when the person said no themselves. */
 export function wordsFor(code: string): MessageKey | null {
@@ -77,7 +86,7 @@ export function freeName(
   return name(n);
 }
 
-const readAgain = (client: QueryClient) =>
+export const readModelsAgain = (client: QueryClient) =>
   client.invalidateQueries({ queryKey: modelsQuery.queryKey });
 
 /** One change at a time. Then the page reads again what is so. */
@@ -92,7 +101,7 @@ export function useChange() {
     setIsBusy(true);
     setProblem(null);
     const answer = await work();
-    await readAgain(client);
+    await readModelsAgain(client);
     setIsBusy(false);
     if (!('code' in answer)) return answer;
     setProblem(wordsFor(answer.code));

@@ -10,6 +10,7 @@ import {
   Trash2,
 } from '@tuturuuu/icons/lucide';
 import {
+  ACCOUNT_DELETION_BILLING_OPEN_CODE,
   type AccountDeletionLastManagerWorkspace,
   type AccountDeletePrecheckResponse,
   deleteCurrentUserAccount,
@@ -86,6 +87,8 @@ export default function DeleteAccountPage() {
         toast.error(t('delete-account-last-manager'));
       } else if (!(error instanceof InternalApiError)) {
         toast.error(t('delete-account-error'));
+      } else if (error.code === ACCOUNT_DELETION_BILLING_OPEN_CODE) {
+        toast.error(t('delete-account-billing-open'));
       } else if (error.status === 409) {
         toast.error(t('delete-account-blocked-by-subscriptions'));
       } else if (
@@ -123,6 +126,12 @@ export default function DeleteAccountPage() {
     preCheck?.canDelete === false || lastManagerWorkspaces.length > 0;
   const hasBlockingSubscriptions =
     preCheck?.canDelete === false && preCheck.blockingWorkspaces.length > 0;
+  const blockedForSupport = !!preCheck?.blockingWorkspaces.some(
+    (ws) => ws.needsSupport
+  );
+  const blockedByPlan = !!preCheck?.blockingWorkspaces.some(
+    (ws) => !ws.needsSupport
+  );
   const hasCleanupWork =
     preCheck &&
     (preCheck.cleanupSummary.workspacesToDelete > 0 ||
@@ -181,11 +190,17 @@ export default function DeleteAccountPage() {
                     <div className="flex gap-2">
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dynamic-orange" />
                       <div className="space-y-1">
-                        <p className="font-medium text-dynamic-orange text-sm">
-                          {t('delete-account-active-subscriptions')}
-                        </p>
+                        {blockedByPlan && (
+                          <p className="font-medium text-dynamic-orange text-sm">
+                            {t('delete-account-active-subscriptions')}
+                          </p>
+                        )}
                         <p className="text-dynamic-orange/80 text-xs">
-                          {t('delete-account-active-subscriptions-description')}
+                          {t(
+                            blockedByPlan
+                              ? 'delete-account-active-subscriptions-description'
+                              : 'delete-account-billing-open'
+                          )}
                         </p>
                       </div>
                     </div>
@@ -199,26 +214,37 @@ export default function DeleteAccountPage() {
                           <span className="font-medium text-sm">
                             {ws.wsName}
                           </span>
-                          <span className="inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-transparent px-2 py-0.5 font-semibold text-foreground text-xs transition-[color,box-shadow]">
-                            {ws.tier}
-                          </span>
+                          {!ws.needsSupport && (
+                            <span className="inline-flex w-fit shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-border bg-transparent px-2 py-0.5 font-semibold text-foreground text-xs transition-[color,box-shadow]">
+                              {ws.tier}
+                            </span>
+                          )}
                         </div>
                       ))}
                     </div>
 
-                    <p className="text-dynamic-orange/80 text-xs">
-                      {t('delete-account-cancel-subscriptions-first')}
-                    </p>
+                    {blockedByPlan && (
+                      <>
+                        <p className="text-dynamic-orange/80 text-xs">
+                          {t('delete-account-cancel-subscriptions-first')}
+                        </p>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => router.push('/')}
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      {t('delete-account-go-to-billing')}
-                    </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full"
+                          onClick={() => router.push('/')}
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          {t('delete-account-go-to-billing')}
+                        </Button>
+                      </>
+                    )}
+                    {blockedByPlan && blockedForSupport && (
+                      <p className="text-dynamic-orange/80 text-xs">
+                        {t('delete-account-billing-open')}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}
@@ -239,6 +265,9 @@ export default function DeleteAccountPage() {
                           <li>• {t('delete-account-data-chats')}</li>
                           <li>• {t('delete-account-data-settings')}</li>
                           <li>• {t('delete-account-data-subscriptions')}</li>
+                          {preCheck?.endsParentAccess && (
+                            <li>• {t('delete-account-data-parent-access')}</li>
+                          )}
                         </ul>
                       </div>
                     </div>

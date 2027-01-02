@@ -71,7 +71,7 @@ const modulesFor = (id, code = MODULE_BYTES) => ({
  * writes on top; the newest serves. `edit(versions, extra)` changes the chain
  * before it is listed and served.
  */
-function fixture(t, { count = 2, edit = () => {} } = {}) {
+function fixture(t, { count = 2, edit = () => {}, family } = {}) {
   const versions = [structuredClone(current)];
   for (let step = 1; step <= count; step += 1)
     versions.push(secretWrite(versions.at(-1), step));
@@ -86,7 +86,11 @@ function fixture(t, { count = 2, edit = () => {} } = {}) {
     ),
     ...extra.modules,
   };
-  const value = providerFixture(t, { baseline: serving, workerVersions });
+  const value = providerFixture(t, {
+    baseline: serving,
+    workerVersions,
+    family,
+  });
   // The upload inherits the serving version's secrets, as Cloudflare does.
   for (const binding of serving.resources.bindings)
     if (
@@ -213,6 +217,55 @@ test('a rollback restores the serving secret-write version, not the pipeline upl
   assert.deepEqual(restoredShares, { [serving.id]: 100 });
   assert.deepEqual(restoredTargets, [PRIOR]);
 });
+
+const EDGE_SECRET = 'WORKSPACE_DOMAINS_EDGE_SECRET';
+/** One write on `family` that leaves `bindings(upload)` on the Worker. */
+const edgeWrite = (t, family, { before = [], after = [] }) =>
+  fixture(t, {
+    count: 1,
+    family,
+    edit: ([pipeline, written]) => {
+      const bare = structuredClone(pipeline.resources.bindings);
+      pipeline.annotations['workers/message'] = `vinext ${family} ${PRIOR}`;
+      pipeline.resources.bindings = [...bare, ...before];
+      written.resources.bindings = [...bare, ...after];
+    },
+  });
+
+test('api-core may gain the customer-domain secret', async (t) => {
+  const after = [{ name: EDGE_SECRET, type: 'secret_text' }];
+  const { provider, serving } = edgeWrite(t, 'api-core', { after });
+  assert.equal(await provider.versionIdentity('api-core', serving.id), PRIOR);
+});
+
+for (const [name, family, bindings, text] of [
+  [
+    'the customer-domain secret on another family',
+    FAMILY,
+    { after: [{ name: EDGE_SECRET, type: 'secret_text' }] },
+    FAIL.secretName,
+  ],
+  [
+    'the customer-domain secret removed from api-core',
+    'api-core',
+    { before: [{ name: EDGE_SECRET, type: 'secret_text' }] },
+    FAIL.secretName,
+  ],
+  [
+    'the customer-domain secret as plain text on api-core',
+    'api-core',
+    { after: [{ name: EDGE_SECRET, type: 'plain_text', text: 'x' }] },
+    FAIL.secretType,
+  ],
+]) {
+  test(`refuses ${name}`, async (t) => {
+    const { provider, serving } = edgeWrite(t, family, bindings);
+    await assert.rejects(
+      provider.versionIdentity(family, serving.id),
+      refusal(text)
+    );
+  });
+}
 
 test('a serving version that is not a secret write is refused as today, by name', async (t) => {
   const { provider, target, uploadRan } = fixture(t, {

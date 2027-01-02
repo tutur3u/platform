@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  getProfile,
   acquireTokenByCodeMock,
   cookieGetMock,
   resolveSessionAuthContextMock,
   verifyWorkspaceMembershipTypeMock,
 } = vi.hoisted(() => ({
+  getProfile: vi.fn(),
   acquireTokenByCodeMock: vi.fn(),
   cookieGetMock: vi.fn(),
   resolveSessionAuthContextMock: vi.fn(),
@@ -23,9 +25,7 @@ vi.mock('@tuturuuu/microsoft', () => ({
     }
   ),
   createGraphClient: vi.fn(() => ({
-    api: () => ({
-      get: async () => ({ displayName: 'Person', mail: 'person@example.com' }),
-    }),
+    api: () => ({ get: getProfile }),
   })),
   createMsalConfig: vi.fn(() => ({})),
   MICROSOFT_CALENDAR_SCOPES: ['Calendars.ReadWrite'],
@@ -154,6 +154,10 @@ describe('Microsoft Calendar OAuth callback route', () => {
       user: { id: 'user-1' },
     });
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getProfile.mockResolvedValue({
+      displayName: 'Person',
+      mail: 'person@example.com',
+    });
     acquireTokenByCodeMock.mockResolvedValue({
       accessToken: 'access-token',
       account: { homeAccountId: 'home-account', username: 'person' },
@@ -188,6 +192,53 @@ describe('Microsoft Calendar OAuth callback route', () => {
 
     expect(locationOf(response).origin).toBe(CALENDAR_ORIGIN);
     expect(locationOf(response).pathname).toBe('/workspace-1');
+    expect(locationOf(response).search).toBe(
+      '?provider=microsoft&connect_error=cancelled'
+    );
+  });
+
+  it('keeps provider exception text out of callback logs', async () => {
+    const code = 'fixture-microsoft-code';
+    const state = signedState();
+    const query = `code=${code}&state=${state}`;
+    const token = 'fixture-microsoft-token';
+    const ticket = 'fixture-native-ticket';
+    const request = callback(query);
+    acquireTokenByCodeMock.mockRejectedValueOnce(
+      new Error(`${request.url} received ${token} and ${ticket}`)
+    );
+
+    expect((await GET(request)).status).toBe(500);
+    expect(acquireTokenByCodeMock).toHaveBeenCalledOnce();
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      'calendar.oauth.failure',
+      { provider: 'microsoft', stage: 'exchange', code: 'provider_unavailable' }
+    );
+    const output = JSON.stringify(vi.mocked(console.error).mock.calls);
+    for (const value of [code, state, token, ticket, query]) {
+      expect(output).not.toContain(value);
+    }
+  });
+
+  it('rejects a Microsoft grant without email before reading a legacy row', async () => {
+    const supabase = createSupabaseClient();
+    const session = { ok: true, supabase, user: { id: 'user-1' } };
+    resolveSessionAuthContextMock.mockResolvedValueOnce(session);
+    getProfile.mockResolvedValueOnce({});
+    acquireTokenByCodeMock.mockResolvedValueOnce({ accessToken: 'token' });
+    const response = await GET(callback(`code=abc&state=${signedState()}`));
+    expect(response.status).toBe(502);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  it('accepts the long code of a work or school account', async () => {
+    const code = 'c'.repeat(1500);
+    const response = await GET(callback(`code=${code}&state=${signedState()}`));
+
+    expect(locationOf(response).searchParams.get('connected')).toBe('true');
+    expect(acquireTokenByCodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ code })
+    );
   });
 
   it.each([
