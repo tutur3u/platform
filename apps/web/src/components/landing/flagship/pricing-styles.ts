@@ -12,6 +12,7 @@ export const priceStyles = `
 .switch :checked+span{color:var(--primary-foreground)}
 .switch :focus-visible+span{outline:3px solid var(--ring);outline-offset:3px}
 /* The three groups share one place, so switching never moves the page. */
+.price .note{margin:18px 0 0}
 .deck{display:grid;margin-top:clamp(20px,2vw,30px)}
 .plans{grid-area:1/1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:1fr auto;gap:14px;visibility:hidden}
 .price:has([value=personal]:checked) .personal,.price:has([value=professional]:checked) .professional,.price:has([value=business]:checked) .plans.business{visibility:visible}
