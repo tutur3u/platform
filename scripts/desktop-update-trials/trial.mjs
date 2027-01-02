@@ -556,6 +556,14 @@ const PARTS = {
     await offered('s-channel', HIGHER, '1.1.26123103');
     await offered('s-older', '1.1.0', '1.1.0', {}, '1.1.1');
     await offered('s-older-named-new', HIGHER, '1.1.0', {}, '1.1.1');
+    await scenario('s-list', '1.1.0', async (result) => {
+      setMap({ [STABLE.list]: { text: '{"currentRelease":' } });
+      await hearAndQuit(result);
+    });
+    await scenario('s-no-list', '1.1.0', async (result) => {
+      setMap({});
+      await hearAndQuit(result);
+    });
   },
   async 'stable-b'() {
     for (const one of ['1.1.0', '1.1.1']) fetchPublic(one);
