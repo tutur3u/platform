@@ -10,6 +10,13 @@ import { MIGRATIONS } from './database';
 
 export class LostData extends Error {}
 
+/** The files would not hold still. Nothing is known to be wrong with them, so a later start may pass. */
+export class UnsettledData extends Error {}
+/** Only the change times moved during a check. */
+class TimesMoved extends Error {}
+/** So often is a check done before the files count as restless. macOS moves a change time once, with its first mark. */
+const CHECKS = 4;
+
 const required = new Map<number, string[]>();
 function schema(db: Database) {
   const objects = db.query("SELECT type, name, tbl_name, CASE WHEN type='trigger' THEN sql END FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").values();
@@ -59,15 +66,25 @@ function validateSchema(db: Database, version: number, home: string, root: boole
 // With no log to replay, SQLite on macOS can otherwise fail its very first
 // read on a restored WAL-mode file with no sidecars.
 const READONLY_URI = 0x01 | 0x40; // SQLITE_OPEN_READONLY | SQLITE_OPEN_URI
+// A change time also moves when nobody touched the content: macOS does so when it
+// notes on a file which app opened it for writing. So a moved one is not damage.
+// It is a reason to read the content again, since it also moves with every write.
 function family(path: string) {
   const inspect = (suffix: string) => {
     const f = lstatSync(path + suffix, { bigint: true, throwIfNoEntry: false });
     if (!f) return;
     if (!f.isFile() || BigInt(f.nlink) !== 1n) throw new LostData();
-    return { size: BigInt(f.size), stamp: [f.dev, f.ino, f.size, f.mode, f.mtimeNs, f.ctimeNs].join('/') };
+    return { size: BigInt(f.size), stamp: [f.dev, f.ino, f.size, f.mode, f.mtimeNs].join('/'), time: f.ctimeNs };
   };
   const file = inspect(''), wal = inspect('-wal'), shm = inspect('-shm'), journal = inspect('-journal');
-  return { file, wal, shm, journal, stamp: [file, wal, shm, journal].map(f => f?.stamp ?? '-').join('|') };
+  const all = [file, wal, shm, journal];
+  return { file, wal, shm, journal, stamp: all.map(f => f?.stamp ?? '-').join('|'), times: all.map(f => f?.time ?? '-').join('|') };
+}
+type Family = ReturnType<typeof family>;
+
+function unchanged(before: Family, after: Family) {
+  if (after.stamp !== before.stamp) throw new LostData();
+  if (after.times !== before.times) throw new TimesMoved();
 }
 
 // SQLite file format §§4.1–4.5. After a verified commit SQLite, on the
@@ -138,7 +155,16 @@ function withCleanup<T>(work: () => T, ...cleanup: (() => void)[]): T {
   return result;
 }
 
+/** `read` only reads: it is called again if the change times move while it does. */
 export function checkData<T>(path: string, initial: boolean, active: boolean, read: (db: Database) => T, desktop = true, recovery?: () => void): T | undefined {
+  for (let left = CHECKS; left > 0; left--) {
+    try { return checkOnce(path, initial, active, read, desktop, recovery); }
+    catch (error) { if (!(error instanceof TimesMoved)) throw error; }
+  }
+  throw new UnsettledData();
+}
+
+function checkOnce<T>(path: string, initial: boolean, active: boolean, read: (db: Database) => T, desktop: boolean, recovery?: () => void): T | undefined {
   const onlyInitial = (withFiles: boolean) => {
     if (!initial) return false;
     if (!desktop) {
@@ -175,7 +201,7 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
     }, () => closeSync(fd));
   }
   const immutable = !active && !pending;
-  if (!active && family(path).stamp !== before.stamp) throw new LostData();
+  if (!active) unchanged(before, family(path));
   // SQLite can update a shared-memory index even through a read-only WAL handle.
   // Inspect an inactive database with pending writes on a private snapshot.
   if (!active && wal?.size) {
@@ -194,7 +220,7 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
       copyFileSync(path, source);
       if (wal?.size) copyFileSync(path + '-wal', source + '-wal');
       if (journal?.size) copyFileSync(path + '-journal', source + '-journal');
-      if (family(path).stamp !== before.stamp) throw new LostData();
+      unchanged(before, family(path));
     }
     const db = immutable
       ? new Database(pathToFileURL(path).href + '?immutable=1', READONLY_URI)
@@ -213,7 +239,7 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
   }, () => {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }, () => {
-    if (!active && family(path).stamp !== before.stamp) throw new LostData();
+    if (!active) unchanged(before, family(path));
   });
 }
 
@@ -233,22 +259,39 @@ export function checkedFile(path: string, initial: boolean, desktop: boolean) {
     return [wal, shm, journal].map(entry => entry?.stamp ?? '-').join('|');
   };
   const prior = sidecars();
-  let recovery = false;
-  const version = checkData(path, initial, false, db =>
-    (db.query('PRAGMA user_version').get() as { user_version: number }).user_version, desktop, () => { recovery = true; });
-  if (identity() !== original) throw new LostData();
+  const check = () => {
+    let recovery = false;
+    const version = checkData(path, initial, false, db =>
+      (db.query('PRAGMA user_version').get() as { user_version: number }).user_version, desktop, () => { recovery = true; });
+    return { version, recovery };
+  };
+  let times = family(path).times;
+  const { version, recovery } = check();
+  // The same files, and their content was read since a change time last moved.
+  const settle = () => {
+    for (let left = CHECKS; ; left--) {
+      if (identity() !== original) throw new LostData();
+      const now = family(path).times;
+      if (now === times) return;
+      if (!left) throw new UnsettledData();
+      const again = check();
+      if (again.version !== version || again.recovery !== recovery) throw new LostData();
+      times = now;
+    }
+  };
+  settle();
   const absent = !family(path).file;
-  if (identity() !== original) throw new LostData();
+  settle();
   return {
     version, recovery,
     reserve(onCopy?: (copyId: string) => void) {
-      if (identity() !== original) throw new LostData();
+      settle();
       if (recovery) {
         const copyId = keepCrashCopy(path, () => identity() === original);
         onCopy?.(copyId);
       }
       rotateCrashCopies(folder);
-      if (identity() !== original) throw new LostData();
+      settle();
       const fd = openSync(path, absent ? 'wx+' : 'r+', 0o600);
       const matches = () => {
         const held = fstatSync(fd, { bigint: true });
@@ -260,10 +303,13 @@ export function checkedFile(path: string, initial: boolean, desktop: boolean) {
         matches();
         const expected = identity();
         if ((!absent && expected !== original) || (absent && fstatSync(fd).size !== 0)) throw new LostData();
+        // Opening it for writing is what makes macOS note the app on the file.
+        if (!absent) settle();
         return {
           verify() {
             matches();
             if (identity() !== expected) throw new LostData();
+            if (!absent) settle();
             if (process.platform !== 'win32' && (fstatSync(fd).mode & 0o777) !== 0o600) fchmodSync(fd, 0o600);
             matches();
           },

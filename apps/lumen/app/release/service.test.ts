@@ -1029,7 +1029,7 @@ for (const kind of ['empty', 'header only', 'broken header', 'first checksum', '
     expect(snapshot(home)).toEqual(before);
     if (kind === 'broken header') {
       const main = readFileSync(path);
-      for (let i = 0; i < 3; i++) keepCrashCopy(path, () => true);
+      for (let i = 1; i <= 3; i++) { writeFileSync(path + '-wal', Buffer.concat([wal, Buffer.alloc(i)])); keepCrashCopy(path, () => true); writeFileSync(path + '-wal', wal); }
       rotateCrashCopies(home);
       rotateCrashCopies(home);
       const previous = readdirSync(root).sort();

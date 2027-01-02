@@ -1,4 +1,4 @@
-import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
+import { type BigIntStats, closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 
@@ -10,11 +10,14 @@ const privateDir = (path: string) => {
   return [info.dev, info.ino].join('/');
 };
 
+// Not the change time: macOS also moves that when it notes on a file which app opened it.
+const copyId = (info: BigIntStats) => [info.dev, info.ino, info.size, info.mtimeNs, info.birthtimeNs].join('/');
+
 function fileId(path: string) {
   const info = lstatSync(path, { bigint: true });
   if (!info.isFile() || Number(info.nlink) !== 1 || (process.getuid &&
       (Number(info.uid) !== process.getuid() || (Number(info.mode) & 0o777) !== 0o600))) throw new Error('Unsafe recovery file');
-  return [info.dev, info.ino, info.size, info.ctimeNs].join('/');
+  return copyId(info);
 }
 
 function syncDirectory(path: string) {
@@ -39,11 +42,54 @@ function copy(source: string, target: string, write: Write) {
       }
       fsyncSync(output);
       const saved = fstatSync(output, { bigint: true });
-      const id = [saved.dev, saved.ino, saved.size, saved.ctimeNs].join('/');
+      const id = copyId(saved);
       if (Number(saved.size) !== info.size || fileId(target) !== id) throw new Error('Changed recovery file');
       return id;
     } finally { closeSync(output); }
   } finally { closeSync(input); }
+}
+
+// The newest first.
+function completed(root: string) {
+  return readdirSync(root).filter(name => /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[a-zA-Z0-9]{6}$/.test(name))
+    .sort().reverse().flatMap(name => {
+      const dir = join(root, name);
+      try {
+        const id = privateDir(dir);
+        if (readdirSync(dir).length !== 2) return [];
+        return [{ dir, id, files: names.map(file => fileId(join(dir, file))) }];
+      } catch { return []; }
+    });
+}
+
+function sameContent(one: string, other: string) {
+  const left = openSync(one, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const right = openSync(other, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const size = fstatSync(left).size;
+      if (fstatSync(right).size !== size) return false;
+      const a = Buffer.alloc(65536), b = Buffer.alloc(65536);
+      for (let at = 0; at < size;) {
+        const n = Math.min(size - at, a.length);
+        if (readSync(left, a, 0, n, at) !== n || readSync(right, b, 0, n, at) !== n ||
+            !a.subarray(0, n).equals(b.subarray(0, n))) return false;
+        at += n;
+      }
+      return true;
+    } finally { closeSync(right); }
+  } finally { closeSync(left); }
+}
+
+// A start that is tried again finds the same files. Another equal copy would only push an older, different one out.
+function alreadyKept(home: string, root: string, unchanged: () => boolean) {
+  try {
+    const last = completed(root)[0];
+    if (!last || !names.every(name => sameContent(join(home, name), join(last.dir, name)))) return;
+    if (!unchanged() || privateDir(last.dir) !== last.id ||
+        names.some((name, i) => fileId(join(last.dir, name)) !== last.files[i])) return;
+    return last.dir;
+  } catch { return; }
 }
 
 // Rotate only completed pairs from previous starts. Never recurse into unknown contents.
@@ -51,15 +97,7 @@ export function rotateCrashCopies(home: string) {
   const root = join(home, 'crash-copies');
   try {
     const owner = privateDir(root);
-    const pairs = readdirSync(root).filter(name => /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[a-zA-Z0-9]{6}$/.test(name))
-      .sort().reverse().flatMap(name => {
-        const dir = join(root, name);
-        try {
-          const id = privateDir(dir);
-          if (readdirSync(dir).length !== 2) return [];
-          return [{ dir, id, files: names.map(file => fileId(join(dir, file))) }];
-        } catch { return []; }
-      });
+    const pairs = completed(root);
     for (const { dir, id, files } of pairs.slice(3)) if (!made.has(dir)) {
       if (privateDir(root) !== owner || privateDir(dir) !== id ||
           names.some((name, i) => fileId(join(dir, name)) !== files[i])) continue;
@@ -80,6 +118,11 @@ export function keepCrashCopy(path: string, unchanged: () => boolean, write: Wri
   try {
     if (!lstatSync(root, { throwIfNoEntry: false })) mkdirSync(root, { mode: 0o700 });
     owner = privateDir(root);
+    const kept = alreadyKept(home, root, unchanged);
+    if (kept) {
+      made.add(kept);
+      return basename(kept);
+    }
     stage = mkdtempSync(join(root, '.pending-'));
     id = privateDir(stage);
     const files = names.map(name => {
