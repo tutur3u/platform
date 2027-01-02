@@ -7,7 +7,8 @@ import { build, settingsOf } from './build.mjs';
 import { confirm } from './client.mjs';
 import { audienceOf, switchFrom } from './connect.mjs';
 import { ORIGIN, setup, signedBuild } from './gateway.fixture.mjs';
-import { write } from './proof.mjs';
+import { shownOf, write } from './proof.mjs';
+import { PROOF } from './publication.mjs';
 import { PLACES, placeOf } from './worker.mjs';
 
 const NAME = 'tuturuuu-desktop-nightly-publish';
@@ -21,6 +22,32 @@ test('the proof passes with a test bucket, twice on one day', async () => {
   await write(world.call, { ...quiet, now });
   await write(world.call, { ...quiet, now });
   assert.equal(world.publication().history.releases.length, 2);
+});
+
+test('an offer that the proof leaves is ended by the timer alone', async () => {
+  const world = await setup({ place: 'test' });
+  world.action = 'withdraw';
+  const now = () => world.now;
+  const shown = async () => shownOf(await world.state());
+  await write(world.call, { ...quiet, now, leave: true });
+  const { version } = world.publication().latest;
+  const until = new Date(world.now + PROOF).toISOString();
+  const waits = [
+    `offered: ${version}`,
+    `waits for a yes: ${version} until ${until}`,
+    'withdrawn last: nothing',
+  ];
+  assert.deepEqual(await shown(), waits);
+  world.now += PROOF - 1;
+  await world.timer();
+  assert.deepEqual(await shown(), waits);
+  world.now += 1;
+  await world.timer();
+  assert.deepEqual(await shown(), [
+    'offered: nothing',
+    'waits for a yes: nothing',
+    `withdrawn last: ${version}`,
+  ]);
 });
 
 test('the real gateway does not let the same workflow try anything', async () => {

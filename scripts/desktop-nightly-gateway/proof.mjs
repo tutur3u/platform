@@ -1,8 +1,10 @@
-// Usage: proof.mjs read | write
+// Usage: proof.mjs read | write | leave
 // Tries the gateway for real in the workflow that withdraws: first only reading,
 // then everything that it has to refuse, with files as large as a real app. It
 // writes only through the test Worker, whose bucket nobody downloads from. The
-// bucket needs its first history, which by-hand.mjs imports.
+// bucket needs its first history, which by-hand.mjs imports. `leave` ends with an offer
+// that nobody confirms, so that the timer of the Worker has to end it. Three hours
+// later `read` says whether it did.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -56,7 +58,14 @@ function numbersAfter(history, now) {
 
 export async function write(
   call,
-  { now = Date.now, zip = ZIP, dmg = DMG, run, log = console.log }
+  {
+    now = Date.now,
+    zip = ZIP,
+    dmg = DMG,
+    run,
+    leave = false,
+    log = console.log,
+  }
 ) {
   const refuses = async (reason, answer) => {
     await assert.rejects(answer, (error) => {
@@ -179,6 +188,7 @@ export async function write(
   assert.equal((await state(call)).latest.version, version);
   log('offered once');
   await refuses('unproven', offer(`1.1.${second}`, late));
+  if (leave) return;
   await confirmOffer(call, version);
 
   await refuses('already-today', offer(`1.1.${second}`));
@@ -192,9 +202,19 @@ export async function write(
   log('withdrawn for good');
 }
 
+/** What is offered, until when it waits for a yes, and what was taken back last. */
+export function shownOf({ latest, unproven, history }) {
+  const back = history.releases.find(({ withdrawn }) => withdrawn);
+  return [
+    `offered: ${latest?.version ?? 'nothing'}`,
+    `waits for a yes: ${unproven ? `${unproven.version} until ${unproven.until}` : 'nothing'}`,
+    `withdrawn last: ${back?.version ?? 'nothing'}`,
+  ];
+}
+
 async function main([mode, ...rest], env) {
-  if (rest.length || !['read', 'write'].includes(mode))
-    throw new Error('Usage: proof.mjs read | write');
+  if (rest.length || !['read', 'write', 'leave'].includes(mode))
+    throw new Error('Usage: proof.mjs read | write | leave');
   const origin = env.NIGHTLY_GATEWAY;
   const audience = audienceOf(WORKER, origin);
   const call = connect({ origin, token: tokensFrom(env, audience) });
@@ -204,11 +224,13 @@ async function main([mode, ...rest], env) {
   // GitHub promises neither. The first run shows whether both are there.
   console.log(`workflow of the job named: ${now.claims.workflow}`);
   console.log(`number of the environment: ${now.claims.environment}`);
+  for (const line of shownOf(now)) console.log(line);
   console.log(`PASS read ${now.place}`);
   if (mode === 'read') return;
   assert.ok(audience.endsWith('-test'), 'Only the test Worker');
-  await write(call, { run: env.GITHUB_RUN_ID });
-  console.log('PASS write');
+  await write(call, { run: env.GITHUB_RUN_ID, leave: mode === 'leave' });
+  for (const line of shownOf(await state(call))) console.log(line);
+  console.log(`PASS ${mode}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
