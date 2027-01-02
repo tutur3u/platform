@@ -208,27 +208,7 @@ that key only opens finished apps for a check, and the job has no certificate. T
 same key also opens Stable's sealed results. Keys of its own would need a new
 environment, a new pair of keys and a second public key file.
 
-## Daily admission and publication contracts
-
-The daily policy template has standing approval disabled. An enabled policy
-requires separate reviewed files for signing and publishing. Each names its own
-pull request, approver, input digests, start and expiry. The 14-day ceiling does
-not extend a shorter decision. The approval reader checks the reviewed file
-bytes and an independent review on the merged pull request. Separate exact-source
-check and Findings register evidence, written risk acceptance where applicable,
-and the original review of each selected news entry are required. The privileged
-job reads `stop.json` at the point of use. An unavailable switch refuses.
-
-Use the current Vietnam calendar day and reserve a check before touching the
-GitHub API. The daily ledger allows five checks of at most 60 API requests each
-outside the build. Missing checks and refused starts get separate records. A
-reservation consumes the next build number. There are up to three reserved
-numbers per calendar day and at most one usable signed build at a time. A
-sealed result can be resumed through its first 24 hours. A confirmed expiry
-allows the same source and a new number. A withdrawal needs a newer source and
-a new number. The reader supplies the candidates' positions and ancestry on
-protected main. An uncertain signer can be reconciled using a reviewed terminal
-run and exact artifact evidence.
+## Publication contracts
 
 Publication requires the ordered signing, independent read-back, chat, and
 download and installed-update proofs. The Nightly publication transaction
@@ -248,20 +228,6 @@ Nightly is available and has not been withdrawn. An interrupted receipt write
 is recoverable from the committed publication object. A withdrawal clears the
 offer without depending on the archive and preserves the receipt for repair.
 
-Before arming the clock, connect the reviewed readers and durable ledger to
-the workflow. Rehearse the sealed artifact handoff on hosted Macs and qualify
-the installed update against an isolated feed. Rehearse full-sized writes
-through the scoped [publication gateway](../desktop-nightly-gateway/README.md).
-Record the timer in the schedule inventory alongside the Canary row.
-
-The fixed check times are 08:11, 11:11, 14:11, 17:11 and 20:11 in Vietnam.
-Repeated triggers for one time cannot claim the other four. A terminal run
-that used the certificate and produced no artifact can retire the number
-with independent review. Its successor must advance the source. When a
-withdrawal clears the live pointers, the baseline reader uses the checked
-ZIP described by the offer history. Missing or incomplete history cannot
-certify a first release.
-
 ## Initial history and request accounting
 
 The release authority reviews the initial history import before the publication
@@ -269,20 +235,10 @@ operator installs it as the first canonical snapshot using a create-only
 write. The import reconciles legacy listings, update feeds, published build
 records, retained ZIP hashes, and withdrawals. The operator sets
 `history.complete: true` in that reviewed import. An empty, independently
-verified import is allowed for a genuinely unused channel. The same migration
-records `offersComplete: true` in the private admission ledger. An empty bucket,
+verified import is allowed for a genuinely unused channel. An empty bucket,
 missing pointers, or a pre-offer withdrawal never establish completeness.
-The activation wiring must authenticate the import and verify it after writing.
 
 Signing compares the approved and currently protected Git trees with the
 working checkout's blob hashes. The exact revisions are fetched without blob
-contents. The number of signing inputs does not multiply the REST reads.
-The manual admission uses the same 60-call limit for source proof and record
-lookups together. Five daily reservations allow at most 300 REST calls
-outside the build. Git fetches for exact trees are separate from that REST
-budget. A late check for a past day or a superseded time is recorded as missed.
-The newest due time gets the only claim after an outage.
-
-The signer charges certificate use against its Vietnam day even when the
-reviewed run produces no artifact. A second signature on that day requires
-a separate reviewed decision for its exact source, build and day.
+contents, and outside the 60 requests that one check may make to GitHub's API.
+The proofs of `standing.json` have another 60.
