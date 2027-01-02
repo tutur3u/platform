@@ -53,3 +53,12 @@ export const makerOf = (model: Model) =>
   model.place === 'cloud' && shortName(model) !== model.label
     ? model.label
     : undefined;
+
+/**
+ * AI is on, Ollama has nothing to answer with, and no saved key is still being checked. With AI off, the list names no
+ * service at all.
+ */
+export const canGetModel = ({ models, more }: Pick<Models, 'models' | 'more'>) =>
+  !models.length &&
+  more.some(({ provider }) => provider === 'ollama') &&
+  !more.some(({ need }) => need === 'wait');

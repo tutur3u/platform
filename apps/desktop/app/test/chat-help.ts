@@ -130,6 +130,9 @@ async function standIn(t: TestContext) {
           models: say.models,
           more: [
             { provider: 'openai', label: 'OpenAI', need: 'key', hint: 'x' },
+            ...(say.models.some(({ provider }) => provider === 'ollama')
+              ? []
+              : [{ provider: 'ollama', label: 'Ollama', need: 'setup' }]),
           ],
           usual: { ask: say.usual, suggest: null },
         });

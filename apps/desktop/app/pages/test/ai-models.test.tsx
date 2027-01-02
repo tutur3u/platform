@@ -142,7 +142,7 @@ test('one short line says how a key is, and every service looks the same', () =>
   for (const row of waiting) expect(row).toMatch(/<button[^>]*disabled=""/);
 });
 
-test('without saving, the page says that a later version brings it, and offers nothing that would fail', () => {
+test('without saving, the page says what still works and how to stop it, and offers nothing that would fail', () => {
   for (const [language, words] of [
     ['en', en],
     ['vi', vi],
@@ -160,8 +160,15 @@ test('without saving, the page says that a later version brings it, and offers n
     for (const id of ['addFor', 'keyActions'] as const)
       expect(html).not.toContain(words[`aiModels.${id}`].replace(/\{.*/, ''));
   }
-  expect(en['aiModels.keptNever']).toContain('A later version');
-  expect(vi['aiModels.keptNever']).toContain('Một phiên bản sau');
+  const [inEnglish, inVietnamese] = [en, vi].map(
+    (words) => words['aiModels.keptNever']
+  );
+  expect(inEnglish).toContain('Keys you saved earlier still work.');
+  expect(inEnglish).toContain('cancel it at the service');
+  expect(inEnglish).not.toMatch(/later version/i);
+  expect(inVietnamese).toContain('Các khóa bạn đã lưu trước đây vẫn dùng được.');
+  expect(inVietnamese).toContain('hủy khóa đó tại dịch vụ');
+  expect(inVietnamese).not.toMatch(/phiên bản sau/i);
 });
 
 test('off in Lumen shows no choice, and a way to turn it on', () => {

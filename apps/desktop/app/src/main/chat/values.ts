@@ -364,6 +364,19 @@ const fitting =
       })
       .slice(0, most);
 
+/**
+ * AI is on, Ollama has nothing to answer with, and no saved key is still being
+ * checked. With AI off, the list names no service at all.
+ */
+export const needsModel = ({ models, more }: Models): boolean => {
+  const others = more as { provider: string; need: string }[];
+  return (
+    !models.length &&
+    others.some(({ provider }) => provider === 'ollama') &&
+    !others.some(({ need }) => need === 'wait')
+  );
+};
+
 export function modelList(answer: unknown): Models {
   const { models, more, usual } = only({
     models: fitting(aModel, 2_000),
