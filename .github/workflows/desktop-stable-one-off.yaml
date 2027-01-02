@@ -1,14 +1,13 @@
 name: Release Tuturuuu Stable 1.1.2
 run-name: stable-one-off ${{ inputs.version }} ${{ inputs.build }} ${{ inputs.claim_id }} ${{ inputs.source_sha }}
 
-# Builds, signs and tries Tuturuuu 1.1.2 for everybody, by hand and only until
-# the limits in contract.mjs: one for everything up to the sealed files, one for
-# their checks and one for the receipt. Only the deletion of files may run later.
-# The gate always runs from the commit that started the run. The tools come from expected_sha and the app from source_sha, both commits
-# of main that passed the four gates. The same source is signed once more as a
-# private successor, which shows that 1.1.2 can update itself. It is deleted
-# after a receipt. When only a check failed, both stay locked for two days. The repository is public, so an app leaves a Mac only encrypted.
-# Nothing is published here, and nobody is offered an update.
+# Builds, signs and tries Tuturuuu 1.1.2 for everybody, by hand and only until the
+# limits in contract.mjs. Only the deletion of files may run later.
+# The gate always runs from the commit that started the run. The tools come from
+# expected_sha and the app from source_sha, both commits of main that passed the
+# four gates. The same source is signed once more as a private successor, which
+# shows that 1.1.2 can update itself. It stays locked for two days. An app leaves
+# a Mac only encrypted. Nothing is published here, and nobody is offered it.
 on:
   workflow_dispatch:
     inputs:
@@ -392,7 +391,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2']
+        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2', '1.1.1-restart', '1.1.1-quit', '1.1.1-idle', '1.1.1-reopen']
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -458,7 +457,7 @@ jobs:
           mkdir "$RUNNER_TEMP/older"
           curl -qfsS --proto '=https' --retry 2 --max-time 300 \
             -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
-            "https://tuturuuu.com/desktop/download/$UPDATE_FROM/Tuturuuu-macos-arm64.zip"
+            "https://tuturuuu.com/desktop/download/${UPDATE_FROM%-*}/Tuturuuu-macos-arm64.zip"
       - name: Build the helper that reads and presses
         run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
       - name: Read the signed files
@@ -475,6 +474,7 @@ jobs:
         timeout-minutes: 2
         run: node tools/scripts/desktop-stable/address.mjs down
       - name: Start without a network
+        if: ${{ !contains(matrix.from, '-') }}
         timeout-minutes: 7
         env:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
@@ -485,7 +485,7 @@ jobs:
         timeout-minutes: 3
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
       - name: Go back to the public version
-        if: matrix.from != '1.1.2'
+        if: matrix.from != '1.1.2' && !contains(matrix.from, '-')
         timeout-minutes: 18
         env:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
@@ -517,7 +517,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [draft, answer, clean]
+        scenario: [draft, answer, clean, deleted]
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -646,7 +646,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Require all three idle cases
+      - name: Require every idle case
         env:
           IDLE_RESULT: ${{ needs.idle.result }}
         run: test "$IDLE_RESULT" = success

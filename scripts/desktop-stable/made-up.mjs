@@ -160,14 +160,18 @@ export async function engineOf(started, version) {
   return session;
 }
 
-async function openAI(session) {
-  const { value } = await call(session, 'GET', 'keys');
+/** `project` is for a person whose first project is deleted: it answers nothing. */
+async function openAI(session, project) {
+  const { value } = await call(
+    ...[session, 'GET', 'keys', undefined, undefined, project]
+  );
   return value?.providers?.find(({ name }) => name === 'openai');
 }
 /** The number of the key in use, which is no secret. */
-const slotNow = async (session) => (await openAI(session))?.active;
+export const slotNow = async (session, project) =>
+  (await openAI(session, project))?.active;
 /** Names and times only: without `-d`, no secret is read and macOS asks nobody. */
-const savedKeys = () =>
+export const savedKeys = () =>
   keysIn(run('security', 'dump-keychain', PATHS.keychain), SERVICE);
 
 const setKey = (session, slot) =>

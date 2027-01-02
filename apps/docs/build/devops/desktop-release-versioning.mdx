@@ -255,9 +255,28 @@ built copy.
   the embedded notices and Bun section to their pins before and after signing.
 - Run each idle update trial on a fresh hosted Mac with the same signed pair.
   An unsent draft and an answer in progress must each prevent a restart. A
-  clean session must restart into the successor. Use the same checkout to
-  start and stop the feed. The receipt requires these trials and the upgrade
+  clean session must restart into the successor. So must one whose first
+  project is in Recently deleted and in which nobody has asked anything since the
+  app started: the engine then refuses to list answers, and none is being
+  written. Both projects and their records must be there afterwards. Use the
+  same checkout to start and stop the feed. The receipt requires these trials and the upgrade
   and rollback checks to pass.
+- Update the public 1.1.1 with its first project in Recently deleted on four
+  more Macs: with the button, with a normal quit, with **When idle**, and with
+  an opening while the installer works. 1.1.1 refuses **When idle** in this
+  state, so the next quit has to install the release. Each trial ends with the
+  release running, both projects and their records, and the same saved key entry,
+  which the engine can read. The value of the key is not compared. After the
+  button the installer opens the app too, so that trial shows that the release
+  runs although somebody also opened it.
+- The trial of the opening has three rounds with the same data: one second after
+  the end, as soon as the exchange is seen, and shortly before its last known
+  time. The log says how near each one was and how often the update was
+  downloaded. A whole 1.1.1 may run again. Then a quit during the next download
+  must leave it whole, the offer must come back at the next start, and a quit
+  after the download must install the release. A damaged or missing app, lost
+  data or a lost key is red. An app that needs a second opening ends as
+  `TO DECIDE`, which is not green and stops the run.
 - After the idle wait, select **On next quit** before releasing the answer.
   The completion entry must identify the same chat, run, provider and model
   with an empty question. Read the stored chat in the same poll and require
@@ -333,9 +352,10 @@ engine, which an approval to publish names.
 
 The last job of the signing workflow handles deletion. It checks the
 number of every upload, wants a complete list without them twice, and looks on
-the website for 1.1.99. With a successful signing receipt, the release and
-the receipt stay and the successor goes. A failed deletion job blocks
-publication. With written authorization, rerun only that failed job to
+the website for 1.1.99. With a successful signing receipt, both locked files
+and the receipt stay, because the trial on fresh Macs updates to the successor.
+GitHub expires the successor two days after the signing. A failed deletion job
+blocks publication. With written authorization, rerun only that failed job to
 finish deletion. Only first attempts qualify for publication.
 
 ### Opening the signed app from another place
@@ -358,10 +378,11 @@ hosted Mac: a download with nothing in Applications, an app in
 Applications that still has the mark of a download, the same version there,
 1.1.1 there, and the switch to Nightly. The first case also reads the public
 list, which names 1.1.1, and then updates to the private successor. Repeat it
-for every new signed pair with its own run, artifact IDs and sums. A red case
+for every new signed pair with its own run, artifact IDs and sums, and finish
+it before the successor expires. A red case
 blocks publication. The pictures are encrypted and expire after three days.
 
-### Repeating the eight update trials
+### Repeating the thirteen update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
 build, signing, publication or artifact deletion step. The original run must
@@ -393,10 +414,10 @@ every step passed or was skipped.
    and `approval_id` (SHA-256 of the exact text without a newline). The gate
    runs from the dispatch commit. The approval needs 150 minutes remaining
    before the trial cutoff. Trials end by 17:00 and the receipt
-   by 18:00 Vietnam time on 4 January 2027. An approval may shorten these
+   by 18:00 Vietnam time on 5 January 2027. An approval may shorten these
    limits. Neither artifact expiry nor 48 hours after the later signing
    completion may be exceeded.
-4. Check all eight trials and the receipt on that one green repeat. Inspect
+4. Check all thirteen trials and the receipt on that one green repeat. Inspect
    `checked_again` and `idle_findings` in its receipt. A label from another
    page can remain accessible to assistive technology.
    Ask for the question field centre three times in one reading, waiting 0.3
@@ -422,7 +443,7 @@ every step passed or was skipped.
    idle observation, and never extends the ten seconds.
    Arming and idle observation repeat no other visibility check. After
    each input in the field proof and the final activity key in the clean
-   case, check the focused field and its exact value every 0.2 seconds
+   and deleted cases, check the focused field and its exact value every 0.2 seconds
    for up to five seconds. The app must be in front.
    A timeout stops the trial without repeating the input.
    In 1.1.0 and 1.1.1, if macOS does not report focus on **Look again** when the

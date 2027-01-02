@@ -9,6 +9,7 @@ import {
   saidIn,
   sha256,
 } from './fill.mjs';
+import { RECHECK_LIMITS } from './contract.mjs';
 import { assertApproval } from './one-off.mjs';
 import { SOURCE } from './release-source.mjs';
 import { TRIALS } from './signed-run.mjs';
@@ -57,6 +58,7 @@ sourceTest('the text to try again binds the facts and both reviews', () => {
     tools_changed: ['desktop-stable/use.mjs'],
     failed: [TRIALS[0]],
     earlier: [{ run: '20', conclusion: 'failure' }],
+    deadline: Date.parse(RECHECK_LIMITS.close) + 1000,
   };
   const given = { tools, claim, reviewers, facts };
   const reason = 'Run 20 pressed a button that has another name.';
@@ -64,6 +66,16 @@ sourceTest('the text to try again binds the facts and both reviews', () => {
   const { reviews, ...rest } = JSON.parse(text);
   for (const review of reviews)
     assert.equal(review.decision_sha256, sha256(JSON.stringify(rest)));
+  assert.deepEqual(rest.until, RECHECK_LIMITS);
+  // The signed files go earlier, so the repetition ends earlier as well.
+  const sooner = { ...facts, deadline: Date.parse('2027-01-04T05:00:30.500Z') };
+  assert.deepEqual(
+    JSON.parse(recheckText({ ...given, reason, facts: sooner }, now)).until,
+    { try: '2027-01-04T04:00:30Z', close: '2027-01-04T05:00:30Z' }
+  );
+  assert.throws(() =>
+    recheckText({ ...given, reason, facts: { ...facts, deadline: NaN } }, now)
+  );
   // The reason has to name the last failed repetition.
   assert.throws(() =>
     recheckText({ ...given, reason: 'It pressed another button.' }, now)
