@@ -59,7 +59,7 @@ window and revoke it after the run. The workflow accepts first attempts only.
 2. Set `DESKTOP_PUBLICATION` to the compact decision specified in
    `scripts/desktop-publish/approval.mjs`. Use UTC timestamps with milliseconds.
    Bind the publication commit, signing workflow commit, tools commit, receipt,
-   package hashes, independent review, latest start and expiry.
+   package hashes, latest start and expiry.
    Dispatch `publish` with
    the signing run ID, claim and SHA-256 of those exact decision bytes.
    Leave `checked_run` empty for a green signing run and omit it from the
@@ -423,7 +423,7 @@ receipt jobs, even if a later job failed.
 GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
 ```
 
-Publishing still requires licence clearance and a separate decision.
+Publishing still requires the licence check and a separate decision.
 See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
 and `scripts/desktop-publish`.
 
@@ -758,6 +758,25 @@ the data of the app. Which one is where depends on how far the exchange got.
 [Recovery tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-recover.test.ts)
 end the helper at each point and start small apps in place of the real ones. They
 need macOS.
+
+### Licences of a Stable release
+
+`scripts/desktop-stable/licence-check.mjs` compares the finished app with
+`approved-licences.json`, the list of the last approved version. The same parts,
+or others under a licence on that list, go on. These stop the release:
+
+- `new_licence`: a licence or licence text that the list does not have, or other
+  licence files of Electron.
+- `missing_notices`: a licence without its text, or a list about another engine.
+- `missing_source`: another Bun, WebKit, TinyCC or Electron than the published
+  source package covers, or a source file that is not public byte for byte.
+
+No person approves a release that passes. After a stop, publish the sources if
+any are missing and have the new licences approved. Then run `licence-check.mjs
+list APP ENGINE_SHA256` and add what it prints to the approved list in a reviewed
+change. The list keeps the accepted exception that full rebuilds with a changed
+WebKit or Electron have not been tried.
+[Regression tests](https://github.com/tutur3u/platform/blob/main/scripts/desktop-stable/licence-check.test.mjs).
 
 ### Weekly promotion evidence
 

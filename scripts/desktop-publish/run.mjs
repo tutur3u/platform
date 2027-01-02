@@ -5,6 +5,12 @@ import { join } from 'node:path';
 import { ENGINE } from '../desktop-nightly/contents.mjs';
 import { CHECKSUMS } from '../desktop-nightly/release-files.mjs';
 import { PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
+import { engine as pinned } from '../desktop-stable/engine-pin.mjs';
+import {
+  checkApp,
+  LicenceStop,
+  readApp,
+} from '../desktop-stable/licence-check.mjs';
 import { SEALED } from '../desktop-stable/transport.mjs';
 import {
   DESKTOP_BUCKET,
@@ -14,9 +20,9 @@ import {
 import { target } from '../lumen-packs/desktop.rollback.mjs';
 import { bucket } from '../lumen-packs/upload.mjs';
 import {
-  approval,
   checkOpened,
   checkSources,
+  decision,
   digest,
   source,
 } from './approval.mjs';
@@ -43,7 +49,7 @@ async function run() {
     run: env.ORIGIN_RUN,
     checked_run: env.CHECKED_RUN,
   };
-  const value = approval(env.DESKTOP_PUBLICATION, request);
+  const value = decision(env.DESKTOP_PUBLICATION, request);
   delete env.DESKTOP_PUBLICATION;
   const end = cutoff(value.until, env.PUBLICATION_STARTED);
   const gate = deadline(end);
@@ -167,6 +173,7 @@ async function execute(
       engine
     );
     checkOpened(value.licence, plan, engine, noticeHash);
+    checkApp(readApp(app, pinned.sha256));
     await appendFile(env.GITHUB_OUTPUT, 'approved=' + approved + '\n');
     return;
   }
@@ -193,7 +200,9 @@ async function execute(
 }
 try {
   await run();
-} catch {
-  console.error('Stable publication stopped at', step);
+} catch (error) {
+  // Of other errors nothing is said: they could name what is protected.
+  const why = error instanceof LicenceStop ? error.message : '';
+  console.error('Stable publication stopped at', step, why);
   process.exitCode = 1;
 }

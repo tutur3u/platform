@@ -7,8 +7,6 @@ export const digest = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
 export const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 
-export const exception =
-  'Full rebuilds with a changed WebKit and with a changed Electron (Chromium, Blink, FFmpeg and the other LGPL and MPL parts) have not been tried. The README of the source package says so.';
 const inventory = readFileSync(
   new URL('./sources.json', import.meta.url),
   'utf8'
@@ -38,21 +36,7 @@ function instant(time) {
   assert.equal(new Date(time).toISOString(), time);
   return Date.parse(time);
 }
-export function approval(text, request, now = Date.now()) {
-  const value = decision(text, request, now);
-  if (value.mode === 'publish') {
-    assert.equal(
-      digest(value.licence.approved_by),
-      '65003c7a186430e894caa11372a179dbdcac2cbf99724dacc1455efe1c2582a9'
-    );
-    assert.equal(
-      digest(value.licence.review.reviewer),
-      '3937c80945913d483766359bd0613518e24cc10dc31ec049f5969960dcb0ea69'
-    );
-  }
-  return value;
-}
-export function decision(text, request, now) {
+export function decision(text, request, now = Date.now()) {
   valid(request.approval, hash);
   assert.equal(digest(text), request.approval);
   const value = JSON.parse(text);
@@ -119,15 +103,12 @@ export function decision(text, request, now) {
     licence,
   });
   const {
-    approved_at,
     run_id,
     receipt_sha256,
     dmg_sha256,
     zip_sha256,
     signed_engine_sha256,
-    review,
   } = licence;
-  const { time, confirmation_sha256 } = review;
   valid(run_id, id);
   assert.equal(run_id, request.run);
   for (const h of [
@@ -135,18 +116,10 @@ export function decision(text, request, now) {
     dmg_sha256,
     zip_sha256,
     signed_engine_sha256,
-    confirmation_sha256,
   ])
     valid(h, hash);
-  assert.ok(
-    instant(source_completed_at) <= instant(time) &&
-      instant(time) <= instant(approved_at) &&
-      instant(approved_at) <= now
-  );
+  assert.ok(instant(source_completed_at) <= now);
   assert.deepEqual(licence, {
-    approved_by: licence.approved_by,
-    on_behalf_of: 'Tuturuuu JSC',
-    approved_at,
     version: RELEASE.version,
     build: Number(RELEASE.build),
     app_commit: source,
@@ -158,13 +131,6 @@ export function decision(text, request, now) {
     notice_text_sha256:
       '6eb5da7464951759a28385e45087b0d53dab5edbae4fc99da7bcfe5009969efc',
     source_files: sources,
-    accepted_exception: exception,
-    review: {
-      reviewer: review.reviewer,
-      result: 'yes',
-      time,
-      confirmation_sha256,
-    },
   });
   return value;
 }
