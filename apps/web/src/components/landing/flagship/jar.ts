@@ -1,5 +1,5 @@
 /** Every ball stands for this many AI credits, so the jars compare to scale. */
-export const CREDITS_PER_BALL = 10_000;
+export const CREDITS_PER_BALL = 5_000;
 
 const ball = 7.2;
 const half = 40;
@@ -35,7 +35,7 @@ function balls(total: number) {
 
 const glass = '<path class="glass" d="M9 9V85a47 47 0 0 0 94 0V9M103 85V134"/>';
 
-/** A u that holds one ball for every ten thousand credits. */
+/** A u that holds one ball for every five thousand credits. */
 export function creditJar(credits: number) {
   return `<svg class="jar" viewBox="0 0 112 143" aria-hidden="true">${glass}<g class="balls">${balls(Math.round(credits / CREDITS_PER_BALL))}</g></svg>`;
 }

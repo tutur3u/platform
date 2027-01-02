@@ -38,10 +38,9 @@ import {
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { BASE_URL, PUBLIC_PATHS } from './constants/common';
-import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
+import { type Locale, supportedLocales } from './i18n/routing';
 import {
   handleResearchHostRedirect,
-  redirectToToolsApp,
   SATELLITE_REDIRECT_ROUTES,
 } from './lib/apex-app-redirects';
 import {
@@ -63,6 +62,10 @@ import {
   legacySettingsTab,
 } from './lib/legacy-settings-redirect';
 import { handleAuthShellLocale, handleLocale } from './lib/locale-proxy';
+import {
+  publicMarketingRedirect,
+  savedLanguageRedirect,
+} from './lib/marketing-redirects';
 import {
   isMiraBuildInfoRequest,
   isMiraPath,
@@ -229,59 +232,6 @@ function handleCacheableAuthShellRoute(req: NextRequest): NextResponse | null {
   }
 
   return applyAuthShellCacheHeaders(req, handleAuthShellLocale({ req }));
-}
-
-function redirectToPath(req: NextRequest, pathname: string) {
-  return NextResponse.redirect(new URL(pathname, req.nextUrl));
-}
-
-function handlePublicMarketingRedirectRoute(
-  req: NextRequest
-): NextResponse | null {
-  const designRedirect = designPublic.designRedirectResponse(req);
-  if (designRedirect) return designRedirect;
-  const { locale, pathnameWithoutLocale } = getLocaleAwarePathname(
-    req.nextUrl.pathname
-  );
-
-  if (locale === defaultLocale && pathnameWithoutLocale === '/pricing') {
-    return redirectToPath(req, pathnameWithoutLocale);
-  }
-
-  if (pathnameWithoutLocale === '/pricing') {
-    return redirectToPath(req, '/?hash-nav=1#pricing');
-  }
-
-  if (pathnameWithoutLocale === '/qr-generator') {
-    // The standalone QR app is retired; the generator lives in the tools app.
-    return redirectToToolsApp(req, '/qr');
-  }
-
-  if (pathnameWithoutLocale === '/tools/random') {
-    return redirectToToolsApp(req, '/random');
-  }
-
-  if (
-    pathnameWithoutLocale === '/calendar/meet-together' ||
-    pathnameWithoutLocale.startsWith('/calendar/meet-together/')
-  ) {
-    return redirectToPath(
-      req,
-      `${pathnameWithoutLocale.replace('/calendar/meet-together', '/meet-together')}${req.nextUrl.search}${req.nextUrl.hash}`
-    );
-  }
-
-  if (
-    pathnameWithoutLocale === '/products/meet-together' ||
-    pathnameWithoutLocale.startsWith('/products/meet-together/')
-  ) {
-    return redirectToPath(
-      req,
-      pathnameWithoutLocale.replace('/products/meet-together', '/meet-together')
-    );
-  }
-
-  return null;
 }
 
 async function hasWorkspaceEmailRateLimitOverrides(
@@ -835,8 +785,10 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   if (reservedRootRouteResponse) {
     return reservedRootRouteResponse;
   }
-  const publicMarketingRedirectResponse =
-    handlePublicMarketingRedirectRoute(req);
+  const publicMarketingRedirectResponse = publicMarketingRedirect(
+    req,
+    getLocaleAwarePathname(req.nextUrl.pathname)
+  );
   if (publicMarketingRedirectResponse) {
     return publicMarketingRedirectResponse;
   }
@@ -1078,6 +1030,12 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
       propagateAuthCookies(authRes, response);
       return response;
     }
+  }
+
+  const savedLanguage = savedLanguageRedirect(req);
+  if (savedLanguage) {
+    propagateAuthCookies(authRes, savedLanguage);
+    return savedLanguage;
   }
 
   const localeRes = handleLocale({ req });

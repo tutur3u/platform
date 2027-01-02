@@ -1,14 +1,29 @@
+import {
+  createHomepageStructuredData,
+  serializeStructuredData,
+} from '@/lib/seo/structured-data';
 import en from '../../../../messages/en.json';
 import vi from '../../../../messages/vi.json';
 import { escapeCopy, type Locale } from './copy';
 import { personalDemos } from './demo-day';
 import { teamDemos } from './demo-team';
 import { worldDemos } from './demo-world';
+import { documentHead } from './head';
 import { page, type Plans } from './page';
+import type { StateOf } from './pricing';
 
 // Each language has a fixed document. Demo state lives in native browser controls.
-export function render(locale: Locale, plans: Plans) {
-  const t = escapeCopy((locale === 'en' ? en : vi).flagship);
+export function render(
+  locale: Locale,
+  plans: Plans = 'shown',
+  stateOf?: StateOf
+) {
+  const messages = locale === 'en' ? en : vi;
+  const t = escapeCopy(messages.flagship);
+  const { title, description } = messages.marketingSeo.home;
+  const data = createHomepageStructuredData({ locale, title, description });
+  const head = `${documentHead({ locale, pathname: '/', title, description })}
+<script type="application/ld+json">${serializeStructuredData(data)}</script>`;
   return page(
     t,
     locale,
@@ -17,20 +32,13 @@ export function render(locale: Locale, plans: Plans) {
       ...teamDemos(t, locale),
       ...worldDemos(t),
     },
-    plans
+    plans,
+    head,
+    stateOf
   );
 }
 
-/**
- * How the page shows the plans.
- * - `hidden`: not at all. Its Pricing links open /pricing.
- * - `upcoming`: today's prices lead on the plans on sale, new ones are marked.
- * - `live`: the new prices are in force. Use it only after the public catalog
- *   and its checkout offers are verified.
- */
-export const PLANS: Plans = 'hidden';
-
 export const documents = {
-  en: render('en', PLANS),
-  vi: render('vi', PLANS),
+  en: render('en'),
+  vi: render('vi'),
 };
