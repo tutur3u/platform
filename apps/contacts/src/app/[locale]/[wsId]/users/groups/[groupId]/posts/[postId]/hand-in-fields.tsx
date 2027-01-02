@@ -166,8 +166,9 @@ function FileRow({
             {all.map((type) => {
               const on = allowed.includes(type);
               return (
-                <Label key={type}>
+                <div className="flex items-center gap-2" key={type}>
                   <Checkbox
+                    id={`${id}-${type}`}
                     checked={on}
                     // One type always stays.
                     disabled={on && allowed.length === 1}
@@ -185,8 +186,10 @@ function FileRow({
                       );
                     }}
                   />
-                  {FILE_TYPE_NAMES[type]}
-                </Label>
+                  <Label htmlFor={`${id}-${type}`}>
+                    {FILE_TYPE_NAMES[type]}
+                  </Label>
+                </div>
               );
             })}
             {value.minutes !== undefined && 'minutes' in limit && (
@@ -224,17 +227,19 @@ function TextRow({
   required: boolean;
 }) {
   const t = useTranslations('homework_hand_in');
+  const id = useId();
   const name = t('kind.text');
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="min-w-20 font-medium">{name}</span>
-      <Label>
+      <div className="flex items-center gap-2">
         <Checkbox
+          id={id}
           checked={required}
           onCheckedChange={(checked) => onChange(checked === true)}
         />
-        {t('required')}
-      </Label>
+        <Label htmlFor={id}>{t('required')}</Label>
+      </div>
       <Remove kind={name} onRemove={onRemove} />
     </div>
   );
