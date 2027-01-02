@@ -1,4 +1,9 @@
 {
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "login": {
     "back_to_email": "Quay lại nhập email",
     "captcha_error": "Kiểm tra bảo mật thất bại. Đang thử lại...",

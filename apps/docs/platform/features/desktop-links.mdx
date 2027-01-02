@@ -1,0 +1,22 @@
+---
+title: "Desktop Links"
+description: "The offer on tuturuuu.com to open a page in the desktop app."
+updatedAt: 2027-01-02
+audience: users
+---
+
+## The website
+
+On a Mac, a listed page on tuturuuu.com can offer **Open in app**. The page
+stays usable whether or not an app takes the link. **Always** is kept in that
+browser only and is undone by the same tick. It hands a page over when somebody
+arrives on it: not on a reload, on Back or while moving around the website, and
+never when the address carries `openInBrowser=1` or `native=0`.
+
+The offer is behind `OPEN_IN_APP_FOR_ALL`, which is off: a browser sees it after
+a visit with `?open_in_app=1`, and `?open_in_app=0` removes it.
+
+## Regression coverage
+
+The tests in `packages/ui/src/components/ui/custom/open-in-app` hold the page
+list and the offer.

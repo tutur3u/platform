@@ -7849,6 +7849,11 @@
       "unsigned": "Bộ cài chưa được ký số"
     }
   },
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "devbox-control": {
     "actions": {
       "release": "Giải phóng",

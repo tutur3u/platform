@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
 import { StaffToolbar } from '@tuturuuu/ui/custom/staff-toolbar';
 import { TailwindIndicator } from '@tuturuuu/ui/custom/tailwind-indicator';
@@ -80,6 +81,7 @@ export default async function RootLayout({ children }: Props) {
             }
           >
             {children}
+            <OpenInApp />
           </Providers>
         </NuqsAdapter>
         <TailwindIndicator />

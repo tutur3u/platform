@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { Providers } from '@/components/providers';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
 import { siteConfig } from '@/constants/configs';
@@ -89,6 +90,7 @@ export default async function RootLayout({ children }: Props) {
                 <FadeSettingInitializer />
                 <TaskSoundEffectsInitializer />
                 {children}
+                <OpenInApp />
                 <PwaStatus
                   labels={{
                     offline_status: pwa('offline_status'),

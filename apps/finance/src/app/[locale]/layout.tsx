@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { OfflineProvider } from '@tuturuuu/offline/provider';
 import { APP_BASE_HEADER } from '@tuturuuu/start-bridge/mounts';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
@@ -81,6 +82,7 @@ export default async function RootLayout({ children }: Props) {
             <Suspense>
               <Providers appName={siteConfig.name} nonce={requestNonce()}>
                 {children}
+                <OpenInApp />
               </Providers>
             </Suspense>
           </NuqsAdapter>

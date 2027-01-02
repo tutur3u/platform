@@ -11,6 +11,11 @@
       "styles_source": "Kho kiểu CSL"
     }
   },
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "docs-app": {
     "actions": "Thao tác cho {name}",
     "cancel": "Hủy",

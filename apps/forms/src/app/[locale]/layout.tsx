@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { SatelliteVersionBadge } from '@tuturuuu/satellite/version-badge';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
 import { StaffToolbar } from '@tuturuuu/ui/custom/staff-toolbar';
@@ -73,6 +74,7 @@ export default async function RootLayout({ children }: Props) {
               <FormsThemeProvider>
                 <FormsQueryProvider>
                   {children}
+                  <OpenInApp />
                   <Suspense fallback={null}>
                     <SatelliteVersionBadge appName="Forms" />
                   </Suspense>

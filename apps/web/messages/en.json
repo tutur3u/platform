@@ -7849,6 +7849,11 @@
       "unsigned": "The installer isn’t signed"
     }
   },
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "devbox-control": {
     "actions": {
       "release": "Release",

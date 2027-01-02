@@ -6,6 +6,7 @@ export const clientMessageGroups = [
   "chat",
   "command_launcher",
   "common",
+  "desktop_link",
   "documents",
   "drive",
   "experimental-ui",

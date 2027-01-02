@@ -1,4 +1,9 @@
 {
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "account_switcher": {
     "account_added_error": "Không thể thêm tài khoản",
     "account_added_success": "Đã thêm tài khoản thành công!",

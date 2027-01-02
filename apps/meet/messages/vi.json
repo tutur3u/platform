@@ -2731,6 +2731,11 @@
     "year": "Năm",
     "yesterday": "Ngày hôm qua"
   },
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "documents": {
     "cancel": "Hủy",
     "create": "Tạo",

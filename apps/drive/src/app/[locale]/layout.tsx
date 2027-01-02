@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { OfflineProvider } from '@tuturuuu/offline/provider';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
 import { StaffToolbar } from '@tuturuuu/ui/custom/staff-toolbar';
@@ -80,6 +81,7 @@ export default async function RootLayout({ children }: Props) {
                 nonce={requestNonce()}
               >
                 {children}
+                <OpenInApp />
               </Providers>
             </Suspense>
           </NuqsAdapter>

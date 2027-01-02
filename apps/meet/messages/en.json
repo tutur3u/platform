@@ -2731,6 +2731,11 @@
     "year": "Year",
     "yesterday": "Yesterday"
   },
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "documents": {
     "cancel": "Cancel",
     "create": "Create",
