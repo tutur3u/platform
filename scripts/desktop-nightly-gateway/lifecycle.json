@@ -1,0 +1,15 @@
+{
+  "rules": [
+    {
+      "id": "nightly-incoming",
+      "enabled": true,
+      "conditions": { "prefix": "incoming/" },
+      "deleteObjectsTransition": {
+        "condition": { "type": "Age", "maxAge": 86400 }
+      },
+      "abortMultipartUploadsTransition": {
+        "condition": { "type": "Age", "maxAge": 86400 }
+      }
+    }
+  ]
+}

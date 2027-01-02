@@ -1,368 +1,195 @@
-import { githubIdentity } from './github-identity.mjs';
+// Publishes and withdraws Tuturuuu (Nightly) for three workflows of this
+// repository. Nobody has a key: GitHub signs who calls, github-identity.mjs reads
+// it, and this Worker alone writes to the bucket. README.md has the whole list of
+// what it can do. It builds the lists itself, so a caller names only a version.
+// Its timer withdraws an offer that nobody has confirmed.
+import { APPROVED } from './approved.mjs';
+import { identityFor } from './github-identity.mjs';
+import { complete, PART, part, start } from './parts.mjs';
+import {
+  ask,
+  assertDay,
+  confirm,
+  copyOf,
+  endUnproven,
+  fileOf,
+  isVersion,
+  offer,
+  record,
+  signedOf,
+  stateOf,
+  stop,
+  withdraw,
+} from './publication.mjs';
+import {
+  answerWith,
+  digestStream,
+  need,
+  readJson,
+  stopSwitch,
+  wantedIn,
+} from './requests.mjs';
+import { toolsCheck } from './tools.mjs';
 
-import { decodePublication } from '../lumen-packs/publication-state.mjs';
+const STOP = 'scripts/desktop-nightly-release/stop.json';
+/** The accounts vhpx and, for a run that another run has started, GitHub's own. */
+const VHPX = '81307469';
+const GITHUB = '41898282';
 
-const APP = 'com.tuturuuu.desktop.nightly';
-const VERSION = /^1\.1\.\d{6}(?!00)\d{2}$/u;
-const SHA = /^[a-f0-9]{40}$/u;
-const DIGEST = /^[a-f0-9]{64}$/u;
-const ETAG = /^"[a-f0-9]{32}(?:-\d+)?"$/u;
-const MAX_APP = 300_000_000;
-const MAX_RECORD = 128_000;
-const ZIP = 'Tuturuuu-Nightly-macos-arm64.zip';
-const DMG = 'Tuturuuu-Nightly-macos-arm64.dmg';
-const CURRENT = 'current/publication.json';
-const LEGACY = new Set(['current/latest.json', 'current/releases.json']);
+/** One workflow, one thing. A timer of GitHub starts none of them. */
+export const WORKFLOWS = {
+  // The schedule starts the signing as GitHub. Whether such a start is valid is for
+  // the signing run itself to decide, and approved.mjs holds the checksum of that.
+  'desktop-preview-release.yaml': { action: 'record', actors: [VHPX, GITHUB] },
+  'desktop-nightly-promotion.yaml': { action: 'publish', actors: [VHPX] },
+  // Also started by the daily run itself, when a check after the offer is red.
+  'desktop-nightly-withdraw.yaml': {
+    action: 'withdraw',
+    actors: [VHPX, GITHUB],
+  },
+};
 
-function approved(record, identity, version, now, repositoryId, action) {
-  return (
-    record?.enabled === true &&
-    (action === 'withdraw' || record.stop === false) &&
-    record.action === action &&
-    record.repositoryId === repositoryId &&
-    identity.repositoryId === repositoryId &&
-    record.run === identity.run &&
-    record.workflowCommit === identity.workflowCommit &&
-    record.version === version &&
-    SHA.test(record.source ?? '') &&
-    Number.isSafeInteger(record.validFrom) &&
-    Number.isSafeInteger(record.until) &&
-    now < identity.expires &&
-    record.validFrom <= now &&
-    now < record.until &&
-    record.until - record.validFrom <= 86_400_000 &&
-    /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/u.test(record.decisionId ?? '')
-  );
-}
+/** The test Worker has a bucket that nobody downloads from, and tokens of its own. */
+export const PLACES = {
+  nightly: { binding: 'NIGHTLY', audience: 'tuturuuu-desktop-nightly-publish' },
+  test: {
+    binding: 'NIGHTLY_TEST',
+    audience: 'tuturuuu-desktop-nightly-publish-test',
+  },
+};
 
-function specification(record, key) {
-  const names = {
-    [`fixed/${record.version}/${ZIP}`]: ['zip', 'application/zip', MAX_APP],
-    [`fixed/${record.version}/${DMG}`]: [
-      'dmg',
-      'application/x-apple-diskimage',
-      MAX_APP,
-    ],
-    [`publication-receipts/${record.version}.json`]: [
-      'receipt',
-      'application/json',
-      MAX_RECORD,
-    ],
-    [CURRENT]: ['snapshot', 'application/json', MAX_RECORD],
-  };
-  const definition = names[key];
-  if (!definition) return null;
-  const [name, type, max] = definition;
-  const file = record.files?.[name];
-  if (
-    !DIGEST.test(file?.sha256 ?? '') ||
-    !Number.isSafeInteger(file.size) ||
-    file.size <= 0 ||
-    file.size > max
-  )
-    throw new Error('Invalid publication digest or size');
-  return { ...file, type };
-}
+const FILE = '/files/(?<version>[\\d.]+)/(?<kind>zip|dmg)';
+const ROUTES = [
+  ['POST', /^\/record\/(?<version>[\d.]+)$/u, 'record', 'record'],
+  ['POST', new RegExp(`^${FILE}$`, 'u'), 'publish', 'start'],
+  ['PUT', new RegExp(`^${FILE}/(?<number>[1-9]\\d?)$`, 'u'), 'publish', 'part'],
+  ['POST', new RegExp(`^${FILE}/complete$`, 'u'), 'publish', 'complete'],
+  ['POST', /^\/ask\/(?<version>[\d.]+)$/u, 'publish', 'ask'],
+  ['POST', /^\/offer\/(?<version>[\d.]+)$/u, 'publish', 'offer'],
+  ['POST', /^\/confirm\/(?<version>[\d.]+)$/u, 'publish', 'confirm'],
+  ['POST', /^\/stop$/u, 'withdraw', 'stop'],
+  ['POST', /^\/withdraw\/(?<version>[\d.]+)$/u, 'withdraw', 'withdraw'],
+  ['GET', /^\/state$/u, null, 'state'],
+  ['GET', /^\/copy$/u, null, 'copy'],
+];
 
-async function readSmall(stream, length) {
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  const reader = stream.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (offset + value.length > length) throw new Error('Record too large');
-      bytes.set(value, offset);
-      offset += value.length;
-    }
-  } finally {
-    await reader.cancel();
-  }
-  if (offset !== length) throw new Error('Incomplete record');
-  return bytes;
-}
-
-async function digest(bytes) {
-  const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join(
-    ''
-  );
-}
-
-function validWithdrawal(original, proposed, version) {
-  const expected = structuredClone(original);
-  const entry = expected.history.releases.find(
-    (item) => item.version === version
-  );
-  if (!entry) {
-    if (!expected.blocked?.includes(version))
-      expected.blocked = [...(expected.blocked ?? []), version];
-    return JSON.stringify(expected) === JSON.stringify(proposed);
-  }
-  entry.withdrawn = true;
-  if (expected.latest?.version === version) {
-    expected.pendingReceipt = {
-      latest: expected.latest,
-      receipt: expected.receipt,
-    };
-    expected.latest = null;
-    expected.feed = null;
-    delete expected.receipt;
-  }
-  return JSON.stringify(expected) === JSON.stringify(proposed);
-}
-
-function advancesOffer(original, proposed, version) {
-  const existing = original?.history.releases ?? [];
-  const [entry, ...tail] = proposed.history.releases;
-  return (
-    entry?.version === version &&
-    entry.withdrawn !== true &&
-    !original?.blocked?.includes(version) &&
-    (!existing[0] || entry.build > existing[0].build) &&
-    JSON.stringify(original?.blocked ?? []) ===
-      JSON.stringify(proposed.blocked ?? []) &&
-    original?.history.complete === proposed.history.complete &&
-    JSON.stringify(existing.slice(0, 49)) === JSON.stringify(tail)
-  );
-}
-
-async function filesReady(bucket, record, state, version) {
-  if (
-    state.latest?.version !== version ||
-    state.latest.commit !== record.source ||
-    state.history.releases[0]?.version !== version
-  )
-    return false;
-  for (const [name, kind, key] of [
-    [ZIP, 'zip', 'zip'],
-    [DMG, 'image', 'dmg'],
-  ]) {
-    const published = state.latest.files?.[kind];
-    const expected = record.files?.[key];
-    if (
-      !expected ||
-      published?.sha256 !== expected.sha256 ||
-      published.size !== expected.size ||
-      published.name !== name
-    )
-      return false;
-    const object = await bucket.head(`fixed/${version}/${name}`);
-    if (
-      !object ||
-      object.size !== expected.size ||
-      object.customMetadata?.sha256 !== expected.sha256
-    )
-      return false;
-  }
-  return true;
-}
-
-/** The authority is a private binding. Its results are freshly read for writes. */
+/** The bucket and everything that is not in this folder come from outside. */
 export function gateway({
-  identify = githubIdentity,
-  authority,
   bucket,
-  repositoryId,
+  place = 'nightly',
+  identify = identityFor({
+    audience: PLACES[place].audience,
+    environment: 'desktop-nightly-publish',
+    workflows: WORKFLOWS,
+  }),
+  stopped = stopSwitch(STOP),
+  assertTools = toolsCheck(APPROVED),
+  digestOf = digestStream,
+  partSize = PART,
   now = Date.now,
   log = console.info,
 }) {
+  const isTest = place === 'test';
+  /** proof.mjs runs in the workflow that withdraws, and tries every step. */
+  const mayDo = (identity, action) =>
+    identity.action === action || (isTest && identity.action === 'withdraw');
+
+  async function run(request, route) {
+    const identity = await identify(request.headers.get('Authorization')).catch(
+      () => null
+    );
+    need(identity, 401, 'identity');
+    route.run = identity.run;
+    const { action, operation, version, kind, number } = route;
+    need(!action || mayDo(identity, action), 403, 'action');
+    const context = {
+      ...{ bucket, stopped, now, digestOf, partSize },
+      run: identity.run,
+      tools: identity.tools,
+      // A proof signs nothing, so there are no tools to compare.
+      assertTools: isTest ? async () => {} : assertTools,
+    };
+    if (operation === 'withdraw') return withdraw(bucket, version, now);
+    if (operation === 'stop') return stop(context);
+    // Also while publishing is stopped: it only says that the offer works.
+    if (operation === 'confirm') return confirm(context, version);
+    if (operation === 'copy') return copyOf(context);
+    if (operation === 'state') {
+      const { latest, history, unproven, ...state } = await stateOf(bucket);
+      return {
+        action: identity.action,
+        place,
+        claims: identity.claims,
+        stopped: Boolean(state.stopped) || (await stopped()),
+        latest,
+        history,
+        unproven: unproven ?? null,
+      };
+    }
+    if (operation === 'record')
+      return record(
+        context,
+        version,
+        await readJson(request, [
+          ...['schema', 'app', 'version', 'build', 'source'],
+          ...['macos', 'zip', 'dmg', 'news'],
+        ])
+      );
+    assertDay(version, now());
+    need(!(await stopped()), 423, 'stopped');
+    if (operation === 'ask' || operation === 'offer')
+      return (operation === 'ask' ? ask : offer)(
+        context,
+        version,
+        await readJson(request, ['signing_run', 'hotfix', 'clock'])
+      );
+    const file = fileOf(await signedOf(bucket, version), kind);
+    // A file is public as soon as it is complete, so the same question comes first.
+    if (operation !== 'part') await ask(context, version, wantedIn(request));
+    if (operation === 'start') return start(context, file, request);
+    if (operation === 'part') return part(context, file, number, request);
+    return complete(context, file, request);
+  }
+
   return {
-    async fetch(request) {
-      const url = new URL(request.url);
-      const path = url.pathname.slice(1);
-      const version = request.headers.get('X-Nightly-Version');
-      const method = request.method;
-      let run;
-      let operation = 'unclassified';
-      let decision;
-      const answer = (status, result, init = {}) => {
+    fetch: answerWith({
+      event: 'nightly-publication',
+      routes: ROUTES,
+      isVersion,
+      run,
+      log,
+    }),
+    async scheduled() {
+      const { withdrawn } = await endUnproven({ bucket, now });
+      if (withdrawn)
         log(
           JSON.stringify({
             event: 'nightly-publication',
-            run,
-            version: VERSION.test(version ?? '') ? version : undefined,
-            method: ['GET', 'PUT'].includes(method) ? method : 'other',
-            operation,
-            decision,
-            status,
-            result,
+            operation: 'unproven',
+            version: withdrawn,
           })
         );
-        return new Response(init.body ?? null, {
-          status,
-          headers: { 'Cache-Control': 'no-store', ...init.headers },
-        });
-      };
-      if (!['GET', 'PUT'].includes(method)) return answer(405, 'method');
-      if (
-        url.protocol !== 'https:' ||
-        url.search ||
-        url.hash ||
-        !VERSION.test(version ?? '')
-      )
-        return answer(403, 'route');
-      const action = request.headers.get('X-Nightly-Action') ?? 'publish';
-      if (!['publish', 'withdraw'].includes(action))
-        return answer(403, 'action');
-      operation =
-        path === CURRENT
-          ? 'snapshot'
-          : LEGACY.has(path)
-            ? 'legacy-read'
-            : path === `fixed/${version}/${ZIP}`
-              ? 'zip'
-              : path === `fixed/${version}/${DMG}`
-                ? 'dmg'
-                : /^publication-receipts\/1\.1\.\d{8}\.json$/u.test(path) &&
-                    (method === 'GET' ||
-                      path === `publication-receipts/${version}.json`)
-                  ? 'receipt'
-                  : 'unknown';
-      if (
-        operation === 'unknown' ||
-        (method === 'PUT' && operation === 'legacy-read') ||
-        (action === 'withdraw' && operation !== 'snapshot')
-      )
-        return answer(403, 'route');
-      let identity;
-      try {
-        identity = await identify(request.headers.get('Authorization'));
-        run = identity.run;
-      } catch {
-        return answer(401, 'identity');
-      }
-      try {
-        const context = { identity, version, action, method, operation, path };
-        const record = await authority(context);
-        if (!approved(record, identity, version, now(), repositoryId, action))
-          return answer(403, 'decision');
-        decision = record.decisionId;
-        if (method === 'GET') {
-          const object = await bucket.get(path);
-          return object
-            ? answer(200, 'read', {
-                body: object.body,
-                headers: { ETag: object.httpEtag },
-              })
-            : answer(404, 'absent');
-        }
-
-        const spec = specification(record, path);
-        const ifMatch = request.headers.get('If-Match');
-        const ifNoneMatch = request.headers.get('If-None-Match');
-        const create = !ifMatch && ifNoneMatch === '*';
-        const replace =
-          path === CURRENT &&
-          ifNoneMatch === null &&
-          ETAG.test(ifMatch ?? '') &&
-          ifMatch === record.previousETag;
-        if (
-          !(create || replace) ||
-          (path === CURRENT && create && record.previousETag !== null)
-        )
-          return answer(412, 'condition');
-        if (
-          !request.body ||
-          request.headers.get('Content-Length') !== String(spec.size) ||
-          request.headers.get('Content-Type') !== spec.type
-        )
-          return answer(400, 'body-metadata');
-
-        let bytes = request.body;
-        let sha256 = spec.sha256;
-        if (operation === 'snapshot' || operation === 'receipt') {
-          bytes = await readSmall(request.body, spec.size);
-          if ((await digest(bytes)) !== sha256)
-            return answer(400, 'body-checksum');
-        }
-        if (operation === 'snapshot') {
-          const proposed = decodePublication(
-            new TextDecoder().decode(bytes),
-            APP
-          );
-          const originalObject = await bucket.get(CURRENT);
-          const original =
-            originalObject &&
-            decodePublication(await originalObject.text(), APP);
-          if (action === 'withdraw') {
-            if (
-              !original &&
-              ((await bucket.head('current/latest.json')) ||
-                (await bucket.head('current/releases.json')))
-            )
-              return answer(409, 'legacy-pointers');
-            const baseline = original ?? {
-              schema: 1,
-              latest: null,
-              feed: null,
-              history: { schema: 1, app: APP, releases: [] },
-            };
-            if (!validWithdrawal(baseline, proposed, version))
-              return answer(403, 'withdrawal');
-          } else if (
-            !advancesOffer(original, proposed, version) ||
-            !(await filesReady(bucket, record, proposed, version))
-          ) {
-            return answer(409, 'files');
-          }
-        }
-        const fresh = await authority({ ...context, sha256 });
-        if (
-          !approved(fresh, identity, version, now(), repositoryId, action) ||
-          JSON.stringify(fresh) !== JSON.stringify(record)
-        )
-          return answer(403, 'decision-changed');
-        let publicationTime;
-        if (operation === 'snapshot' && action === 'publish') {
-          const state = JSON.parse(new TextDecoder().decode(bytes));
-          const published = new Date(now()).toISOString();
-          publicationTime = published;
-          state.latest.published = published;
-          state.feed.releases[0].updateTo.pub_date = published;
-          state.history.releases[0].published = published;
-          bytes = new TextEncoder().encode(JSON.stringify(state));
-          sha256 = undefined;
-        }
-        const written = await bucket.put(path, bytes, {
-          onlyIf: new Headers(
-            create ? { 'If-None-Match': '*' } : { 'If-Match': ifMatch }
-          ),
-          ...(sha256 && { sha256 }),
-          httpMetadata: { contentType: spec.type },
-          ...(sha256 && { customMetadata: { sha256 } }),
-        });
-        return written
-          ? answer(200, 'written', {
-              headers: {
-                ETag: written.httpEtag,
-                ...(publicationTime && {
-                  'X-Nightly-Published': publicationTime,
-                }),
-              },
-            })
-          : answer(412, 'condition');
-      } catch {
-        return answer(503, 'dependency-or-write');
-      }
     },
   };
 }
 
+/** Exactly one bucket. A Worker with both, or none, does nothing. */
+export function placeOf(env) {
+  const found = Object.keys(PLACES).filter((name) => env[PLACES[name].binding]);
+  return found.length === 1 ? found[0] : null;
+}
+
 export default {
-  fetch(request, env) {
-    return gateway({
-      repositoryId: env.NIGHTLY_REPOSITORY_ID,
-      bucket: env.NIGHTLY,
-      async authority(context) {
-        const response = await env.NIGHTLY_PUBLICATION_AUTHORITY.fetch(
-          'https://nightly-publication-authority.invalid/decision',
-          { method: 'POST', body: JSON.stringify(context) }
-        );
-        if (!response.ok) throw new Error('Publication authority unavailable');
-        return response.json();
-      },
-    }).fetch(request);
+  async fetch(request, env) {
+    const place = placeOf(env);
+    if (!place) return new Response(null, { status: 503 });
+    return gateway({ bucket: env[PLACES[place].binding], place }).fetch(
+      request
+    );
+  },
+  async scheduled(_, env) {
+    const place = placeOf(env);
+    if (place)
+      await gateway({ bucket: env[PLACES[place].binding], place }).scheduled();
   },
 };
