@@ -34,8 +34,20 @@ what the run says about itself. It can forbid a hotfix and allows nothing.
 | `POST /stop` | ends publishing until a person lifts it by hand |
 | `GET /copy` | gives the whole state, for a copy outside the bucket. Writes nothing |
 
-Every five minutes its timer withdraws an offer that nobody has confirmed for three
-hours. It needs no run of GitHub.
+Every five minutes its timer pauses an offer that nobody has confirmed for three
+hours. It needs no run of GitHub. Nobody gets a paused version any more, its number is
+not used up, and nothing newer is offered until somebody decides:
+
+- a late `confirm` brings it back as it was,
+- a new start of `desktop-nightly-promotion.yaml` with the same signing run, within the
+  days that a build may wait, offers it for another three hours and checks it again,
+- a withdrawal ends it for good.
+
+The public `history.json` says all of it: `waits` is the moment until which an offer
+needs a yes, and `paused` says that it has passed. Whoever watches from outside raises
+an alarm for `paused`, and for a `waits` that is more than 15 minutes old without it,
+because then the timer does not run. The log of the Worker has a line with `unproven`
+for every pause.
 
 It has no delete, no list and no free name. It builds the lists, the history and the
 time itself from the record. A caller names the version, the run that signed it
@@ -44,10 +56,14 @@ and, for a hotfix, the whole commit.
 - **Only signed files.** Size and SHA-256 have to be those of the record, at the
   start, when the parts are joined and before the offer. The record belongs to
   one run and never changes.
-- **Only tools that were read.** `approved.mjs` has the checksums of the signing
-  workflow and of every script it runs. The gateway compares them with the commit that
-  GitHub's token named, when a build is recorded and before it is offered. Without
-  that list nothing goes out.
+- **Only tools that were read.** `approved.mjs` has two lists of checksums: `files` for
+  all that decides what is signed, and `offering` for the workflow that checks and
+  offers, with every workflow and script it calls. The gateway compares the first with
+  the commit of the signing run, when a build is recorded and before it is offered, and
+  the second with the commit of the run that asks, sends, offers or confirms. Without
+  them nothing goes out. Withdrawing and stopping need no list.
+- **An end.** `offers-end.mjs` names the moment until which anything is offered. After
+  it the gateway only confirms, withdraws and stops.
 - **The yes comes first.** What `ask` decides is decided again before a file is taken,
   before its parts are joined, and before the offer.
 - **Parts.** They are joined below `incoming/RUN/`. Then the file appears under its
@@ -58,6 +74,9 @@ and, for a hotfix, the whole commit.
 - **Numbers.** A build is of today or the two days before in Vietnam, and higher
   than every one that was offered or blocked. A day has one offer. A second one needs
   the whole commit. A commit that was taken back never comes again.
+- **Blocked before it was offered.** That uses up the number and nothing else. The same
+  commit may come again under a higher one. To keep a commit away, take it back in
+  Canary too.
 - **Withdrawn files stay.** Only the offer ends. The files keep their public address.
 - **Repeating.** A repeated request changes nothing, so a lost answer is asked again.
 - **Stopping.** `desktop-nightly-withdraw.yaml` with `stop` ends publishing within a
@@ -130,7 +149,8 @@ Each step needs the release authority. Do all of it for the test place first.
    then with `proof: write`. It sends files as large as the app and tries all that
    the gateway has to refuse.
 7. For the test place, start it with `proof: leave`. It leaves an offer that nobody
-   confirms. After three hours `proof: read` has to say that it was withdrawn.
+   confirms. After three hours `proof: read` has to say that it is paused. The next
+   `proof: write` confirms it, which brings it back, and then withdraws it.
 
 The Worker for downloads has to know the longer history before `MOST` in
 `publication.mjs` is raised above 50.
@@ -141,7 +161,8 @@ The Worker for downloads has to know the longer history before `MOST` in
 bucket that lasts for hours. It keeps the same history, so the gateway and a person
 can take turns. Without a record it first reads both files as the signing run does,
 which needs macOS. `--github-is-down` counts only while the stop switch is unreadable.
-Say `confirm` after an installed app has updated itself.
+Say `confirm` after an installed app has updated itself. It also brings a paused offer
+back.
 
 Runs that change an offer keep a copy of the state for 90 days as
 `nightly-state-…`. If `current/publication.json` is ever lost, take the newest one:

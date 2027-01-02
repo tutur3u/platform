@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { readFile, rm, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import expressions from '../ci/github-expression-test-helper.js';
 import { build, settingsOf } from './build.mjs';
 import { confirm } from './client.mjs';
 import { audienceOf, switchFrom } from './connect.mjs';
@@ -24,7 +26,7 @@ test('the proof passes with a test bucket, twice on one day', async () => {
   assert.equal(world.publication().history.releases.length, 2);
 });
 
-test('an offer that the proof leaves is ended by the timer alone', async () => {
+test('the timer pauses an offer that the proof leaves, and the next one brings it back', async () => {
   const world = await setup({ place: 'test' });
   world.action = 'withdraw';
   const now = () => world.now;
@@ -35,6 +37,7 @@ test('an offer that the proof leaves is ended by the timer alone', async () => {
   const waits = [
     `offered: ${version}`,
     `waits for a yes: ${version} until ${until}`,
+    'paused: nothing',
     'withdrawn last: nothing',
   ];
   assert.deepEqual(await shown(), waits);
@@ -45,9 +48,17 @@ test('an offer that the proof leaves is ended by the timer alone', async () => {
   await world.timer();
   assert.deepEqual(await shown(), [
     'offered: nothing',
-    'waits for a yes: nothing',
-    `withdrawn last: ${version}`,
+    `waits for a yes: ${version} until ${until}`,
+    `paused: ${until}`,
+    'withdrawn last: nothing',
   ]);
+  const said = [];
+  const log = (line) => said.push(line);
+  await write(world.call, { ...quiet, now, log });
+  assert.equal(said[0], 'a paused offer came back');
+  const { releases } = world.publication().history;
+  assert.equal(releases.length, 2);
+  assert.ok(releases.every(({ withdrawn, paused }) => withdrawn && !paused));
 });
 
 test('the real gateway does not let the same workflow try anything', async () => {
@@ -161,4 +172,26 @@ test('the switch on main has to say that publishing goes on', async () => {
     new Response(null, { status: 404 }),
   ])
     await assert.rejects(read(response));
+});
+
+test('a stop that fails does not keep the same run from withdrawing', () => {
+  const text = readFileSync(
+    new URL(
+      '../../.github/workflows/desktop-nightly-withdraw.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  const [, step] = text.split('- name: Withdraw this version\n');
+  const [, when] = /if: \$\{\{ !cancelled\(\) && (.+) \}\}\n/u.exec(
+    step.split('- uses:')[0]
+  );
+  const runs = (version, stop, proof = 'none') =>
+    Boolean(
+      expressions.evaluateExpression(when, { inputs: { version, stop, proof } })
+    );
+  assert.equal(runs('1.1.27020201', true), true);
+  assert.equal(runs('1.1.27020201', false), true);
+  assert.equal(runs('', true), false);
+  assert.equal(runs('1.1.27020201', false, 'write'), false);
 });

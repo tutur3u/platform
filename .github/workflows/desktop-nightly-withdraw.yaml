@@ -58,7 +58,8 @@ jobs:
           COPY: ${{ runner.temp }}/publication-state.json
         run: node scripts/desktop-nightly-gateway/client.mjs stop
       - name: Withdraw this version
-        if: inputs.proof == 'none' && (inputs.version != '' || !inputs.stop)
+        # Also if the step before could not stop anything.
+        if: ${{ !cancelled() && inputs.proof == 'none' && (inputs.version != '' || !inputs.stop) }}
         env:
           NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
           VERSION: ${{ inputs.version }}

@@ -6,6 +6,7 @@ import {
   decodePublication,
   PUBLICATION_KEY,
 } from '../lumen-packs/publication-state.mjs';
+import { assertOffersGoOn } from './offers-end.mjs';
 import { isFile, isTime, keepOnce, MACOS, need, SHA } from './requests.mjs';
 
 export const APP = 'com.tuturuuu.desktop.nightly';
@@ -33,7 +34,7 @@ const DAY = 86_400_000;
 /** A Nightly may wait this many days for its checks before it is offered. */
 const WAIT = 2;
 const ID = /^[a-z0-9-]+$/u;
-/** An offer that no installed app could update to in this time is withdrawn. */
+/** An offer that no installed app could update to in this time is paused. */
 export const PROOF = 3 * 3_600_000;
 
 const vietnamDay = (time) =>
@@ -241,6 +242,10 @@ async function decide(
   const { releases, blocked } = state.history;
   const known = releases.find((entry) => entry.version === version);
   need(!known?.withdrawn && !blocked.includes(version), 409, 'withdrawn');
+  if (known?.paused) {
+    await assertTools(signed);
+    return { signed, state, onlyIf, known };
+  }
   if (known) {
     // The answer to the first call was lost. Nothing is offered again.
     const same = listsOf(signed, known.published);
@@ -289,6 +294,28 @@ export async function ask(context, version, wanted) {
   return { fine: version, repeated: Boolean(known), source, zip, dmg };
 }
 
+const entryOf = ({ history }, version) =>
+  history.releases.find((entry) => entry.version === version);
+
+/**
+ * The offer needs a yes in time. The public history says so as well: `waits` names the
+ * moment, and `paused` says that it has passed. Whoever watches from outside sees both,
+ * and also a timer that does not run.
+ */
+function waitFor(state, { version, run, from }) {
+  const until = new Date(from + PROOF).toISOString();
+  state.unproven = { version, run, until };
+  entryOf(state, version).waits = until;
+}
+
+/** Offers a paused build again, as it was offered first. */
+function bringBack(state, signed) {
+  const entry = entryOf(state, signed.version);
+  const { latest, feed } = listsOf(signed, entry.published);
+  Object.assign(state, { latest, feed });
+  delete entry.paused;
+}
+
 /** Offers a recorded build whose files are stored, once. */
 export async function offer(context, version, wanted) {
   const { bucket, now, run, stopped, digestOf } = context;
@@ -297,6 +324,13 @@ export async function offer(context, version, wanted) {
     version,
     wanted
   );
+  if (known?.paused) {
+    // A person has started the checks again, so it gets the same time once more.
+    bringBack(state, signed);
+    waitFor(state, { version, run, from: now() });
+    need(await write(bucket, onlyIf, state), 412, 'changed-meanwhile');
+    return { published: known.published, repeated: true };
+  }
   if (known) {
     await keepReceipt(bucket, state);
     return { published: known.published, repeated: true };
@@ -318,12 +352,9 @@ export async function offer(context, version, wanted) {
     latest,
     feed,
     receipt: { signed: signed.run, published: run },
-    unproven: {
-      ...{ version, run },
-      until: new Date(Date.parse(published) + PROOF).toISOString(),
-    },
     history: { ...state.history, releases: [entry, ...releases] },
   };
+  waitFor(next, { version, run, from: now() });
   need(await write(bucket, onlyIf, next), 412, 'changed-meanwhile');
   // The offer stands. A missing receipt is written by the next call.
   await keepReceipt(bucket, next).catch(() => {});
@@ -334,18 +365,31 @@ export async function offer(context, version, wanted) {
 async function change(bucket, edit) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { state, onlyIf } = await snapshot(bucket);
-    const isNew = edit(state);
+    const isNew = await edit(state);
     if (!isNew || (await write(bucket, onlyIf, state))) return !isNew;
   }
   need(false, 412, 'changed-meanwhile');
 }
 
-/** An installed app has updated itself to it. Only the workflow that offers says so. */
-export async function confirm({ bucket }, version) {
-  const repeated = await change(bucket, (state) => {
+/**
+ * An installed app has updated itself to it. Only the workflow that offers says so, or a
+ * person by hand. That also brings back an offer that was paused meanwhile.
+ */
+export async function confirm(
+  { bucket, now = Date.now, offersEnd = Infinity },
+  version
+) {
+  const repeated = await change(bucket, async (state) => {
+    const { unproven } = state;
+    if (unproven?.version === version && unproven.paused) {
+      need(!state.stopped, 423, 'stopped');
+      assertOffersGoOn(now(), offersEnd);
+      bringBack(state, await signedOf(bucket, version));
+    }
     need(state.latest?.version === version, 409, 'not-offered');
-    if (!state.unproven) return false;
+    if (!unproven) return false;
     delete state.unproven;
+    delete entryOf(state, version).waits;
     return true;
   });
   return { confirmed: version, repeated };
@@ -372,15 +416,28 @@ export async function resume(bucket) {
   return { stopped: false, repeated };
 }
 
-/** The timer of the Worker. It needs no run of GitHub that may have died. */
-export async function endUnproven({ bucket, now }) {
-  if (!(await bucket.head(PUBLICATION_KEY))) return { withdrawn: null };
+/**
+ * The timer of the Worker. It needs no run of GitHub that may have died. Nobody gets the
+ * offer any more, and its number is not used up: a yes brings it back, a new start of
+ * the checks gives it more time, and a withdrawal ends it for good.
+ */
+export async function pauseUnproven({ bucket, now }) {
+  if (!(await bucket.head(PUBLICATION_KEY))) return { paused: null };
+  const isLate = ({ unproven }) =>
+    unproven && !unproven.paused && now() >= Date.parse(unproven.until);
   const { unproven } = await stateOf(bucket);
-  if (!unproven || now() < Date.parse(unproven.until))
-    return { withdrawn: null };
-  return withdraw(bucket, unproven.version, now, (state) =>
-    Boolean(state.unproven)
-  );
+  if (!isLate({ unproven })) return { paused: null };
+  const { version } = unproven;
+  const isOver = await change(bucket, (state) => {
+    // Somebody was faster: confirmed, withdrawn, or already a later offer.
+    if (state.unproven?.version !== version || !isLate(state)) return false;
+    state.unproven.paused = new Date(now()).toISOString();
+    entryOf(state, version).paused = true;
+    state.latest = null;
+    state.feed = null;
+    return true;
+  });
+  return { paused: isOver ? null : version };
 }
 
 /**
@@ -388,25 +445,25 @@ export async function endUnproven({ bucket, now }) {
  * higher one. A version that was never offered is blocked from then on, but not
  * one of a later day, which would end every offer before it.
  */
-export async function withdraw(
-  bucket,
-  version,
-  now = Date.now,
-  isWanted = () => true
-) {
+export async function withdraw(bucket, version, now = Date.now) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { state, onlyIf } = await snapshot(bucket);
-    if (!isWanted(state)) return { withdrawn: null };
     const { releases, blocked } = state.history;
     const entry = releases.find((it) => it.version === version);
     if (entry?.withdrawn || blocked.includes(version))
       return { withdrawn: version, repeated: true };
-    if (entry) entry.withdrawn = true;
-    else {
+    if (entry) {
+      entry.withdrawn = true;
+      delete entry.waits;
+      delete entry.paused;
+    } else {
       need(version.slice(4, 10) <= vietnamDay(now()), 403, 'day');
       blocked.push(version);
     }
-    if (state.unproven?.version === version) delete state.unproven;
+    if (state.unproven?.version === version) {
+      delete state.unproven;
+      if (!state.latest) delete state.receipt;
+    }
     const ended = { latest: state.latest, receipt: state.receipt };
     const isOffered = state.latest?.version === version;
     if (isOffered) {

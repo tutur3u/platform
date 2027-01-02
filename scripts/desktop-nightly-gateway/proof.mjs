@@ -3,8 +3,8 @@
 // then everything that it has to refuse, with files as large as a real app. It
 // writes only through the test Worker, whose bucket nobody downloads from. The
 // bucket needs its first history, which by-hand.mjs imports. `leave` ends with an offer
-// that nobody confirms, so that the timer of the Worker has to end it. Three hours
-// later `read` says whether it did.
+// that nobody confirms, so that the timer of the Worker has to pause it. Three hours
+// later `read` says whether it did, and the next `write` brings it back first.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -76,6 +76,13 @@ export async function write(
   };
   const before = await state(call);
   assert.equal(before.place, 'test', 'This is not the test bucket');
+  if (before.unproven) {
+    const { version: left, paused } = before.unproven;
+    await confirmOffer(call, left);
+    assert.equal((await state(call)).latest.version, left);
+    await withdraw(call, left);
+    log(paused ? 'a paused offer came back' : 'confirmed what was left');
+  }
   const [first, second] = numbersAfter(before.history, now());
   const files = {
     zip: madeUp(`zip ${first}`, zip),
@@ -202,12 +209,13 @@ export async function write(
   log('withdrawn for good');
 }
 
-/** What is offered, until when it waits for a yes, and what was taken back last. */
+/** What is offered, what waits for a yes, and what was taken back last. */
 export function shownOf({ latest, unproven, history }) {
   const back = history.releases.find(({ withdrawn }) => withdrawn);
   return [
     `offered: ${latest?.version ?? 'nothing'}`,
     `waits for a yes: ${unproven ? `${unproven.version} until ${unproven.until}` : 'nothing'}`,
+    `paused: ${unproven?.paused ?? 'nothing'}`,
     `withdrawn last: ${back?.version ?? 'nothing'}`,
   ];
 }

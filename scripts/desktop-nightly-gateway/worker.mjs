@@ -2,19 +2,20 @@
 // repository. Nobody has a key: GitHub signs who calls, github-identity.mjs reads
 // it, and this Worker alone writes to the bucket. README.md has the whole list of
 // what it can do. It builds the lists itself, so a caller names only a version.
-// Its timer withdraws an offer that nobody has confirmed.
+// Its timer pauses an offer that nobody has confirmed.
 import { APPROVED } from './approved.mjs';
 import { identityFor } from './github-identity.mjs';
+import { assertOffersGoOn, OFFERS_END } from './offers-end.mjs';
 import { complete, PART, part, start } from './parts.mjs';
 import {
   ask,
   assertDay,
   confirm,
   copyOf,
-  endUnproven,
   fileOf,
   isVersion,
   offer,
+  pauseUnproven,
   record,
   signedOf,
   stateOf,
@@ -58,6 +59,10 @@ export const PLACES = {
   },
 };
 
+/** One for all requests, so a commit that was compared is not read again. */
+const SIGNING_TOOLS = toolsCheck(APPROVED);
+const OFFERING_TOOLS = toolsCheck(APPROVED, { part: 'offering' });
+
 const FILE = '/files/(?<version>[\\d.]+)/(?<kind>zip|dmg)';
 const ROUTES = [
   ['POST', /^\/record\/(?<version>[\d.]+)$/u, 'record', 'record'],
@@ -83,7 +88,9 @@ export function gateway({
     workflows: WORKFLOWS,
   }),
   stopped = stopSwitch(STOP),
-  assertTools = toolsCheck(APPROVED),
+  assertTools = SIGNING_TOOLS,
+  assertOffering = OFFERING_TOOLS,
+  offersEnd = OFFERS_END,
   digestOf = digestStream,
   partSize = PART,
   now = Date.now,
@@ -108,9 +115,14 @@ export function gateway({
       tools: identity.tools,
       // A proof signs nothing, so there are no tools to compare.
       assertTools: isTest ? async () => {} : assertTools,
+      offersEnd: isTest ? Infinity : offersEnd,
     };
     if (operation === 'withdraw') return withdraw(bucket, version, now);
     if (operation === 'stop') return stop(context);
+    // What checks and offers a build was read as well, not only what signs it. A part
+    // comes after a start that was compared.
+    if (action === 'publish' && operation !== 'part' && !isTest)
+      await assertOffering({ tools: identity.tools });
     // Also while publishing is stopped: it only says that the offer works.
     if (operation === 'confirm') return confirm(context, version);
     if (operation === 'copy') return copyOf(context);
@@ -136,6 +148,7 @@ export function gateway({
         ])
       );
     assertDay(version, now());
+    assertOffersGoOn(now(), context.offersEnd);
     need(!(await stopped()), 423, 'stopped');
     if (operation === 'ask' || operation === 'offer')
       return (operation === 'ask' ? ask : offer)(
@@ -160,13 +173,13 @@ export function gateway({
       log,
     }),
     async scheduled() {
-      const { withdrawn } = await endUnproven({ bucket, now });
-      if (withdrawn)
+      const { paused } = await pauseUnproven({ bucket, now });
+      if (paused)
         log(
           JSON.stringify({
             event: 'nightly-publication',
             operation: 'unproven',
-            version: withdrawn,
+            version: paused,
           })
         );
     },

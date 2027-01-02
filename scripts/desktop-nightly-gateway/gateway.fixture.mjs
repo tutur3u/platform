@@ -57,7 +57,11 @@ export function signedBuild(build, change = {}) {
   return { version, files, made };
 }
 
-export async function setup({ place = 'nightly', imported = true } = {}) {
+export async function setup({
+  place = 'nightly',
+  imported = true,
+  offersEnd = Infinity,
+} = {}) {
   const memory = memoryBucket();
   const world = {
     ...memory,
@@ -68,6 +72,8 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
     logs: [],
     /** What the gateway says about the tools of a signing run. */
     tools: async () => {},
+    /** And about those of the run that checks and offers. */
+    offering: async () => {},
   };
   if (imported) await importOnce(memory.bucket, { releases: [], blocked: [] });
   const worker = gateway({
@@ -80,6 +86,8 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
     },
     partSize: 8,
     assertTools: (signed) => world.tools(signed),
+    assertOffering: (run) => world.offering(run),
+    offersEnd,
     digestOf: async (stream) => sha256(await buffer(stream)),
     log: (line) => world.logs.push(line),
     async identify(authorization) {

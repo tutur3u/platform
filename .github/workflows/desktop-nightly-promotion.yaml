@@ -261,7 +261,7 @@ jobs:
       zip_sha256: ${{ needs.files.outputs.zip }}
       dmg_sha256: ${{ needs.files.outputs.dmg }}
 
-  # Without this, the service itself withdraws the version after three hours, also
+  # Without this, the service itself pauses the offer after three hours, also
   # if this run is gone by then.
   confirm:
     name: It stays offered
@@ -308,7 +308,7 @@ jobs:
     steps:
       - name: Say what has to be done
         run: |
-          echo "::error::The offer is out and its update was not checked. Check it and confirm or withdraw it by hand within three hours, or the service withdraws it."
+          echo "::error::The offer is out and its update was not checked. Check it, then confirm or withdraw it by hand. After three hours the service pauses it. Nothing newer is offered until then."
           exit 1
 
   # The opened files were only for the job above, whatever came of it.

@@ -1,5 +1,5 @@
-// Compares the tools of a signing run with those that were read. The approved
-// checksums are part of each gateway, so a merge alone can't change them.
+// Compares the tools of a run with those that were read. The approved checksums are
+// part of each gateway, so a merge alone can't change them.
 import { digestOfText, MAIN, need, readText } from './requests.mjs';
 
 /** GitHub answers this many questions of one Worker at the same time. */
@@ -10,14 +10,19 @@ const readAtCommit = (commit, path) =>
   readText(MAIN.replace('/main/', `/${commit}/`) + path);
 
 /**
- * `files` has the checksum of the workflow and of the scripts it runs. `assertRule`
- * can look at more of that commit. GitHub's token names the commit, not the caller.
+ * `part` is `files` for the run that signs, and `offering` for the one that checks
+ * and offers. `assertRule` can look at more of that commit. GitHub's token names the
+ * commit, not the caller. A commit never changes, so a yes is asked for only once.
  */
-export const toolsCheck =
-  (approved, { assertRule = async () => {}, readAt = readAtCommit } = {}) =>
-  async ({ tools: commit }) => {
-    const files = Object.entries(approved?.files ?? {});
+export function toolsCheck(
+  approved,
+  { part = 'files', assertRule = async () => {}, readAt = readAtCommit } = {}
+) {
+  const fine = new Set();
+  return async ({ tools: commit }) => {
+    const files = Object.entries(approved?.[part] ?? {});
     need(files.length > 0, 403, 'not-approved');
+    if (fine.has(commit)) return;
     await assertRule((path) => readAt(commit, path));
     for (let from = 0; from < files.length; from += AT_ONCE)
       await Promise.all(
@@ -26,4 +31,6 @@ export const toolsCheck =
           need((await digestOfText(text)) === sum, 409, 'other-tools');
         })
       );
+    fine.add(commit);
   };
+}

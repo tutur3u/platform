@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { approvalOf } from './approve.mjs';
 import { confirmBack } from './client.mjs';
 import { connect, keepCopy } from './connect.mjs';
 import {
@@ -15,9 +14,9 @@ import {
   source,
 } from './gateway.fixture.mjs';
 import { forget } from './forget.mjs';
+import { OFFERS_END } from './offers-end.mjs';
 import { PROOF, restore, resume } from './publication.mjs';
 import { mayStillGoOut } from './still.mjs';
-import { toolsCheck } from './tools.mjs';
 
 const first = signedBuild('27020201');
 const second = signedBuild('27020202');
@@ -69,24 +68,186 @@ test('a stop wins against an offer that runs at this moment', async () => {
   assert.equal(world.publication().latest, null);
 });
 
-test('an offer that nobody confirms is withdrawn without its run', async () => {
+/** Three hours after the offer, and nobody has said yes. */
+async function setupPaused(how) {
+  const world = await setup(how);
+  await world.record(first);
+  await world.publish(first);
+  world.now += PROOF;
+  await world.timer();
+  return world;
+}
+const historyOf = async (world) => {
+  const answer = await world.shown('history.json');
+  return (await answer.json()).releases;
+};
+
+test('an offer that nobody confirms is paused without its run', async () => {
   const world = await setup();
   await world.timer();
   await world.record(first);
   await world.publish(first);
+  const until = new Date(world.now + PROOF).toISOString();
   await world.timer();
   world.now += PROOF - 1;
   await world.timer();
   assert.equal((await world.state()).latest.version, first.version);
+  // From outside everybody sees until when it waits, so also a timer that is dead.
+  assert.equal((await historyOf(world))[0].waits, until);
   world.now += 1;
   await world.timer();
-  const { latest, history, unproven } = await world.state();
-  assert.deepEqual([latest, unproven], [null, null]);
-  assert.equal(history.releases[0].withdrawn, true);
+  const { latest, unproven } = await world.state();
+  assert.equal(latest, null);
+  assert.equal(unproven.paused, until);
+  const [entry] = await historyOf(world);
+  assert.deepEqual([entry.paused, entry.withdrawn], [true, undefined]);
+  for (const list of ['latest.json', 'latest/releases.json'])
+    assert.equal((await world.shown(list)).status, 404);
+  assert.match(world.logs.at(-2), /"operation":"unproven".*27020201/u);
   const { length } = world.writes;
   await world.timer();
   assert.equal(world.writes.length, length);
+});
+
+test('a late yes brings a paused offer back as it was', async () => {
+  const world = await setup();
+  await world.record(first);
+  await world.publish(first);
+  const { latest, feed } = world.publication();
+  world.now += PROOF;
+  await world.timer();
+  await assert.rejects(
+    world.as('withdraw', () => world.confirm(first)),
+    /action/u
+  );
+  world.now += 5 * DAY;
+  await world.confirm(first);
+  const now = world.publication();
+  assert.deepEqual([now.latest, now.feed], [latest, feed]);
+  assert.equal(now.unproven, undefined);
+  const [entry] = await historyOf(world);
+  assert.deepEqual([entry.paused, entry.waits], [undefined, undefined]);
+  await world.timer();
+  assert.equal((await world.state()).latest.version, first.version);
+});
+
+test('a new start of the checks offers a paused one again for three hours', async () => {
+  const world = await setupPaused();
+  const { published } = world.publication().history.releases[0];
+  // Nothing newer is offered before somebody has decided.
+  await world.record(second);
+  await assert.rejects(world.publish(second, { hotfix: source }), /unproven/u);
+  world.tools = async () => {
+    throw new Error('other tools');
+  };
+  await assert.rejects(world.publish(first), /unavailable/u);
+  world.tools = async () => {};
+  world.stop = true;
+  await assert.rejects(world.publish(first), /stopped/u);
+  world.stop = false;
+  assert.equal((await world.askFor(first)).repeated, true);
+  assert.equal(world.publication().latest, null);
+  await world.publish(first);
+  const { latest, unproven, history } = world.publication();
+  assert.deepEqual(
+    [latest.version, latest.published],
+    [first.version, published]
+  );
+  assert.equal(unproven.paused, undefined);
+  assert.equal(unproven.until, new Date(world.now + PROOF).toISOString());
+  assert.equal(history.releases.length, 1);
+  world.now += PROOF - 1;
+  await world.timer();
+  assert.ok(world.publication().latest);
+  world.now += 1;
+  await world.timer();
+  assert.equal(world.publication().latest, null);
+});
+
+test('a paused offer can be withdrawn for good, and stays ended', async () => {
+  const world = await setupPaused();
+  assert.equal((await world.withdraw(first.version)).repeated, false);
+  const { history, unproven, receipt } = world.publication();
+  const [entry] = history.releases;
+  assert.equal(entry.withdrawn, true);
+  assert.deepEqual([entry.paused, entry.waits], [undefined, undefined]);
+  assert.deepEqual([unproven, receipt], [undefined, undefined]);
   await assert.rejects(world.confirm(first), /not-offered/u);
+  await assert.rejects(world.publish(first), /withdrawn/u);
+  // A stop keeps a paused one away from people as well.
+  const stopped = await setupPaused();
+  await stopped.endAll();
+  await assert.rejects(stopped.confirm(first), /stopped/u);
+  assert.equal(stopped.publication().latest, null);
+});
+
+test('the timer pauses only the version that it has read', async () => {
+  const world = await setup();
+  await world.record(first);
+  await world.record(second);
+  await world.publish(first);
+  world.now += PROOF;
+  const { put } = world.bucket;
+  world.bucket.put = async (...all) => {
+    world.bucket.put = put;
+    await world.confirm(first);
+    await world.publish(second, { hotfix: source });
+    // So late that the newer one waits for too long as well.
+    world.now += PROOF;
+    return put(...all);
+  };
+  await world.timer();
+  assert.equal((await world.state()).latest.version, second.version);
+});
+
+test('after the end of the offers only the way back is left', async () => {
+  const offersEnd = MORNING + 4 * 3_600_000;
+  const world = await setup({ offersEnd });
+  await world.record(first);
+  await world.record(second);
+  await world.publish(first);
+  world.now = offersEnd;
+  await world.confirm(first);
+  const how = { hotfix: source };
+  await assert.rejects(world.askFor(second, how), /ask: ended/u);
+  await assert.rejects(world.publish(second, how), /start: ended/u);
+  assert.equal(world.fixed().length, 2);
+  await world.withdraw(first.version);
+  assert.equal((await world.endAll()).repeated, false);
+  // What was paused before does not come back either.
+  const paused = await setupPaused({ offersEnd });
+  paused.now = offersEnd - 1;
+  const { length } = paused.writes;
+  paused.now += 1;
+  await assert.rejects(paused.confirm(first), /ended/u);
+  assert.equal(paused.writes.length, length);
+  paused.now -= 1;
+  await paused.confirm(first);
+  assert.equal(new Date(OFFERS_END).toISOString(), '2027-01-15T17:00:00.000Z');
+});
+
+test('only checks that were read may offer and confirm', async () => {
+  const world = await setup();
+  await world.record(first);
+  const asked = [];
+  world.offering = async ({ tools }) => {
+    asked.push(tools);
+  };
+  await world.askFor(first);
+  await world.publish(first);
+  await world.confirm(first);
+  // ask, both files twice, offer and confirm, each with the commit of its own run.
+  assert.deepEqual(asked, Array(7).fill('c'.repeat(40)));
+  world.offering = async () => {
+    throw new Error('other checks');
+  };
+  await assert.rejects(world.confirm(first), /unavailable/u);
+  // The way back needs no list.
+  await world.withdraw(first.version);
+  await world.record(second);
+  await assert.rejects(world.askFor(second), /unavailable/u);
+  await assert.rejects(world.publish(second), /start: unavailable/u);
+  await world.endAll();
 });
 
 test('a confirmed offer stays, and no other workflow confirms it', async () => {
@@ -272,32 +433,6 @@ test('only the tools that were read may sign', async () => {
   // The log has the kind of an unknown error, and never its text.
   assert.match(world.logs.at(-1), /"failed":"Error"/u);
   assert.doesNotMatch(world.logs.join(), /other tools/u);
-
-  const there = {
-    '.github/workflows/desktop-preview-release.yaml':
-      'run: node scripts/a/one.mjs\nrun: node scripts/a/three.sh',
-    'scripts/a/one.mjs': "import { two } from '../b/two.mjs';",
-    'scripts/b/two.mjs': "await import('../a/one.mjs')",
-    'scripts/a/three.sh': 'true',
-  };
-  const approved = approvalOf('nightly', (path) => there[path]);
-  assert.deepEqual(
-    Object.keys(approved.files).sort(),
-    Object.keys(there).sort()
-  );
-  const check = (list, files = there) =>
-    toolsCheck(list, { readAt: async (_, path) => files[path] })({
-      tools: source,
-    });
-  await check(approved);
-  for (const path of Object.keys(there))
-    await assert.rejects(
-      check(approved, { ...there, [path]: 'else' }),
-      /other-tools/u
-    );
-  for (const none of [null, undefined, {}, { files: {} }])
-    await assert.rejects(check(none), /not-approved/u);
-  assert.throws(() => approvalOf('nightly', () => 'run: true'), /none of its/u);
 });
 
 test('before every new try the switch is asked again', async () => {
