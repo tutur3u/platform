@@ -95,9 +95,19 @@ cat >"$work/probe/resources/app/package.json" <<'JSON'
 { "name": "cookie-probe", "main": "main.js" }
 JSON
 cat >"$work/probe/resources/app/main.js" <<'JS'
-const { app, session } = require('electron');
+const { app, safeStorage, session } = require('electron');
 app.setPath('userData', process.env.PROBE_DATA);
 app.whenReady().then(async () => {
+  // Says whether the first store works while the second one has fallen back.
+  if (process.env.PROBE_SECOND) {
+    const first = safeStorage.isEncryptionAvailable();
+    const backend = safeStorage.getSelectedStorageBackend();
+    const sealed = await safeStorage.encryptStringAsync('x');
+    const tag = sealed.subarray(0, 3).toString();
+    console.log(`first store: ${first} ${backend}; second seals: ${tag}`);
+    app.exit(first && backend === 'gnome_libsecret' && tag === 'v10' ? 0 : 1);
+    return;
+  }
   const { cookies } = session.defaultSession;
   await cookies.set({
     url: 'https://example.invalid',
@@ -110,12 +120,19 @@ app.whenReady().then(async () => {
 });
 JS
 node - "$work/probe/electron" <<'NODE'
-const { flipFuses, FuseV1Options, FuseVersion } = require('@electron/fuses');
+const { createRequire } = require('node:module');
+const here = createRequire(process.cwd() + '/package.json');
+const builder = createRequire(here.resolve('electron-builder'));
+const dependency = createRequire(builder.resolve('app-builder-lib'));
+const { flipFuses, FuseV1Options, FuseVersion } = dependency('@electron/fuses');
 flipFuses(process.argv[2], {
   version: FuseVersion.V1,
   [FuseV1Options.EnableCookieEncryption]: true,
 });
 NODE
+
+# The installed app has to have cookie encryption on, as the probe does.
+node "$targets/beta/fuses.mjs" /opt/tuturuuu-desktop/tuturuuu
 
 # Every state is tried, then the run fails if one of them failed.
 failed=0

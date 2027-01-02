@@ -72,6 +72,16 @@ if [[ $mode == second ]]; then
     exit 1
   fi
 fi
+fail() {
+  echo "$mode: $1"
+  [[ ! -f app.log ]] || tail -20 app.log
+  exit 1
+}
+if [[ $mode == second ]]; then
+  PROBE_SECOND=1 PROBE_DATA="$HOME/second-probe" timeout 60s "$probe/electron" --no-sandbox ||
+    fail 'the state is not the one where only the second store fails'
+  rm -rf -- "$HOME/second-probe"
+fi
 running() { pgrep -f '^/opt/tuturuuu-desktop/tuturuuu' >/dev/null; }
 ended() {
   for ((tries = 0; tries < 60; tries += 1)); do
@@ -86,17 +96,19 @@ shows() {
   tesseract "$out/linux-$1.png" - 2>/dev/null | tr '\n' ' ' | grep -Eqi "$2"
 }
 refusal='your sign.?in safe'
+# The keyring's own question. The app's refusal names the keyring too, so its
+# words must be absent from the same picture.
+question='authentication required|login keyring'
+asks() {
+  shows "$1" "$question" || return 1
+  ! tesseract "$out/linux-$1.png" - 2>/dev/null | tr '\n' ' ' | grep -Eqi "$refusal"
+}
 
 openbox >wm.log 2>&1 &
 wm=$!
 /opt/tuturuuu-desktop/tuturuuu >app.log 2>&1 &
 app=$!
 trap 'kill "$wm" 2>/dev/null || true; pkill -f "^/opt/tuturuuu-desktop/" || true' EXIT
-fail() {
-  echo "$mode: $1"
-  tail -20 app.log
-  exit 1
-}
 sleep 30
 
 if [[ $mode == kwallet ]]; then
@@ -110,10 +122,14 @@ case $mode in
     import -window root "$out/linux-store.png"
     ;;
   locked)
-    shows locked 'keyring|unlock' || fail "the keyring's question is not on the screen"
+    asks locked || fail "the keyring's question is not on the screen"
     ;;
   dismissed | kwallet)
-    import -window root "$out/linux-$mode-question.png"
+    if [[ $mode == dismissed ]]; then
+      asks dismissed-question || fail 'no question from the keyring appeared'
+    else
+      import -window root "$out/linux-$mode-question.png"
+    fi
     # A question may come once for each of the two stores. No key is pressed
     # once the app's own window is there, so that it stays open.
     for turn in 1 2 3; do
