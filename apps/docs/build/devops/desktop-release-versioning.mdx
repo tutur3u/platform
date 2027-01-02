@@ -804,6 +804,9 @@ or others under a licence on that list, go on. These stop the release:
 - `missing_source`: another Bun, WebKit, TinyCC or Electron than the published
   source package covers, or a source file that is not public byte for byte.
 
+The build runs it before anything is signed, each trial runs it on the signed app
+before there is a receipt, and the publication runs it once more.
+
 No person approves a release that passes. After a stop, publish the sources if
 any are missing and have the new licences approved. Then run `licence-check.mjs
 list APP ENGINE_SHA256` and add what it prints to the approved list in a reviewed

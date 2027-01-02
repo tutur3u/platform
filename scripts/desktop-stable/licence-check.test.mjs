@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { librariesOf } from '../../apps/desktop/app/src/shared/libraries.ts';
+import { engine as pinned } from './engine.mjs';
 import {
   approved,
   blocksOf,
@@ -177,11 +179,45 @@ test('a new approval lists known licences apart from other texts', () => {
   assert.deepEqual(list.texts, [sha256('Terms')]);
 });
 
-test('the publication runs the check before it writes anything', () => {
-  const text = readFileSync(
-    new URL('../desktop-publish/run.mjs', import.meta.url),
-    'utf8'
+test('the engine of this release is covered without other words', () => {
+  const { notices } = app(mit);
+  checkApp({
+    ...app(mit),
+    engine: pinned.sha256,
+    notices: notices.replace(engine, pinned.sha256),
+  });
+  assert.deepEqual(approved.engines[pinned.sha256], librariesOf(pinned.sha256));
+});
+
+test('the check runs before the signing, before a receipt and before a publication', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const inOrder = (path, ...steps) => {
+    const places = steps.map((step) => read(path).indexOf(step));
+    assert.ok(!places.includes(-1), `${path} lacks a step`);
+    assert.deepEqual(
+      places,
+      places.toSorted((a, b) => a - b),
+      path
+    );
+  };
+  const check = 'checkApp(readApp(app, engine.sha256))';
+  inOrder('./pack.mjs', check, 'packMacosBundle(app, folder)');
+  inOrder(
+    './use.mjs',
+    'async function check()',
+    'checkApp(readApp(candidate, engine.sha256))',
+    'planDesktop(',
+    'async function installOlder()'
   );
-  const check = text.indexOf('checkApp(readApp(app, pinned.sha256))');
-  assert.ok(check > 0 && check < text.indexOf('return snapshot('));
+  inOrder(
+    '../desktop-publish/run.mjs',
+    'checkApp(readApp(app, pinned.sha256))',
+    'return snapshot('
+  );
+});
+
+test('the publication expects the inspector that is here', () => {
+  const sum = sha256(readFileSync(new URL('./inspect.mjs', import.meta.url)));
+  const run = new URL('../desktop-publish/run.mjs', import.meta.url);
+  assert.ok(readFileSync(run, 'utf8').includes(`'${sum}'`));
 });

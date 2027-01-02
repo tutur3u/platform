@@ -37,12 +37,15 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { NOT_TESTED, Stop } from '../desktop-canary/signed-use/words.mjs';
 import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
-import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
+import { CHECKSUMS, FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
+import { planDesktop } from '../lumen-packs/desktop.stable.mjs';
 import { asked, traced, up } from './address.mjs';
 import { dragFrom, openDragged } from './by-hand.mjs';
 import { olderFrom, PUBLIC, requestFrom } from './contract.mjs';
-import { inspectRelease } from './inspect.mjs';
+import { engine } from './engine.mjs';
+import { inspectRelease, sha256 } from './inspect.mjs';
+import { checkApp, readApp } from './licence-check.mjs';
 import { OTHER_LIST } from './feed.mjs';
 import { isInstallingIn, finishRecovery, offerState } from './proof.mjs';
 import {
@@ -160,6 +163,16 @@ async function check() {
     );
   await step('signed files', () =>
     inspectRelease(paths[part], inspected, request)
+  );
+  // The publication asks the same once more. By then the release is signed.
+  await step('licences and library sources', () =>
+    checkApp(readApp(candidate, engine.sha256))
+  );
+  await step('files as the publication reads them', () =>
+    planDesktop(
+      paths.release,
+      sha256(readFileSync(join(paths.release, CHECKSUMS)))
+    )
   );
   if (!from.isRelease)
     await step('sums for an approval to publish', async () => {
