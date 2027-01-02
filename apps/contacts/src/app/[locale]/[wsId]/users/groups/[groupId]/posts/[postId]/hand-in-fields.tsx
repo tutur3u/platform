@@ -162,11 +162,11 @@ function FileRow({
               <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" />
             </Button>
           </CollapsibleTrigger>
-          <CollapsibleContent className="flex flex-wrap items-center gap-4 px-3 py-2 text-sm">
+          <CollapsibleContent className="flex flex-wrap items-center gap-4 px-3 py-2">
             {all.map((type) => {
               const on = allowed.includes(type);
               return (
-                <Label className="flex items-center gap-2" key={type}>
+                <Label key={type}>
                   <Checkbox
                     checked={on}
                     // One type always stays.
@@ -228,7 +228,7 @@ function TextRow({
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="min-w-20 font-medium">{name}</span>
-      <Label className="flex items-center gap-2">
+      <Label>
         <Checkbox
           checked={required}
           onCheckedChange={(checked) => onChange(checked === true)}

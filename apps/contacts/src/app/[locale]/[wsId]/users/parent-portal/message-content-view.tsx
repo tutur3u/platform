@@ -12,7 +12,7 @@ import {
   youTubeLink,
 } from '@tuturuuu/users-core/lib/message-content';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useMessageFile } from './message-files';
 
 /** Shared with the editor, so a message looks the same before and after. */
@@ -27,8 +27,8 @@ export function MessageFile({
 }: MessageMedia['attrs']) {
   const t = useTranslations('parent-portal');
   const { file, pending } = useMessageFile(mediaId);
-  const frame = { aspectRatio: `${width} / ${height}` };
-  const size = 'max-h-96 w-auto max-w-full rounded-md';
+  const frame = { '--media-ratio': `${width} / ${height}` } as CSSProperties;
+  const size = 'aspect-(--media-ratio) max-h-96 w-auto max-w-full';
   if (!file) {
     return pending ? (
       <Skeleton className={`${size} h-96`} style={frame} />
@@ -44,7 +44,7 @@ export function MessageFile({
       {kind === 'image' ? (
         <img
           alt={t('messages.media.image')}
-          className={size}
+          className={`${size} rounded-md`}
           height={height}
           src={file.url}
           style={frame}
@@ -53,7 +53,7 @@ export function MessageFile({
       ) : (
         <video
           aria-label={t('messages.media.video')}
-          className={`${size} bg-foreground`}
+          className={`${size} rounded-md bg-foreground`}
           controls
           height={height}
           playsInline
