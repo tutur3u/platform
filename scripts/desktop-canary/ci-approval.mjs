@@ -61,16 +61,6 @@ export function authorize(env, job) {
       /^[1-9]\d*$/.test(env.GITHUB_RUN_NUMBER ?? '') &&
       /^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '')
   );
-  if (job === 'canary-withdraw') {
-    requireOwner(
-      env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-        env.CANARY_WITHDRAW === 'true' &&
-        env.CANARY_OWNER_WITHDRAW_ENABLED === 'true' &&
-        env.CANARY_FEED_REPLACE === 'true' &&
-        /^[a-f0-9]{40}$/.test(env.CANARY_EXPECTED_HEAD ?? '')
-    );
-    return;
-  }
   requireOwner(
     ['canary-sign', 'canary-approval'].includes(job) &&
       env.CANARY_OWNER_ENABLED === 'true' &&
@@ -299,20 +289,14 @@ async function main(env, mode) {
       writeFileSync(join(inbox, name), data, { flag: 'wx', mode: 0o600 });
     return;
   }
-  requireOwner(mode === 'publish' || mode === 'withdraw');
-  const withdraw = mode === 'withdraw';
-  authorize(env, withdraw ? 'canary-withdraw' : 'canary-approval');
+  requireOwner(mode === 'publish');
+  authorize(env, 'canary-approval');
   const { publish } = await import('./ci-snapshot.mjs');
-  await publish(
-    env,
-    withdraw
-      ? undefined
-      : {
-          file,
-          bytes: readFileSync(join(inbox, 'offer.json')),
-          signature: readFileSync(join(inbox, 'offer.sig')),
-        }
-  );
+  await publish(env, {
+    file,
+    bytes: readFileSync(join(inbox, 'offer.json')),
+    signature: readFileSync(join(inbox, 'offer.sig')),
+  });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

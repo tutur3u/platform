@@ -6,17 +6,24 @@ import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
 import {
   admit as admitSource,
   checkMain,
-  shouldBuild,
+  shouldBuild as shouldBuildFrom,
   verifyProgression,
 } from '../desktop-canary/ci-main.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 
+/** No feed was ever opened again in these histories. */
+const shouldBuild = (env, read) =>
+  shouldBuildFrom(env, (path) =>
+    path.includes('/desktop-canary-reopen.yaml/')
+      ? { workflow_runs: [] }
+      : read(path)
+  );
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
-const [admit, build, sign, approval, withdraw] = canary.split(
-  /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
+const [admit, build, sign, approval] = canary.split(
+  /\n  canary-(?:build|sign|start|approval):\n/u
 );
 
 test('owner updates require governed opt-in and first-attempt Canary success', () => {
@@ -98,7 +105,6 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
   for (const change of [
     { canary: false },
     { update_test: true },
-    { withdraw_owner: true },
     { expected_sha: 'other' },
   ])
     assert.equal(run(gate, { inputs: { ...inputs, ...change } }), false);
@@ -121,33 +127,6 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
           },
         },
       }),
-      false
-    );
-
-  const stop = withdraw.match(/^    if: (.+)$/mu)[1];
-  const request = {
-    inputs: { ...inputs, canary: false, withdraw_owner: true },
-    vars: {
-      CANARY_FEED_REPLACE: 'true',
-      CANARY_OWNER_WITHDRAW_ENABLED: 'true',
-    },
-  };
-  assert.equal(run(stop, request), true);
-  assert.equal(run(stop, { ...request, vars: {} }), false);
-  assert.equal(run(gate, request), false);
-  for (const change of [
-    { canary: true },
-    { signed_trial: true },
-    { update_test: true },
-    { withdraw_owner: false },
-  ])
-    assert.equal(
-      run(stop, { ...request, inputs: { ...request.inputs, ...change } }),
-      false
-    );
-  for (const event_name of ['schedule', 'pull_request', 'pull_request_target'])
-    assert.equal(
-      run(stop, { ...request, github: { ...github, event_name } }),
       false
     );
 });
@@ -180,7 +159,6 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
     )
   );
   assert.match(approval, /^    environment: desktop-owner-approval$/mu);
-  assert.match(withdraw, /^    environment: desktop-owner-withdraw$/mu);
   assert.match(
     approval,
     /^    needs: \[canary-admission, canary-build, canary-sign\]$/mu
@@ -203,12 +181,8 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
     /CANARY_APPROVAL_KEY|CANARY_FEED_WRITE_KEY/u
   );
   assert.doesNotMatch(
-    approval + withdraw,
+    approval,
     /APPLE_|MACOS_|SIGNING_AGE_KEY|actions\/cache|node_modules/u
-  );
-  assert.doesNotMatch(
-    withdraw,
-    /CANARY_APPROVAL|ci-sign|download-artifact|upload-artifact/u
   );
   const privileged = (job) =>
     job.split('\n      - ').filter((step) => step.includes('secrets.'));
@@ -219,7 +193,7 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   assert.match(steps[1], /secrets\.CANARY_APPROVAL_KEY/);
   assert.doesNotMatch(steps[1], /CANARY_FEED_WRITE_KEY/);
   assert.match(steps[1], /ci-approval\.mjs approve/);
-  for (const step of [steps[0], steps[2], withdraw]) {
+  for (const step of [steps[0], steps[2]]) {
     assert.doesNotMatch(step, /CANARY_APPROVAL_KEY/);
     assert.match(step, /secrets\.CANARY_FEED_WRITE_KEY/);
     assert.match(step, /secrets\.CANARY_FEED_HOST_KEY/);
@@ -255,9 +229,6 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
         'CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}'
       )
     );
-  assert.equal(privileged(withdraw).length, 1);
-  assert.match(withdraw, /secrets\.CANARY_EXPECTED_HEAD/u);
-  assert.match(withdraw, /ci-approval\.mjs withdraw/u);
 });
 
 test('only confirmed delivery counts and uncertain writes require reconciliation', async () => {
@@ -376,7 +347,6 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
     'CANARY_OWNER_RECEIVER',
     'CANARY_FEED_REPLACE',
     'CANARY_FEED_BOOTSTRAP',
-    'CANARY_OWNER_WITHDRAW_ENABLED',
   ]) {
     assert.ok(admit.includes(key + ': ${{ vars.' + key + ' }}'));
     for (const value of ['True', ' true', '1', 'FALSE', 'true ']) {
@@ -571,7 +541,6 @@ test('signed fixtures run alone on a protected manual dispatch', () => {
   for (const inputs of [
     { canary: true },
     { canary_clock: true },
-    { withdraw_owner: true },
     { signed_trial: false },
     { public_version: '1.0.0' },
     { update_test: true },
@@ -621,7 +590,7 @@ test('trial cleanup refuses a residual signing input even without a trial direct
   assert.throws(() => assertSignerAbsent(root));
   assert.equal(readFileSync(file, 'utf8'), 'fixture');
 });
-test('a trial cannot displace a pending withdrawal or scheduled build', () => {
+test('a trial cannot displace a scheduled build', () => {
   const group = workflow.match(/^  group: (.+)$/mu)[1];
   const run = expressions.evaluateExpression;
   const select = (inputs, event_name = 'workflow_dispatch', vars = {}) =>
@@ -635,7 +604,6 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(run(marker, { inputs }), 'Reserve Canary clock slot');
   assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
-  assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
   assert.equal(select({}, 'schedule'), 'desktop-suppressed-schedule');
   assert.equal(
     select({}, 'schedule', { CANARY_SCHEDULE_ENABLED: 'true' }),
