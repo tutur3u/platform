@@ -46,6 +46,10 @@ on:
       STABLE_CHECK_AGE_KEY:
         description: Opens a signed app for a check
         required: true
+      # The daily run has already looked for it in a job of its own.
+      DESKTOP_DOWNLOADS_WRITER:
+        description: Only whether it is missing counts
+        required: false
 
 permissions: {}
 
@@ -56,7 +60,7 @@ concurrency:
 jobs:
   share:
     name: Share the screen (${{ matrix.os }})
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx'
     environment: desktop-stable-check
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -79,6 +83,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER == '' }}
+        run: node scripts/desktop-nightly-release/check-room.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nightly-signed-${{ inputs.signing_run }}

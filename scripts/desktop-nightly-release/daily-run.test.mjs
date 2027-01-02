@@ -215,6 +215,15 @@ test('the daily run is started by one person on main and holds no key itself', (
     assert.doesNotMatch(command, /\$\{\{/u);
 });
 
+const LOOK =
+  /^ {10}NO_WRITER: \$\{\{ secrets\.DESKTOP_DOWNLOADS_WRITER == '' \}\}\n {8}run: node scripts\/desktop-nightly-release\/check-room\.mjs\n/mu;
+function looksFirst(job) {
+  assert.match(job, /^ {4}if: .*github\.run_attempt == 1\b/mu);
+  const [before] = job.split(LOOK);
+  assert.notEqual(before, job, 'It does not look');
+  assert.doesNotMatch(before, /secrets\.STABLE_|download-artifact/u);
+}
+
 test('the checks stop while Stable uses their environment', async () => {
   const folder = new URL('../../.github/workflows/', import.meta.url);
   const own =
@@ -228,6 +237,9 @@ test('the checks stop while Stable uses their environment', async () => {
   for (const id of ['chat', 'share'])
     assert.match(jobOf(daily, id), /needs: \[files, room\]\n/u);
   assert.match(jobOf(daily, 'room'), /environment: desktop-stable-check\n/u);
+  // Also alone, and never again with an old answer.
+  for (const id of ['chat', 'share'])
+    looksFirst(jobOf(workflow(`desktop-nightly-${id}.yaml`), id));
 
   const github = (runs, name = OTHERS[0]) => {
     return async (path) => {

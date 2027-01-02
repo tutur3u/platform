@@ -1,7 +1,9 @@
-// Usage: check-room.mjs, with NO_WRITER and GH_TOKEN, in a job of ENVIRONMENT.
+// Usage: check-room.mjs, with NO_WRITER and GH_TOKEN, in a job of ENVIRONMENT
+//        check-room.mjs runs, with GH_TOKEN, anywhere else: looks at the runs only
 // Nightly's checks open the finished app with the key of Stable's checks. They
 // stop while Stable works there, or while the key that writes its downloads is
-// kept there. Nothing waits: start the daily run again afterwards.
+// kept there. Nothing here ever waits, because Stable waits for Nightly's runs.
+// Start a new run afterwards.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { githubReader } from '../desktop-line/canary.mjs';
@@ -20,6 +22,10 @@ export const OTHERS = [
 /** `noWriter` only says whether the key is missing, and never holds it. */
 export async function assertFree(noWriter, read) {
   assert.equal(noWriter, 'true', 'The key for Stable downloads is still there');
+  await assertNoRun(read);
+}
+
+export async function assertNoRun(read) {
   for (const name of OTHERS) {
     const { workflow_runs: runs, total_count: count } = await read(
       `actions/workflows/${name}/runs?per_page=100`
@@ -32,6 +38,9 @@ export async function assertFree(noWriter, read) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { NO_WRITER, GH_TOKEN } = process.env;
-  await assertFree(NO_WRITER, githubReader(GH_TOKEN));
+  const [mode, ...more] = process.argv.slice(2);
+  assert.ok([undefined, 'runs'].includes(mode) && !more.length, 'Unknown word');
+  const read = githubReader(GH_TOKEN);
+  await (mode ? assertNoRun(read) : assertFree(NO_WRITER, read));
   console.log('Stable uses nothing there');
 }
