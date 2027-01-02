@@ -8,6 +8,7 @@ import {
   SettingsSectionBlock,
   SettingsSectionMessage,
 } from '@tuturuuu/ui/custom/settings-section';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { CANARY_ACCESS_QUERY_KEY } from './change';
@@ -71,7 +72,11 @@ export function ReportedBlocks() {
               </ul>
             )}
             {reports.isFetching && (
-              <SettingsSectionBlock>{t('list.loading')}</SettingsSectionBlock>
+              <LoadingRegion srLabel={t('list.loading')}>
+                <SettingsSectionBlock>
+                  <Skeleton className="h-5 w-56" />
+                </SettingsSectionBlock>
+              </LoadingRegion>
             )}
             {!reports.isFetching && !people.length && !reports.hasNextPage && (
               <SettingsSectionBlock>{t('reports.empty')}</SettingsSectionBlock>
