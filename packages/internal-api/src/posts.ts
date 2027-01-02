@@ -52,10 +52,21 @@ export interface UserGroupPostRecipientSummary {
   sent: number;
 }
 
+/**
+ * Formatted text beside the plain text it says the same as. Documents are
+ * those of `@tuturuuu/users-core/lib/message-content`; the server checks them.
+ */
+export interface UserGroupPostHomeworkDetails {
+  note: { text: string; content: unknown } | null;
+  /** By homework item ID. */
+  items: Record<string, unknown>;
+}
+
 export interface UserGroupPostRecord {
   content: string | null;
   created_at: string;
   creator_id: string | null;
+  formatted_content?: unknown;
   group_id: string;
   homework_content?: UserGroupPostHomeworkItem[];
   id: string;
@@ -110,7 +121,10 @@ export function listUserGroupPosts(
 export function createUserGroupPost(
   workspaceId: string,
   groupId: string,
-  payload: Pick<UserGroupPostRecord, 'content' | 'notes' | 'title'>,
+  payload: Pick<
+    UserGroupPostRecord,
+    'content' | 'formatted_content' | 'notes' | 'title'
+  >,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ message: string }>(
@@ -131,9 +145,9 @@ export function updateUserGroupPost(
   payload: Partial<
     Pick<
       UserGroupPostRecord,
-      'content' | 'homework_content' | 'notes' | 'title'
+      'content' | 'formatted_content' | 'homework_content' | 'notes' | 'title'
     >
-  >,
+  > & { homework_details?: UserGroupPostHomeworkDetails },
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ message: string }>(

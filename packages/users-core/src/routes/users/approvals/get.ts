@@ -12,6 +12,7 @@ import {
   readHomeworkItems,
   readHomeworkResults,
 } from '../../../lib/post-homework';
+import { readHomeworkDetails, readPostContent } from '../../../lib/post-format';
 import { postReviewDigest } from '../../../lib/post-review-digest';
 import {
   type ApprovalRouteActor,
@@ -199,7 +200,7 @@ export async function handleGetApprovalsRequest(
     let dataQuery = privateDb
       .from('user_group_post_checks')
       .select(
-        'post_id, user_id, notes, is_completed, homework_results, approval_status, rejection_reason, approved_at, rejected_at, approved_by, post:user_group_posts!inner(id, title, content, notes, homework_content, created_at, updated_by, group_id, modifier:workspace_users!updated_by(display_name, full_name, email), workspace_user_groups!inner(name, ws_id)), user:workspace_users!user_id!inner(full_name, display_name, email)'
+        'post_id, user_id, notes, is_completed, homework_results, approval_status, rejection_reason, approved_at, rejected_at, approved_by, post:user_group_posts!inner(*, modifier:workspace_users!updated_by(display_name, full_name, email), workspace_user_groups!inner(name, ws_id)), user:workspace_users!user_id!inner(full_name, display_name, email)'
       )
       .eq('post.workspace_user_groups.ws_id', wsId)
       .eq('user.ws_id', wsId);
@@ -271,6 +272,7 @@ export async function handleGetApprovalsRequest(
         const itemId = buildPostApprovalItemId(row.post_id, row.user_id);
         const queueRow = queueByItem.get(itemId);
         const results = readHomeworkResults(row.homework_results);
+        const details = row.post && readHomeworkDetails(row.post);
         return {
           approved_at: row.approved_at,
           can_remove_approval:
@@ -278,16 +280,19 @@ export async function handleGetApprovalsRequest(
             !sentItemIds.has(itemId) &&
             queueRow?.status !== 'sent',
           content: row.post?.content,
+          formatted_content: row.post ? readPostContent(row.post) : null,
           created_at: row.post?.created_at,
           group_id: row.post?.group_id,
           group_name: row.post?.workspace_user_groups?.name,
           homework: readHomeworkItems(row.post?.homework_content).map(
             (item) => ({
               ...item,
+              formatted: details?.items[item.id],
               completed: results[item.id]?.completed ?? null,
               score: results[item.id]?.score ?? null,
             })
           ),
+          homework_note: details?.note ?? null,
           id: itemId,
           is_completed: row.is_completed,
           modifier_name:

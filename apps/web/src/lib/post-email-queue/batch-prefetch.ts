@@ -1,5 +1,6 @@
 import { EmailService } from '@tuturuuu/email-service';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
+import { readPostContent } from '@tuturuuu/users-core/lib/post-format';
 import { preloadBlockedEmailCache } from '@/lib/email-blacklist';
 import type {
   BatchPrefetchContext,
@@ -47,9 +48,7 @@ export async function prefetchBatchData(
     const { data, error } = await sbAdmin
       .schema('private')
       .from('user_group_posts')
-      .select(
-        'id, group_id, title, content, created_at, workspace_user_groups!inner(ws_id, name)'
-      )
+      .select('*, workspace_user_groups!inner(ws_id, name)')
       .in('id', postChunk);
 
     if (error) throw error;
@@ -113,6 +112,7 @@ export async function prefetchBatchData(
       group_id: post.group_id,
       title: post.title,
       content: post.content,
+      formatted: readPostContent(post),
       created_at: post.created_at,
       group_name: group.name,
       ws_id: group.ws_id,

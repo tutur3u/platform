@@ -6,7 +6,12 @@ import { CONTACTS_EDUCATION_EXTRAS } from './education-extras';
 type Tables = Database['private']['Tables'];
 type PostPatch = Pick<
   Tables['user_group_posts']['Update'],
-  'title' | 'content' | 'notes' | 'homework_content'
+  | 'title'
+  | 'content'
+  | 'notes'
+  | 'homework_content'
+  | 'formatted_content'
+  | 'homework_details_content'
 >;
 type CheckEdit = {
   user_id: string;
@@ -15,7 +20,14 @@ type CheckEdit = {
   homework_results?: unknown;
 };
 
-const POST_FIELDS = ['title', 'content', 'notes', 'homework_content'] as const;
+const POST_FIELDS = [
+  'title',
+  'content',
+  'notes',
+  'homework_content',
+  'formatted_content',
+  'homework_details_content',
+] as const;
 const CHECK_FIELDS = ['is_completed', 'notes', 'homework_results'] as const;
 
 /** Written with the edit itself, so new text is never saved as approved. */
@@ -115,7 +127,7 @@ export async function withPostApprovalReset(
   const privateDb = sbAdmin.schema('private');
   const { data: saved, error } = await privateDb
     .from('user_group_posts')
-    .select('title, content, notes, homework_content')
+    .select('*')
     .eq('id', scope.postId)
     .maybeSingle();
   if (error) throw error;

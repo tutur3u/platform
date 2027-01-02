@@ -24,6 +24,7 @@ import {
 import {
   finishMessageUpload,
   listMessageFiles,
+  type MediaSource,
   startMessageUpload,
 } from './message-media-api';
 
@@ -53,7 +54,11 @@ export const MessageFilesProvider = ({
 const FRESH_MS = 30 * 60_000;
 
 /** The files a message shows: those just added here, and those stored before. */
-export function useMessageFiles(wsId: string, content: MessageContent | null) {
+export function useMessageFiles(
+  wsId: string,
+  content: MessageContent | null,
+  source: MediaSource = 'parent-portal/announcements/media'
+) {
   const [added, setAdded] = useState<Record<string, ShownFile>>({});
   const urls = useRef<string[]>([]);
   useEffect(
@@ -68,8 +73,8 @@ export function useMessageFiles(wsId: string, content: MessageContent | null) {
   );
   const stored = ids.filter((id) => !added[id]);
   const links = useQuery({
-    queryKey: ['parent-portal', wsId, 'message-media', stored],
-    queryFn: () => listMessageFiles(wsId, stored),
+    queryKey: ['parent-portal', wsId, 'message-media', source, stored],
+    queryFn: () => listMessageFiles(wsId, source, stored),
     enabled: stored.length > 0,
     refetchOnWindowFocus: false,
     retry: 1,
@@ -95,6 +100,7 @@ export function useMessageFiles(wsId: string, content: MessageContent | null) {
         const prepared = await prepareFile(file);
         const started = await startMessageUpload(
           wsId,
+          source,
           prepared.kind,
           prepared.file
         );
@@ -108,7 +114,7 @@ export function useMessageFiles(wsId: string, content: MessageContent | null) {
           }));
         show(0);
         undo = place(id, prepared);
-        await finishMessageUpload(wsId, started, prepared.file, show);
+        await finishMessageUpload(wsId, source, started, prepared.file, show);
         show();
       } catch (error) {
         undo?.();
@@ -118,7 +124,7 @@ export function useMessageFiles(wsId: string, content: MessageContent | null) {
         );
       }
     },
-    [wsId]
+    [source, wsId]
   );
 
   return {

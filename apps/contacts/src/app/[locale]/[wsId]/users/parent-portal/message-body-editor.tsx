@@ -55,6 +55,7 @@ const noFiles = { images: 0, videos: 0, youtube: 0 };
  */
 export function MessageBodyEditor({
   body,
+  compact = false,
   content,
   disabled,
   labelledBy,
@@ -62,6 +63,8 @@ export function MessageBodyEditor({
   upload,
 }: {
   body: string;
+  /** For a short text beside others. */
+  compact?: boolean;
   content: MessageContent | null;
   disabled: boolean;
   labelledBy: string;
@@ -83,7 +86,7 @@ export function MessageBodyEditor({
       attributes: {
         'aria-labelledby': labelledBy,
         'aria-multiline': 'true',
-        class: `${MESSAGE_TEXT} min-h-56 px-3 py-2 outline-none`,
+        class: `${MESSAGE_TEXT} ${compact ? 'min-h-24' : 'min-h-56'} px-3 py-2 outline-none`,
         role: 'textbox',
       },
       handlePaste: (_view, event) => {

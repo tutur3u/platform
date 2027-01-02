@@ -1,18 +1,15 @@
-import { readWorkspaceStorageObjectHead } from '@tuturuuu/storage-core/workspace-storage-head';
-import {
-  createWorkspaceStorageSignedReadUrl,
-  createWorkspaceStorageUploadPayload,
-  deleteWorkspaceStorageObjectByPath,
-  getWorkspaceStorageObjectMetadataForProvider,
-  resolveWorkspaceStorageProvider,
-  WorkspaceStorageError,
-} from '@tuturuuu/storage-core/workspace-storage-provider';
-import {
-  MESSAGE_LIMITS,
-  MESSAGE_MEDIA_TYPES,
-  type MessageMediaKind,
-} from '@tuturuuu/users-core/lib/message-content';
+import { WorkspaceStorageError } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { z } from 'zod';
+import {
+  askedMediaIds,
+  deleteMediaFiles,
+  isMediaAsPromised,
+  mediaId as id,
+  mediaName,
+  mediaUpload,
+  signMedia,
+  startMediaUpload,
+} from '@/lib/rich-media/files';
 import { messageAccess } from './staff-announcements';
 import {
   defaultRpc,
@@ -25,54 +22,7 @@ import {
 
 /** Only this API signs or deletes files in this folder. */
 const FOLDER = '.tuturuuu/parent-messages';
-export const MESSAGE_MEDIA_SECONDS = 60 * 60;
 
-const EXTENSIONS: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'video/mp4': 'mp4',
-  'video/quicktime': 'mov',
-};
-const HEAD_BYTES = 12;
-const latin = (head: Uint8Array, from: number, to: number) =>
-  String.fromCharCode(...head.subarray(from, to));
-/** Whether the file starts as its type says. */
-const SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
-  'image/jpeg': (head) =>
-    head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff,
-  'image/png': (head) => head[0] === 0x89 && latin(head, 1, 4) === 'PNG',
-  'image/webp': (head) =>
-    latin(head, 0, 4) === 'RIFF' && latin(head, 8, 12) === 'WEBP',
-  'image/gif': (head) => latin(head, 0, 4) === 'GIF8',
-  'video/mp4': (head) => latin(head, 4, 8) === 'ftyp',
-  'video/quicktime': (head) =>
-    ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(
-      latin(head, 4, 8)
-    ),
-};
-
-const id = z.uuid().transform((value) => value.toLowerCase());
-const file = <K extends MessageMediaKind>(kind: K, limit: number) =>
-  z.strictObject({
-    kind: z.literal(kind),
-    type: z.enum(MESSAGE_MEDIA_TYPES[kind] as readonly string[]),
-    size: z.number().int().min(1).max(limit),
-  });
-const startBody = z.discriminatedUnion('kind', [
-  file('image', MESSAGE_LIMITS.imageBytes),
-  file('video', MESSAGE_LIMITS.videoBytes),
-]);
-const askedIds = z
-  .string()
-  .transform((value) => value.split(','))
-  .pipe(
-    z
-      .array(id)
-      .min(1)
-      .max(MESSAGE_LIMITS.images + MESSAGE_LIMITS.videos)
-  );
 const started = z.strictObject({
   stale: z.array(z.strictObject({ id: z.uuid(), path: z.string() })),
 });
@@ -125,25 +75,14 @@ export async function handleStaffMessageMedia(
   };
   /** Deletes stored files, and only then their rows. */
   const discard = async (files: { id: string; path: string }[]) => {
-    const results = await Promise.allSettled(
-      files.map(({ path }) => deleteWorkspaceStorageObjectByPath(wsId, path))
-    );
-    const gone = files.filter((_, i) => results[i]?.status === 'fulfilled');
-    if (gone.length < files.length) {
-      console.error('Message files were not deleted', {
-        count: files.length - gone.length,
-        wsId,
-      });
-    }
+    const gone = await deleteMediaFiles(wsId, files);
     if (gone.length === 0) return;
-    await call('staff_parent_portal_forget_media', {
-      p_ids: gone.map((entry) => entry.id),
-    });
+    await call('staff_parent_portal_forget_media', { p_ids: gone });
   };
 
   try {
     if (action.type === 'read') {
-      const ids = askedIds.safeParse(query.get('ids'));
+      const ids = askedMediaIds.safeParse(query.get('ids'));
       if (!ids.success) return invalid();
       const { error, media } = await look(ids.data);
       if (error) return refuse(error);
@@ -153,43 +92,31 @@ export async function handleStaffMessageMedia(
             .filter(({ ready }) => ready)
             .map(async ({ id: mediaId, path, mime }) => ({
               id: mediaId,
-              url: await signMessageMedia(wsId, path, mime),
+              url: await signMedia(wsId, path, mime),
             }))
         ),
       });
     }
 
     if (action.type === 'start') {
-      const body = startBody.safeParse(
+      const body = mediaUpload.safeParse(
         await request.json().catch(() => undefined)
       );
       if (!body.success) return invalid();
       const { kind, size, type } = body.data;
       const mediaId = crypto.randomUUID();
-      const name = `${mediaId}.${EXTENSIONS[type]}`;
       const { data, error } = await call('staff_parent_portal_start_media', {
         p_actor: user.id,
         p_id: mediaId,
         p_kind: kind,
-        p_path: `${FOLDER}/${name}`,
+        p_path: `${FOLDER}/${mediaName(mediaId, type)}`,
         p_mime: type,
         p_size: size,
       });
       if (error) return refuse(error);
       await discard(started.parse(data).stale);
-      const upload = await createWorkspaceStorageUploadPayload(wsId, name, {
-        path: FOLDER,
-        contentType: type,
-        size,
-        upsert: false,
-      });
       return reply(
-        {
-          id: mediaId,
-          signedUrl: upload.signedUrl,
-          token: upload.token ?? null,
-          contentType: type,
-        },
+        await startMediaUpload(wsId, FOLDER, { id: mediaId, size, type }),
         201
       );
     }
@@ -201,19 +128,7 @@ export async function handleStaffMessageMedia(
     const [entry] = media;
     if (!entry) return reply({ error: 'not_found' }, 404);
     if (!entry.ready) {
-      const { provider } = await resolveWorkspaceStorageProvider(wsId);
-      const held = await getWorkspaceStorageObjectMetadataForProvider(
-        wsId,
-        provider,
-        entry.path
-      );
-      const matches =
-        held.size === entry.size &&
-        held.contentType === entry.mime &&
-        SIGNATURES[entry.mime]?.(
-          await readWorkspaceStorageObjectHead(wsId, entry.path, HEAD_BYTES)
-        );
-      if (!matches) {
+      if (!(await isMediaAsPromised(wsId, entry))) {
         await discard([entry]);
         return reply({ error: 'media_invalid', code: 'media_invalid' }, 400);
       }
@@ -224,7 +139,7 @@ export async function handleStaffMessageMedia(
     }
     return reply({
       id: entry.id,
-      url: await signMessageMedia(wsId, entry.path, entry.mime),
+      url: await signMedia(wsId, entry.path, entry.mime),
     });
   } catch (error) {
     if (error instanceof WorkspaceStorageError) {
@@ -241,17 +156,6 @@ export async function handleStaffMessageMedia(
     return fail(null);
   }
 }
-
-/** A link to a checked file that stops working after an hour. */
-export const signMessageMedia = (
-  wsId: string,
-  path: string,
-  contentType?: string
-) =>
-  createWorkspaceStorageSignedReadUrl(wsId, path, {
-    contentType,
-    expiresIn: MESSAGE_MEDIA_SECONDS,
-  });
 
 const invalid = () => reply({ error: 'invalid_request' }, 400);
 

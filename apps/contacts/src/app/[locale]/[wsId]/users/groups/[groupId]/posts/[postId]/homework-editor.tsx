@@ -10,7 +10,10 @@ import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
-import { Textarea } from '@tuturuuu/ui/textarea';
+import {
+  HOMEWORK_NOTE_LIMIT,
+  type HomeworkDetails,
+} from '@tuturuuu/users-core/lib/post-format';
 import {
   HOMEWORK_DESCRIPTION_LIMIT,
   HOMEWORK_ITEM_LIMIT,
@@ -20,27 +23,32 @@ import {
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, useState } from 'react';
+import { type PostText, PostTextEditor, PostTextView } from '../../post-text';
 
 interface Props {
   canUpdate: boolean;
+  details: HomeworkDetails;
   groupId: string;
   items: UserGroupPostHomeworkItem[];
   postId: string;
   wsId: string;
 }
 
-type Draft = { id: string; title: string; description: string; max: string };
+type Row = { id: string; title: string; description: PostText; max: string };
+type Draft = { note: PostText; rows: Row[] };
 
-const blank = (): Draft => ({
+const NO_TEXT: PostText = { text: '', content: null };
+const blank = (): Row => ({
   id: crypto.randomUUID(),
   title: '',
-  description: '',
+  description: NO_TEXT,
   max: '',
 });
 
 /** The homework of one class post, which every student of the class gets. */
 export function HomeworkEditor({
   canUpdate,
+  details,
   groupId,
   items,
   postId,
@@ -49,16 +57,28 @@ export function HomeworkEditor({
   const t = useTranslations('ws_post_details.homework');
   const common = useTranslations('common');
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [blocked, setBlocked] = useState<Record<string, boolean>>({});
+  const block = (key: string) => (value: boolean) =>
+    setBlocked((all) => ({ ...all, [key]: value }));
+  const waiting = Object.values(blocked).includes(true);
   const save = useMutation({
-    mutationFn: (rows: Draft[]) =>
+    mutationFn: ({ note, rows }: Draft) =>
       updateUserGroupPost(wsId, groupId, postId, {
         homework_content: rows.map((row) => ({
           id: row.id,
           title: row.title.trim(),
-          description: row.description.trim() || null,
+          description: row.description.text.trim() || null,
           max_score: row.max === '' ? null : Number(row.max),
         })),
+        homework_details: {
+          note: note.text.trim() ? note : null,
+          items: Object.fromEntries(
+            rows.flatMap(({ description, id }) =>
+              description.content ? [[id, description.content]] : []
+            )
+          ),
+        },
       }),
     onSuccess: () => {
       setDraft(null);
@@ -70,14 +90,19 @@ export function HomeworkEditor({
     },
   });
 
-  const change = (id: string, next: Partial<Draft>) =>
-    setDraft(
-      (rows) =>
-        rows?.map((row) => (row.id === id ? { ...row, ...next } : row)) ?? null
+  const textOf = (item: UserGroupPostHomeworkItem): PostText => ({
+    text: item.description ?? '',
+    content: details.items[item.id] ?? null,
+  });
+  const setRows = (next: (rows: Row[]) => Row[]) =>
+    setDraft((all) => all && { ...all, rows: next(all.rows) });
+  const change = (id: string, next: Partial<Row>) =>
+    setRows((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, ...next } : row))
     );
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (draft && !save.isPending) save.mutate(draft);
+    if (draft && !save.isPending && !waiting) save.mutate(draft);
   };
 
   if (!draft) {
@@ -90,16 +115,19 @@ export function HomeworkEditor({
           {canUpdate && (
             <Button
               onClick={() =>
-                setDraft(
-                  items.length === 0
-                    ? [blank()]
-                    : items.map((item) => ({
-                        id: item.id,
-                        title: item.title,
-                        description: item.description ?? '',
-                        max: item.max_score === null ? '' : `${item.max_score}`,
-                      }))
-                )
+                setDraft({
+                  note: details.note ?? NO_TEXT,
+                  rows:
+                    items.length === 0
+                      ? [blank()]
+                      : items.map((item) => ({
+                          id: item.id,
+                          title: item.title,
+                          description: textOf(item),
+                          max:
+                            item.max_score === null ? '' : `${item.max_score}`,
+                        })),
+                })
               }
               size="sm"
               variant="outline"
@@ -108,6 +136,12 @@ export function HomeworkEditor({
             </Button>
           )}
         </div>
+        {details.note && (
+          <div className="space-y-1">
+            <h3 className="font-medium text-sm">{t('note')}</h3>
+            <PostTextView {...details.note} wsId={wsId} />
+          </div>
+        )}
         {items.length === 0 ? (
           <p className="text-muted-foreground text-sm">{t('empty')}</p>
         ) : (
@@ -117,9 +151,7 @@ export function HomeworkEditor({
                 <div className="min-w-0 flex-1">
                   <p className="wrap-anywhere font-medium">{item.title}</p>
                   {item.description && (
-                    <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-                      {item.description}
-                    </p>
+                    <PostTextView {...textOf(item)} wsId={wsId} />
                   )}
                 </div>
                 <p className="shrink-0 text-muted-foreground tabular-nums">
@@ -144,8 +176,18 @@ export function HomeworkEditor({
       <h2 className="font-semibold text-lg" id="homework-title">
         {t('title')}
       </h2>
+      <PostTextEditor
+        compact
+        disabled={save.isPending}
+        label={t('note')}
+        limit={HOMEWORK_NOTE_LIMIT}
+        onBlocked={block('note')}
+        onChange={(note) => setDraft((all) => all && { ...all, note })}
+        value={draft.note}
+        wsId={wsId}
+      />
       <fieldset className="divide-y border-y" disabled={save.isPending}>
-        {draft.map((row, index) => (
+        {draft.rows.map((row, index) => (
           <div
             className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end"
             key={row.id}
@@ -184,7 +226,7 @@ export function HomeworkEditor({
             <Button
               aria-label={t('remove', { number: index + 1 })}
               onClick={() =>
-                setDraft(draft.filter((other) => other.id !== row.id))
+                setRows((rows) => rows.filter((other) => other.id !== row.id))
               }
               size="icon"
               type="button"
@@ -192,23 +234,25 @@ export function HomeworkEditor({
             >
               <Trash2 className="h-4 w-4" />
             </Button>
-            <Textarea
-              aria-label={t('description', { number: index + 1 })}
-              className="min-h-16 sm:col-span-2"
-              maxLength={HOMEWORK_DESCRIPTION_LIMIT}
-              onChange={(event) =>
-                change(row.id, { description: event.target.value })
-              }
-              placeholder={t('description_placeholder')}
-              value={row.description}
-            />
+            <div className="sm:col-span-3">
+              <PostTextEditor
+                compact
+                disabled={save.isPending}
+                label={t('description', { number: index + 1 })}
+                limit={HOMEWORK_DESCRIPTION_LIMIT}
+                onBlocked={block(row.id)}
+                onChange={(description) => change(row.id, { description })}
+                value={row.description}
+                wsId={wsId}
+              />
+            </div>
           </div>
         ))}
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button
-          disabled={save.isPending || draft.length >= HOMEWORK_ITEM_LIMIT}
-          onClick={() => setDraft([...draft, blank()])}
+          disabled={save.isPending || draft.rows.length >= HOMEWORK_ITEM_LIMIT}
+          onClick={() => setRows((rows) => [...rows, blank()])}
           size="sm"
           type="button"
           variant="outline"
@@ -216,7 +260,7 @@ export function HomeworkEditor({
           <Plus className="h-4 w-4" />
           {t('add_item')}
         </Button>
-        <Button disabled={save.isPending} size="sm" type="submit">
+        <Button disabled={save.isPending || waiting} size="sm" type="submit">
           {save.isPending ? common('saving') : common('save')}
         </Button>
         <Button

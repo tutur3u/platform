@@ -45,6 +45,8 @@ export type ReviewedPostCheck = Omit<
     content: string | null;
     group_id: string | null;
     homework_content: Json;
+    formatted_content?: Json | null;
+    homework_details_content?: Json | null;
     notes: string | null;
     title: string | null;
   };
@@ -68,6 +70,8 @@ export type PostApprovalRow = {
     created_at: string | null;
     group_id: string | null;
     homework_content: Json;
+    formatted_content?: Json | null;
+    homework_details_content?: Json | null;
     id: string;
     modifier: {
       display_name: string | null;

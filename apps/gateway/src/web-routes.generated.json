@@ -517,6 +517,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/email/post-media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/email/unsubscribe"
     },
     {
@@ -1568,6 +1573,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/partners/easy/parent/devices"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/notifications/[noticeId]"
     },
     {
       "family": "api-core",
@@ -3107,6 +3117,16 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/media"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/recipients"
     },
     {
@@ -3263,6 +3283,16 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/personal-journal"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/post-media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/post-media"
     },
     {
       "family": "api-core",

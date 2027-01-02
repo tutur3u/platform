@@ -4,6 +4,10 @@ import { Badge } from '@tuturuuu/ui/badge';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import {
+  readHomeworkDetails,
+  readPostContent,
+} from '@tuturuuu/users-core/lib/post-format';
 import { readHomeworkItems } from '@tuturuuu/users-core/lib/post-homework';
 import { postReviewDigest } from '@tuturuuu/users-core/lib/post-review-digest';
 import { format } from 'date-fns';
@@ -26,6 +30,7 @@ import {
   type SearchParams,
 } from './data';
 import { HomeworkEditor } from './homework-editor';
+import { PostContent } from './post-content';
 import { UsersList } from './users-list';
 
 export const metadata: Metadata = {
@@ -132,7 +137,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
               </div>
             }
             description={
-              post?.title || post?.content ? (
+              !CONTACTS_EDUCATION_EXTRAS && (post?.title || post?.content) ? (
                 <div className="flex flex-col gap-2">
                   {post?.title && (
                     <h2 className="w-fit rounded border border-dynamic-blue/15 bg-dynamic-blue/15 px-2 font-semibold text-dynamic-blue text-xl uppercase">
@@ -182,6 +187,26 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             />
           </div>
           <Separator className="my-4" />
+          {CONTACTS_EDUCATION_EXTRAS && (
+            <>
+              <PostContent
+                canApprove={canApprovePosts}
+                canUpdate={canUpdateUserGroupsPosts}
+                groupId={groupId}
+                post={{
+                  title: post.title ?? '',
+                  body: {
+                    text: post.content ?? '',
+                    content: readPostContent(post),
+                  },
+                  notes: post.notes ?? '',
+                }}
+                postId={postId}
+                wsId={wsId}
+              />
+              <Separator className="my-4" />
+            </>
+          )}
           <div className="gird-cols-1 grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="flex w-full flex-col items-center gap-1 rounded border border-dynamic-purple/15 bg-dynamic-purple/15 p-4 text-dynamic-purple">
               <div className="flex items-center gap-2 font-bold text-xl">
@@ -259,6 +284,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             <>
               <HomeworkEditor
                 canUpdate={canUpdateUserGroupsPosts}
+                details={readHomeworkDetails(post)}
                 groupId={groupId}
                 items={homework}
                 postId={postId}

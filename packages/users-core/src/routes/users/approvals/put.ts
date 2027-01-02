@@ -99,7 +99,7 @@ async function getPostCheckInWorkspace(
     .schema('private')
     .from('user_group_post_checks')
     .select(
-      'post_id, user_id, approval_status, is_completed, notes, homework_results, review_revision, user_group_posts!inner(title, content, notes, homework_content, post_approval_status, review_revision, group_id, workspace_user_groups!inner(ws_id))'
+      'post_id, user_id, approval_status, is_completed, notes, homework_results, review_revision, user_group_posts!inner(*, workspace_user_groups!inner(ws_id))'
     )
     .eq('post_id', parsedItem.postId)
     .eq('user_id', parsedItem.userId)

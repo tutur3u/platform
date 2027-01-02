@@ -328,6 +328,41 @@ Regression coverage:
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/app-wording.test.ts`
 and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
 
+### Formatted class posts and homework
+
+- **Editing in place:** the post's own page (the eye button in a class) shows its
+  title, content and note, and **Edit post** changes them there. Only the changed
+  fields are saved, and staff stay on the page. The pencil in the list opens the
+  same editor. Both need `update_user_groups_posts`.
+- **What can be formatted:** the content of a post, one teacher's note for the
+  whole homework, and the instructions of each question. Each takes headings,
+  bold, italic, underline, links, lists, up to 10 images of 10 MB, one uploaded
+  video of 100 MB and 5 YouTube videos. The note has up to 2,000 characters.
+- **Plain text stays:** `content` and each homework `description` keep the same
+  words without formatting. Lists, search, Teach and the parent app read them. When
+  one is edited outside the formatting editor, its old formatting is no longer
+  shown.
+- **Approval:** formatting, files and the note count as content. An editor
+  without `approve_posts` sends the post back to pending, and approvers see the
+  images and videos before they decide.
+- **Files:** kept in the workspace's private storage. Staff who can see or
+  approve posts get links that last an hour. A file that no saved post ever used
+  is deleted after two days; a file that a post was saved with is kept.
+- **Email:** the report email shows the formatting and images. Mail apps do not
+  play video, so a video is a link that opens in the browser. Links in an email do
+  not expire, and anyone the email is forwarded to can open them. Emails that an
+  administrator starts by hand from the queue page in Admin have plain text only.
+- **Parent app:** shows the plain text. The note is not shown there yet.
+- **Default:** off with the other expanded education features. Posts then keep
+  the plain editor.
+
+Regression coverage: `apps/database/supabase/tests/class-post-formatting.sql`,
+`packages/users-core/src/lib/posts/post-write.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/post-media/post-media.test.ts`,
+`apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/post-content.test.tsx`
+and `packages/users-ui/src/components/approval-post-text.test.tsx`.
+
 ### Grades and exam comments
 
 The **Grades** (**Điểm**) tab lists each published test and mark with its result

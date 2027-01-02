@@ -24,10 +24,7 @@ export async function loadReviewDigests(
   const postIds = [...new Set(checked.map((row) => row.post_id as string))];
   const privateDb = sbAdmin.schema('private');
   const [posts, checks] = await Promise.all([
-    privateDb
-      .from('user_group_posts')
-      .select('id, notes, homework_content')
-      .in('id', postIds),
+    privateDb.from('user_group_posts').select('*').in('id', postIds),
     privateDb
       .from('user_group_post_checks')
       .select('post_id, user_id, homework_results')

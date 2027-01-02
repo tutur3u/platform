@@ -1,12 +1,12 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import {
-  MAX_LONG_TEXT_LENGTH,
-  MAX_MEDIUM_TEXT_LENGTH,
-  MAX_NAME_LENGTH,
-} from '@tuturuuu/utils/constants';
 import { getWorkspaceUserLinkForUser } from '@tuturuuu/utils/workspace-user-link';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import {
+  CreatePostSchema,
+  keepPostMedia,
+  postPatch,
+} from '../../../../lib/posts/post-write';
 import { revalidateUserGroupCache } from '../../../../lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '../../../../lib/user-groups/route-auth';
 import {
@@ -14,12 +14,6 @@ import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '../../../../lib/user-groups/route-helpers';
-
-const GroupPostSchema = z.object({
-  title: z.string().max(MAX_NAME_LENGTH).nullable().optional(),
-  content: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
-  notes: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
-});
 
 const GroupUuidSchema = z.object({ groupId: z.guid() });
 
@@ -171,7 +165,7 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const parsedBody = GroupPostSchema.safeParse(rawBody);
+  const parsedBody = CreatePostSchema.safeParse(rawBody);
   const { groupId, wsId: rawWsId } = await params;
   const parsedParams = GroupUuidSchema.safeParse({ groupId });
   if (!parsedParams.success) {
@@ -185,6 +179,10 @@ export async function POST(req: Request, { params }: Params) {
       { message: 'Invalid data', errors: parsedBody.error.issues },
       { status: 400 }
     );
+  }
+  const write = postPatch(parsedBody.data);
+  if (!write) {
+    return NextResponse.json({ message: 'Invalid data' }, { status: 400 });
   }
 
   const actorAuthUid = await resolveRequestActorAuthUid(req);
@@ -257,13 +255,28 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
+  try {
+    if (!(await keepPostMedia(sbAdmin, wsId, write.mediaIds))) {
+      return NextResponse.json(
+        { message: 'A file of the post is missing' },
+        { status: 400 }
+      );
+    }
+  } catch (error) {
+    console.error('Error keeping post files', { error, groupId, wsId });
+    return NextResponse.json(
+      { message: 'Error creating group post' },
+      { status: 500 }
+    );
+  }
+
   const enablePostApproval = (approvalConfig?.value ?? 'true') === 'true';
   const actorVirtualUserId = actorLink.virtual_user_id;
   const { error } = await sbAdmin
     .schema('private')
     .from('user_group_posts')
     .insert({
-      ...parsedBody.data,
+      ...write.patch,
       group_id: groupId,
       creator_id: actorVirtualUserId,
       updated_by: actorVirtualUserId,

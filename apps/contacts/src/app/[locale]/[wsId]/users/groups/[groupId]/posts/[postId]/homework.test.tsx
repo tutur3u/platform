@@ -210,6 +210,7 @@ describe('class post homework', () => {
     show(
       <HomeworkEditor
         canUpdate
+        details={{ note: null, items: {} }}
         groupId={groupId}
         items={[]}
         postId={postId}
@@ -238,6 +239,7 @@ describe('class post homework', () => {
           max_score: null,
         }),
       ],
+      homework_details: { note: null, items: {} },
     });
   });
 
@@ -245,6 +247,7 @@ describe('class post homework', () => {
     show(
       <HomeworkEditor
         canUpdate={false}
+        details={{ note: null, items: {} }}
         groupId={groupId}
         items={[workbook, reading]}
         postId={postId}

@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { ApprovalsView } from '@tuturuuu/users-ui/components/approvals-view';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { PostTextProvider } from '../../../approvals/post-text-provider';
 
 interface GroupRequestsClientProps {
   wsId: string;
@@ -48,13 +49,15 @@ export function GroupRequestsClient({
 
       {canApprovePosts && (
         <TabsContent value="posts">
-          <ApprovalsView
-            wsId={wsId}
-            kind="posts"
-            canApprove={canApprovePosts}
-            groupId={groupId}
-            defaultStatus="rejected"
-          />
+          <PostTextProvider>
+            <ApprovalsView
+              wsId={wsId}
+              kind="posts"
+              canApprove={canApprovePosts}
+              groupId={groupId}
+              defaultStatus="rejected"
+            />
+          </PostTextProvider>
         </TabsContent>
       )}
     </Tabs>

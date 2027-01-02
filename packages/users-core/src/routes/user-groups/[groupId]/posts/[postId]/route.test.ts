@@ -89,6 +89,62 @@ describe('Contacts-compatible user group post mutations', () => {
     expect(mocks.revalidateUserGroupCache).toHaveBeenCalledWith(GROUP_ID);
   });
 
+  it('saves a file only once it was checked for this workspace', async () => {
+    const mediaId = '40000000-0000-4000-8000-000000000004';
+    const kept: unknown[] = [];
+    let found = [{ id: mediaId }];
+    const query: Record<string, unknown> = {};
+    for (const name of ['eq', 'in', 'not', 'is']) {
+      query[name] = (...args: unknown[]) => {
+        kept.push([name, ...args]);
+        return query;
+      };
+    }
+    query.select = async () => ({ data: found, error: null });
+    const { client, update } = adminClient();
+    const posts = client.schema();
+    client.schema.mockReturnValue({
+      from: vi.fn((table?: string) =>
+        table === 'user_group_post_media'
+          ? { update: () => query }
+          : posts.from()
+      ),
+    } as never);
+    mocks.createAdminClient.mockResolvedValue(client);
+    const save = () =>
+      PUT(
+        new Request('https://contacts.tuturuuu.com/api/posts', {
+          body: JSON.stringify({
+            content: '',
+            formatted_content: {
+              type: 'doc',
+              content: [
+                {
+                  type: 'media',
+                  attrs: { mediaId, kind: 'image', width: 4, height: 3 },
+                },
+              ],
+            },
+          }),
+          method: 'PUT',
+        }),
+        routeParams
+      );
+
+    expect((await save()).status).toBe(200);
+    expect(kept).toEqual([
+      ['eq', 'ws_id', WS_ID],
+      ['in', 'id', [mediaId]],
+      ['not', 'ready_at', 'is', null],
+      ['is', 'removing_at', null],
+    ]);
+    expect(update).toHaveBeenCalledOnce();
+
+    found = [];
+    expect((await save()).status).toBe(400);
+    expect(update).toHaveBeenCalledOnce();
+  });
+
   it('deletes a workspace-scoped post', async () => {
     const { client, deletePost } = adminClient();
     mocks.createAdminClient.mockResolvedValue(client);

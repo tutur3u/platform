@@ -10,10 +10,16 @@ export type PostApprovalItem = PostApprovalQueryResult & {
     id: string;
     title: string;
     description: string | null;
+    /** The formatted description, when it has one. */
+    formatted?: unknown;
     max_score: number | null;
     completed: boolean | null;
     score: number | null;
   }[];
+  /** The formatted `content`, when it has one. */
+  formatted_content?: unknown;
+  /** What the teacher says about the homework as a whole. */
+  homework_note?: { text: string; content: unknown } | null;
   /** Sent back with a decision, so it applies to the content shown here. */
   reviewed?: string;
   modifier_name?: string | null;

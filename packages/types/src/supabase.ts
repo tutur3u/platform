@@ -27691,6 +27691,48 @@ export type Database = {
           },
         ];
       };
+      user_group_post_media: {
+        Row: {
+          created_at: string;
+          id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          ready_at: string | null;
+          removing_at: string | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at: string | null;
+          ws_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          mime?: string;
+          path?: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          size_bytes?: number;
+          uploaded_by?: string;
+          used_at?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       user_group_posts: {
         Row: {
           approved_at: string | null;
@@ -27698,8 +27740,10 @@ export type Database = {
           content: string | null;
           created_at: string;
           creator_id: string | null;
+          formatted_content: Json | null;
           group_id: string;
           homework_content: NonNullable<Json>;
+          homework_details_content: Json | null;
           id: string;
           mark_version: string;
           notes: string | null;
@@ -27724,8 +27768,10 @@ export type Database = {
           content?: string | null;
           created_at?: string;
           creator_id?: string | null;
+          formatted_content?: Json | null;
           group_id: string;
           homework_content?: NonNullable<Json>;
+          homework_details_content?: Json | null;
           id?: string;
           mark_version?: string;
           notes?: string | null;
@@ -27743,8 +27789,10 @@ export type Database = {
           content?: string | null;
           created_at?: string;
           creator_id?: string | null;
+          formatted_content?: Json | null;
           group_id?: string;
           homework_content?: NonNullable<Json>;
+          homework_details_content?: Json | null;
           id?: string;
           mark_version?: string;
           notes?: string | null;

@@ -361,12 +361,15 @@ function UserCardEditor({
       <form onSubmit={handleSaveNotes} id={`notes-form-${recipient.user_id}`}>
         {hasHomework && !canUpdateUserGroupsPosts && (
           <ApprovalHomework
-            homework={homework.map((item) => ({
-              ...item,
-              completed:
-                recipient.homework_results?.[item.id]?.completed ?? null,
-              score: recipient.homework_results?.[item.id]?.score ?? null,
-            }))}
+            item={{
+              homework: homework.map((item) => ({
+                ...item,
+                completed:
+                  recipient.homework_results?.[item.id]?.completed ?? null,
+                score: recipient.homework_results?.[item.id]?.score ?? null,
+              })),
+            }}
+            wsId={wsId}
           />
         )}
         {hasHomework && canUpdateUserGroupsPosts && (

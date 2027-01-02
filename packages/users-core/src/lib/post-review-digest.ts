@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readHomeworkDetails, readPostContent } from './post-format';
 import { readHomeworkItems, readHomeworkResults } from './post-homework';
 
 type ReviewedPost = {
@@ -6,6 +7,8 @@ type ReviewedPost = {
   content: string | null;
   notes: string | null;
   homework_content: unknown;
+  formatted_content?: unknown;
+  homework_details_content?: unknown;
 };
 type ReviewedCheck = {
   is_completed: boolean | null;
@@ -14,13 +17,15 @@ type ReviewedCheck = {
 };
 
 /**
- * Identifies the text, homework and results an approver decides on. The page
+ * Identifies the text, files, homework and results an approver decides on. The page
  * gets it with the content and sends it back with the decision, so content that
  * changed in between is not approved unseen. It is built from the content
  * because a cleared and saved again result restarts its `review_revision`.
  */
 export function postReviewDigest(post: ReviewedPost, check: ReviewedCheck) {
   const results = readHomeworkResults(check.homework_results);
+  const formatted = readPostContent(post);
+  const details = readHomeworkDetails(post);
   const content = [
     post.title || null,
     post.content || null,
@@ -37,6 +42,9 @@ export function postReviewDigest(post: ReviewedPost, check: ReviewedCheck) {
     }),
     check.is_completed ?? false,
     check.notes || null,
+    formatted,
+    details.note,
+    details.items,
   ];
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }
