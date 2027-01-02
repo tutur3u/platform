@@ -140,7 +140,7 @@ test('This release has to have its own notes, in its own words', () => {
     refuses([...right, { id: 'x', text: OTHER }], /Other release notes/u);
     refuses(
       [{ ...right[0], text: OTHER }, ...right.slice(1)],
-      /Other words: .*v110-research-export en/u
+      /Other words: .*v112-research-export en/u
     );
   }
 });

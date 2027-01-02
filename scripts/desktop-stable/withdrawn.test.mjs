@@ -6,13 +6,13 @@ import test from 'node:test';
 import { checkBuild, readBuild } from '../desktop-publish/proof.mjs';
 import { source } from '../desktop-publish/approval.mjs';
 import { WITHDRAWN } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { APP_TREE } from './release-source.mjs';
 import { assertRecord } from './signed-run.mjs';
 
 const WORDS = /These files are withdrawn/u;
 const recordOf = (signing) =>
   createHash('sha256')
-    .update(JSON.stringify([source, signing, fixesNow()]))
+    .update(JSON.stringify([source, signing, APP_TREE]))
     .digest('hex');
 
 test('no record lets the withdrawn files through', () => {

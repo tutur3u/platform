@@ -19,8 +19,7 @@ import {
 import { assertPin, engine, encrypted } from './engine-pin.mjs';
 import { assertArchive, assertList, sha256 } from './inspect.mjs';
 import { assertFeedIn } from './older.mjs';
-import { fixesNow } from './fixes.mjs';
-import { APP_TREE } from './source-pin.mjs';
+import { APP_TREE } from './release-source.mjs';
 import { receiptFrom } from './receipt.mjs';
 import {
   assertFile,
@@ -37,16 +36,16 @@ const env = {
   RELEASE_PART: 'release',
   RELEASE_EXPECTED_SHA: 'a'.repeat(40),
   RELEASE_SOURCE_SHA: 'b'.repeat(40),
-  RELEASE_VERSION: '1.1.1',
-  RELEASE_BUILD: '10101',
+  RELEASE_VERSION: '1.1.2',
+  RELEASE_BUILD: '10102',
   RELEASE_APPROVAL_ID: 'c'.repeat(64),
   RELEASE_CLAIM_ID: 'stable-0001',
 };
 const sum = 'd'.repeat(64);
 
 test('the build rises above the one that people have', () => {
-  const versions = ['1.1.1', '1.1.2', '1.1.99', '1.2.0', '2.0.0'];
-  const builds = ['10101', '10102', '10199', '10200', '20000'];
+  const versions = ['1.1.2', '1.1.3', '1.1.99', '1.2.0', '2.0.0'];
+  const builds = ['10102', '10103', '10199', '10200', '20000'];
   assert.deepEqual(versions.map(buildFor), builds);
   // The app itself counts its build in the same way.
   assert.deepEqual(versions.map(buildOf), builds);
@@ -59,7 +58,7 @@ test('the build rises above the one that people have', () => {
     '1.100.0',
     '1.1',
     '1.01.0',
-    '1.1.1-beta',
+    '1.1.2-beta',
     undefined,
   ])
     assert.throws(() => buildFor(version), undefined, String(version));
@@ -74,9 +73,9 @@ test('a request for another channel, commit or build is refused', () => {
     { RELEASE_EXPECTED_SHA: 'main' },
     { RELEASE_SOURCE_SHA: 'B'.repeat(40) },
     { RELEASE_VERSION: '1.0.0', RELEASE_BUILD: '10000' },
-    { RELEASE_VERSION: '1.1.0', RELEASE_BUILD: '10100' },
-    { RELEASE_BUILD: '10102' },
-    { RELEASE_BUILD: '1.1.1' },
+    { RELEASE_VERSION: '1.1.1', RELEASE_BUILD: '10101' },
+    { RELEASE_BUILD: '10103' },
+    { RELEASE_BUILD: '1.1.2' },
     { RELEASE_VERSION: '1.2.0', RELEASE_BUILD: '10200' },
     { RELEASE_VERSION: SUCCESSOR.version, RELEASE_BUILD: SUCCESSOR.build },
     { RELEASE_PART: undefined },
@@ -97,19 +96,19 @@ test('the successor has the same source and a number that is never public', () =
     version: '1.1.99',
     build: '10199',
   });
-  assert.doesNotThrow(() => assertPublishable('1.1.1', '10101'));
-  assert.doesNotThrow(() => assertPublishable('1.1.1', 10101));
+  assert.doesNotThrow(() => assertPublishable('1.1.2', '10102'));
+  assert.doesNotThrow(() => assertPublishable('1.1.2', 10102));
   for (const [version, build] of [
     ['1.1.99', '10199'],
-    ['1.1.99', '10101'],
-    ['1.1.1', '10199'],
-    ['1.1.1', 10199],
+    ['1.1.99', '10102'],
+    ['1.1.2', '10199'],
+    ['1.1.2', 10199],
   ])
     assert.throws(() => assertPublishable(version, build), /never public/u);
   for (const [version, build] of [
-    ['1.1.0', '10100'],
-    ['1.1.1', undefined],
-    [undefined, '10101'],
+    ['1.1.1', '10101'],
+    ['1.1.2', undefined],
+    [undefined, '10102'],
   ])
     assert.throws(() => assertPublishable(version, build), /approved/u);
 });
@@ -124,17 +123,18 @@ test('an update starts from a public version or from the release', () => {
   assert.equal(from('1.0.3').byHand, false);
   for (const version of ['1.0.0', '1.0.3'])
     assert.equal(from(version).isNative, false);
-  // It is public, and it reads the list of the release.
-  assert.deepEqual(from('1.1.0'), {
-    ...OLDER['1.1.0'],
-    isNative: true,
-    isRelease: false,
-    list: 'native/releases.json',
-  });
-  assert.deepEqual(from('1.1.1'), {
+  // They are public, and they read the list of the release.
+  for (const version of ['1.1.0', '1.1.1'])
+    assert.deepEqual(from(version), {
+      ...OLDER[version],
+      isNative: true,
+      isRelease: false,
+      list: 'native/releases.json',
+    });
+  assert.deepEqual(from('1.1.2'), {
     byHand: false,
-    version: '1.1.1',
-    build: '10101',
+    version: '1.1.2',
+    build: '10102',
     isNative: true,
     isRelease: true,
     list: 'native/releases.json',
@@ -196,30 +196,30 @@ test('a pin of the engine without one of its fields is refused', () => {
 test('the list of updates names exactly this version and zip', () => {
   const zip = { sha256: sum, size: 7 };
   const at = '2027-01-05T06:00:00.000Z';
-  const list = updateFeed('1.1.1', at, zip);
-  assert.doesNotThrow(() => assertList(list, '1.1.1', zip));
+  const list = updateFeed('1.1.2', at, zip);
+  assert.doesNotThrow(() => assertList(list, '1.1.2', zip));
   assert.equal(
     list.releases[0].updateTo.url,
-    `${PUBLIC.releases}1.1.1/Tuturuuu-macos-arm64.zip`
+    `${PUBLIC.releases}1.1.2/Tuturuuu-macos-arm64.zip`
   );
   const { updateTo } = list.releases[0];
   for (const other of [
-    updateFeed('1.1.2', at, zip),
-    updateFeed('1.1.1', at, { ...zip, size: 8 }),
-    updateFeed('1.1.1', 'soon', zip),
+    updateFeed('1.1.1', at, zip),
+    updateFeed('1.1.2', at, { ...zip, size: 8 }),
+    updateFeed('1.1.2', 'soon', zip),
     { ...list, releases: [...list.releases, ...list.releases] },
     {
       ...list,
       releases: [
         {
-          version: '1.1.1',
+          version: '1.1.2',
           updateTo: { ...updateTo, url: 'https://example.com/a.zip' },
         },
       ],
     },
     {},
   ])
-    assert.throws(() => assertList(other, '1.1.1', zip));
+    assert.throws(() => assertList(other, '1.1.2', zip));
 });
 
 test('an archive of another channel or commit is refused', () => {
@@ -334,18 +334,17 @@ test('a receipt needs every check and allows no publishing', () => {
     'skipped-desktop-no-server-database-change'
   );
   assert.equal(receipt.published, false);
-  assert.equal(receipt.build, '10101');
+  assert.equal(receipt.build, '10102');
   assert.equal(receipt.source, env.RELEASE_SOURCE_SHA);
-  assert.equal(receipt.version, '1.1.1');
-  assert.deepEqual(receipt.fixes, fixesNow());
-  assert.equal(receipt.fixes.app_tree, APP_TREE);
-  assert.match(receipt.fixes.sha256, /^[a-f0-9]{64}$/u);
+  assert.equal(receipt.version, '1.1.2');
+  assert.equal(receipt.app_tree, APP_TREE);
   assert.deepEqual(
     receipt.updated_from.map(({ version, by }) => [version, by]),
     [
       ['1.0.0', 'the disk image, by hand'],
       ['1.0.3', 'its own updater'],
       ['1.1.0', 'its own updater'],
+      ['1.1.1', 'its own updater'],
     ]
   );
   assert.equal(receipt.successor.version, '1.1.99');

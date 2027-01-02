@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { sourceTest as test } from '../desktop-stable/app-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { CHECKS } from '../desktop-stable/contract.mjs';
 import { receiptFrom } from '../desktop-stable/receipt.mjs';
@@ -10,12 +10,14 @@ import {
   decision,
   digest,
   keys,
-  source,
+  source as named,
   sources,
 } from './approval.mjs';
 import { checkBuild, checkReceipt } from './proof.mjs';
 import { restore } from './state.mjs';
 
+/** The tests that need the named commit are skipped while there is none. */
+const source = named ?? 'f'.repeat(40);
 const now = Date.parse('2026-12-29T16:00:00.000Z');
 const hash = digest('sample');
 const tools = 'b'.repeat(40);
@@ -29,8 +31,8 @@ const receipt = receiptFrom({
   RELEASE_CHANNEL: 'stable',
   RELEASE_EXPECTED_SHA: tools,
   RELEASE_SOURCE_SHA: source,
-  RELEASE_VERSION: '1.1.1',
-  RELEASE_BUILD: '10101',
+  RELEASE_VERSION: '1.1.2',
+  RELEASE_BUILD: '10102',
   RELEASE_APPROVAL_ID: hash,
   RELEASE_CLAIM_ID: signing_claim,
   GITHUB_RUN_ID: run,
@@ -44,8 +46,8 @@ const receipt = receiptFrom({
 });
 const bytes = Buffer.from(JSON.stringify(receipt));
 const licence = {
-  version: '1.1.1',
-  build: 10101,
+  version: '1.1.2',
+  build: 10102,
   app_commit: source,
   run_id: run,
   receipt_sha256: digest(bytes),
@@ -53,7 +55,7 @@ const licence = {
   zip_sha256: hash,
   signed_engine_sha256: hash,
   notice_text_sha256:
-    '6eb5da7464951759a28385e45087b0d53dab5edbae4fc99da7bcfe5009969efc',
+    'c3b9bc12be86e96f33e788d899dc86d126de969756bdee0ef09bf0b1045f2c8f',
   source_files: sources,
 };
 const value = {
@@ -61,7 +63,7 @@ const value = {
   tools,
   claim,
   latest_start: new Date(now + 1000).toISOString(),
-  previous_version: '1.1.0',
+  previous_version: '1.1.1',
   until,
   worker,
   keys,
@@ -145,7 +147,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
   const origin = {
     id: 123,
     path: '.github/workflows/desktop-stable-one-off.yaml',
-    display_title: 'stable-one-off 1.1.1 10101 ' + signing_claim + ' ' + source,
+    display_title: 'stable-one-off 1.1.2 10102 ' + signing_claim + ' ' + source,
     head_branch: 'main',
     head_repository: { full_name: 'tutur3u/platform' },
     head_sha: tools,
@@ -169,6 +171,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
     'From 1.0.3 to the next version',
     'From 1.1.0 to the next version',
     'From 1.1.1 to the next version',
+    'From 1.1.2 to the next version',
     'Idle update with clean',
     'Idle update with draft',
     'Idle update with answer',
@@ -224,8 +227,8 @@ test('public reads fail on unavailable, short, long or different content', async
 test('the signed engine, notices and both packages are bound', () => {
   const plan = {
     latest: {
-      version: '1.1.1',
-      build: 10101,
+      version: '1.1.2',
+      build: 10102,
       files: { image: { sha256: hash }, zip: { sha256: hash } },
     },
   };

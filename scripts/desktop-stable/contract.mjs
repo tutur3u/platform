@@ -55,14 +55,23 @@ export const OLDER = {
     size: 177693536,
     sha256: '5cfb4cd2e8b3d1e39ff4f71a5c6637c93d8db388ebef052d5da3ffe9ced5b562',
   },
+  '1.1.1': {
+    version: '1.1.1',
+    byHand: false,
+    isNative: true,
+    build: '10101',
+    engine: '0.7.0',
+    size: 177698607,
+    sha256: '9b0e65177e6ac929a57a396dd534a3058e6c1d98f4c690fc94878d38fa85ea3a',
+  },
 };
 
 /** The one version that this adapter makes for people. */
-export const RELEASE = { version: '1.1.1', build: '10101' };
+export const RELEASE = { version: '1.1.2', build: '10102' };
 /**
  * A signed 1.1.1 that nobody gets: its app could fail to open again after being
  * put in Applications. Its one green repetition doesn't count as a made version,
- * so 1.1.1 can be made once more, and no path accepts the files of its signing.
+ * and no path accepts the files of its signing.
  */
 export const WITHDRAWN = { signing: '52996230036', repetition: '53020780020' };
 /**
@@ -108,7 +117,7 @@ export function assertPassed(results) {
 const SHA = /^[a-f0-9]{40}$/u;
 const VERSION = /^[1-9]\d{0,3}(?:\.(?:0|[1-9]\d?)){2}$/u;
 
-/** 10101 for 1.1.1. A version that people have already is refused. */
+/** 10102 for 1.1.2. A version that people have already is refused. */
 export function buildFor(version) {
   assert.match(version ?? '', VERSION, 'A version such as 1.1.1 is required');
   const [major, minor, patch] = version.split('.').map(Number);

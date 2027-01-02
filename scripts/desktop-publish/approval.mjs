@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { OLDER, PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
+import { noticeHash as notices } from '../desktop-stable/licences.mjs';
+import { SOURCE } from '../desktop-stable/release-source.mjs';
 
 export const digest = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
-export const source = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
+export const source = SOURCE;
+/** The version that people have until this one is published. */
+export const PREVIOUS_VERSION = Object.keys(OLDER).at(-1);
 
 const inventory = readFileSync(
   new URL('./sources.json', import.meta.url),
@@ -94,7 +98,7 @@ export function decision(text, request, now = Date.now()) {
     ...common,
     ...(request.checked_run && { checked_run: request.checked_run }),
     keys: value.keys,
-    previous_version: '1.1.0',
+    previous_version: PREVIOUS_VERSION,
     source_completed_at,
     dispatch_sha,
     signing_sha,
@@ -128,8 +132,7 @@ export function decision(text, request, now = Date.now()) {
     dmg_sha256,
     zip_sha256,
     signed_engine_sha256,
-    notice_text_sha256:
-      '6eb5da7464951759a28385e45087b0d53dab5edbae4fc99da7bcfe5009969efc',
+    notice_text_sha256: notices,
     source_files: sources,
   });
   return value;

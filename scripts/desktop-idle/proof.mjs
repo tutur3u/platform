@@ -1,9 +1,9 @@
 // Evidence rules independent of the hosted Mac and the signed app.
 import { PUBLIC, RELEASE, SUCCESSOR } from '../desktop-stable/contract.mjs';
+import { SOURCE } from '../desktop-stable/release-source.mjs';
 
 export const HOLD_MS = 125_000;
 export const QUIET_MS = 60_000;
-export const SOURCE = '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b';
 
 export function quiet(seconds, requiredMs) {
   return (
@@ -14,10 +14,11 @@ export function quiet(seconds, requiredMs) {
   );
 }
 
-export function supports(env) {
+export function supports(env, source = SOURCE) {
   return (
     env.UPDATE_FROM === RELEASE.version &&
-    env.RELEASE_SOURCE_SHA === SOURCE &&
+    typeof source === 'string' &&
+    env.RELEASE_SOURCE_SHA === source &&
     ['draft', 'answer', 'clean'].includes(env.IDLE_CASE)
   );
 }

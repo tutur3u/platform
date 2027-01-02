@@ -7,20 +7,20 @@ import { read, sha256, store } from './upload.mjs';
 
 export const NATIVE_FEED = { ...LATEST, key: LISTS.release };
 /**
- * What version 1.1.0 left there, as the website gives it to everybody: what it
+ * What version 1.1.1 left there, as the website gives it to everybody: what it
  * shows, and the list that the app reads. A release replaces exactly these, and
  * its way back writes exactly these again.
  */
 export const PREVIOUS = {
   latest: {
     size: 436,
-    sha256: '98ac4e6f686f10a71051acbe5ce6f88ec5c8b7d4c83a65c1b45ea8a422ba8b4d',
-    etag: '"015aba012d8c5d9538c0c49b0fff89da"',
+    sha256: '626e5ca318a287aaf5940a1b9e08dc91694ff53d4abd6a3863ff6433a9076865',
+    etag: '"440858c32a353c6389848f1a0d98a93d"',
   },
   feed: {
     size: 440,
-    sha256: '338f94daa3c37ba018720969b418b2318502135b248e543cb5a221a1330d80cf',
-    etag: '"5db2c584f8602f41a6a8c3c15151c22e"',
+    sha256: '964dcd57f77db16ce30de87ccba1afe8375a76aef83da79b97a5bb12d3df0ce0',
+    etag: '"440ad1929b7d478daf26facf25ad8c19"',
   },
 };
 /** Where the bytes from before are kept for the way back. */

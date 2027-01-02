@@ -1,12 +1,46 @@
-name: Check where Tuturuuu Stable 1.1.1 runs
-run-name: stable-place 1.1.1 10101 ${{ github.sha }}
+name: Check where Tuturuuu Stable 1.1.2 runs
+run-name: stable-place 1.1.2 10102 ${{ inputs.signing_run }} ${{ github.sha }}
 
 # Opens the signed files of one run on hosted Macs as a person does. The first
 # start can fail now and then, so 32 fresh Macs try it before the five cases run
 # once. One red Mac ends it. No build, signing, publication or deletion takes
-# place here.
+# place here. The signing run prints the numbers and sums, and `fill.mjs place`
+# reads them from there.
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full SHA of the commit on main that the app was built from
+        required: true
+        type: string
+      signing_run:
+        description: Run that signed the files
+        required: true
+        type: string
+      release_id:
+        description: Number of stable-candidate-release of that run
+        required: true
+        type: string
+      release_tar:
+        description: release_tar of that run
+        required: true
+        type: string
+      release_sealed:
+        description: release_sealed of that run
+        required: true
+        type: string
+      successor_id:
+        description: Number of stable-candidate-successor of that run
+        required: true
+        type: string
+      successor_tar:
+        description: successor_tar of that run
+        required: true
+        type: string
+      successor_sealed:
+        description: successor_sealed of that run
+        required: true
+        type: string
 
 permissions: {}
 
@@ -15,11 +49,40 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b'
-  SIGNING_RUN: '53089434726'
+  RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+  SIGNING_RUN: ${{ inputs.signing_run }}
 
 jobs:
+  values:
+    name: Compare the values with the signed run
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/desktop/app
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: The signed run says the same
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ toJSON(inputs) }}
+        run: |
+          set -euo pipefail
+          node scripts/desktop-stable/fill.mjs place "$SIGNING_RUN" | jq -eS . > "$RUNNER_TEMP/said.json"
+          jq -eS . <<< "$GIVEN" | diff - "$RUNNER_TEMP/said.json"
+
   starts:
+    needs: values
     name: First start as ${{ matrix.case }} (${{ matrix.try }})
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' && github.run_attempt == 1
     environment: desktop-stable-check
@@ -82,7 +145,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.SIGNING_RUN }}
-          artifact-ids: '18382243004'
+          artifact-ids: ${{ inputs.release_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/incoming/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -90,7 +153,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ env.SIGNING_RUN }}
-          artifact-ids: '18381958899'
+          artifact-ids: ${{ inputs.successor_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/incoming/successor
       - name: Get the pinned age
@@ -99,24 +162,24 @@ jobs:
       - name: Open the release files
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
-          RELEASE_TAR_SHA256: b03c84b16b2014cd79d578acc0025728c28d02ed52decd69dbfa323ea4efd74e
-          RELEASE_SEALED_SHA256: ec1d2b6127cee5104c86e38f3bc25626b169202951df04e57b57ba71a7f4dd0b
+          RELEASE_TAR_SHA256: ${{ inputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ inputs.release_sealed }}
         run: node scripts/desktop-stable/transport.mjs open-release
       - name: Open the private successor
         if: matrix.case == 'download'
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
-          SUCCESSOR_TAR_SHA256: e9b25c00ba21c35f1c1da9593c18260ca855beb9039109f95081ab477b6eae94
-          SUCCESSOR_SEALED_SHA256: b5ec9aff4a8f429eaf7f468a36e80bde6f8ce78a5a0c5450b4f70a6c2f43916b
+          SUCCESSOR_TAR_SHA256: ${{ inputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ inputs.successor_sealed }}
         run: node scripts/desktop-stable/transport.mjs open-successor
-      - name: Fetch public 1.1.0
+      - name: Fetch public 1.1.1
         if: matrix.case == 'other'
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/older"
           curl -qfsS --proto '=https' --retry 2 --max-time 300 \
             -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
-            "https://tuturuuu.com/desktop/download/1.1.0/Tuturuuu-macos-arm64.zip"
+            "https://tuturuuu.com/desktop/download/1.1.1/Tuturuuu-macos-arm64.zip"
       - name: Fetch Nightly
         if: matrix.case == 'nightly'
         run: |

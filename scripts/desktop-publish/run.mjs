@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ENGINE } from '../desktop-nightly/contents.mjs';
 import { CHECKSUMS } from '../desktop-nightly/release-files.mjs';
 import { PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
-import { engine as pinned } from '../desktop-stable/engine-pin.mjs';
+import { engine as pinned } from '../desktop-stable/engine.mjs';
 import {
   checkApp,
   LicenceStop,
@@ -160,7 +160,7 @@ async function execute(
     const inspector = new URL('../desktop-stable/inspect.mjs', import.meta.url);
     assert.equal(
       digest(await readFile(inspector)),
-      '1db581886312268b20887fb36963eaff6dda4449b5216c0af45ad13be4423f72'
+      '023e6d88263924c33a01577a7f82987ca4bbc1bf04a00ad6e51f0012bccdd9cf'
     );
     const { inspectRelease } = await import(inspector.href);
     const app = await inspectRelease(folder, proof, { ...RELEASE, source });

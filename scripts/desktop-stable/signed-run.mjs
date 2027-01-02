@@ -4,11 +4,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { OLDER, RECHECK_LIMITS, RELEASE, WITHDRAWN } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { APP_TREE } from './release-source.mjs';
 
-// SHA-256 of compact JSON [source_sha, signing, fixes]. The two sign jobs
+// SHA-256 of compact JSON [source_sha, signing, app tree]. The two sign jobs
 // print tar and sealed sums before upload. Bind those outputs, the upload IDs
-// and the patch together, independently of the person requesting another run.
+// and the app together, independently of the person requesting another run. It
+// belongs to one finished signing run, so a repeat needs this value first.
 const RECORD =
   '782d013225944d5abebd0fe48f83f9f3328fdd5aa1a48029662afc58f190a287';
 export function assertRecord(source, signing, pin = RECORD) {
@@ -17,11 +18,11 @@ export function assertRecord(source, signing, pin = RECORD) {
     WITHDRAWN.signing,
     'These files are withdrawn'
   );
-  const bytes = JSON.stringify([source, signing, fixesNow()]);
+  const bytes = JSON.stringify([source, signing, APP_TREE]);
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
     pin,
-    'Another signing record or patch'
+    'Another signing record or app'
   );
 }
 
@@ -80,6 +81,20 @@ function assertRun(run, { id, path, title, dispatch }) {
     [run.status, 'completed'],
   ])
     assert.equal(found, expected, 'This is another run');
+}
+/** The finished run that signed this version, whether a check failed or not. */
+export function assertSigner(run, { jobs }, id, source) {
+  const claim = String(run.display_title).split(' ')[3];
+  const title = signingTitle({ ...RELEASE, claim, source });
+  assertRun(run, { id, path: SIGNING, title, dispatch: run.head_sha });
+  assert.notEqual(id, WITHDRAWN.signing, 'These files are withdrawn');
+  for (const name of SIGNED)
+    assert.equal(
+      jobs.find((job) => job.name === name)?.conclusion,
+      'success',
+      `${name} did not pass`
+    );
+  return claim;
 }
 /** The complete list of jobs, each with a name of its own. */
 function jobsOf(run, { jobs, total_count: count }) {
