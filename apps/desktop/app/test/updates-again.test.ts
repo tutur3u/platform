@@ -27,7 +27,12 @@ async function ask(
   const program = join(root, 'Ứng dụng', NAME);
   const tool = (name: string, line: string) => {
     const path = join(root, name);
-    const rest = hangs && name === 'open' ? 'while :; do sleep 0.1; done' : '';
+    // It hangs for a minute at most, and no longer than its folder is there.
+    // So nothing stays behind, not even when the test itself is cut off.
+    const rest =
+      hangs && name === 'open'
+        ? 'n=0; while [ -e "$0" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done'
+        : '';
     writeFileSync(path, `#!/bin/sh\n${line} >> "$0.said"\n${rest}\n`, {
       mode: 0o700,
     });
@@ -120,7 +125,8 @@ test('an app that the person opened meanwhile stays the only one', async (t) => 
 
 test(
   'after six tries it ends, and the person hears once what to do',
-  { timeout: 60_000 },
+  // The shell of Linux doesn't give a request up like the one of macOS.
+  { timeout: 60_000, skip: !isMac },
   async (t) => {
     const answers = { hangs: true };
     const { status, opened, told, isLeft } = await ask(t, [], answers);
