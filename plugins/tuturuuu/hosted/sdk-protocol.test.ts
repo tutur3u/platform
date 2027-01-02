@@ -51,7 +51,6 @@ describe('official SDK1.31.0 stateless Streamable HTTP', () => {
       expect(result.tools.map((tool) => tool.name)).toEqual([
         'list_workspaces',
         'list_workspace_tasks',
-        'list_workspace_calendar',
         'get_workspace_navigation',
       ]);
       for (const tool of result.tools) {

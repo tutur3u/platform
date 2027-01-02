@@ -1,11 +1,7 @@
 import { z } from 'zod';
 
 export const uuid = z.uuid();
-export const MCP_SCOPES = [
-  'mcp:workspaces:read',
-  'mcp:tasks:read',
-  'mcp:calendar:read',
-] as const;
+export const MCP_SCOPES = ['mcp:workspaces:read', 'mcp:tasks:read'] as const;
 export const scope = z.enum(MCP_SCOPES);
 export type McpScope = z.infer<typeof scope>;
 export type WorkspaceVisibility = 'visible' | 'hidden' | 'unknown';
@@ -84,13 +80,6 @@ export type WorkspaceSummary = {
   access_type: string;
 };
 export type TaskSummary = { id: string; name: string; workspace_id: string };
-export type CalendarSummary = {
-  id: string;
-  title: string;
-  ws_id: string;
-  start_at: string;
-  end_at: string;
-};
 export interface McpReads {
   workspaces(): Promise<WorkspaceSummary[]>;
   tasks(
@@ -98,34 +87,21 @@ export interface McpReads {
     limit: number,
     offset: number
   ): Promise<TaskSummary[]>;
-  calendar(
-    workspaceId: string,
-    start: string,
-    end: string
-  ): Promise<CalendarSummary[]>;
 }
 
+/** The longest name a tool returns, in characters. */
+export const MAX_NAME = 200;
+// A character can take two UTF-16 units, which is what this check counts.
+const name = z.string().max(MAX_NAME * 2);
+
 export const workspaceOutput = z.object({
-  workspaces: z.array(z.object({ id: uuid, name: z.string().max(200) })),
+  workspaces: z.array(z.object({ id: uuid, name })),
 });
 export const taskOutput = z.object({
   workspace_id: uuid,
-  tasks: z.array(z.object({ id: uuid, name: z.string().max(200) })).max(50),
+  tasks: z.array(z.object({ id: uuid, name })).max(50),
   limit: z.number().int(),
   offset: z.number().int(),
-});
-export const calendarOutput = z.object({
-  workspace_id: uuid,
-  events: z
-    .array(
-      z.object({
-        id: uuid,
-        title: z.string().max(200),
-        start_at: z.iso.datetime({ offset: true }),
-        end_at: z.iso.datetime({ offset: true }),
-      })
-    )
-    .max(100),
 });
 export const navigationOutput = z.object({
   workspace_id: uuid,

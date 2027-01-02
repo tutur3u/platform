@@ -19,7 +19,7 @@ compatibility manifest's version. No legacy `ai-plugin.json` is used.
 | --- | --- | --- |
 | Portable packaging | Root manifests plus existing developer skills | Install and smoke-test the package in each intended host |
 | Workspace discovery and task summaries | Local opt-in CLI bridge plus hosted user/grant-bound source, tested with synthetic accounts | Reviewed issuer/grant/session authority, private-board/RLS proof and permitted-account delivery |
-| Tasks / Calendar navigation and Calendar summaries | Canonical links and hosted bounded event projection; existing Calendar permission preserved | Signed-in smoke tests and reviewed Calendar/RLS compatibility; no live event reads yet |
+| Tasks / Calendar navigation | Canonical links only; no event is read | Signed-in smoke tests |
 | Hosted ChatGPT MCP | Connected official SDK source and real Streamable HTTP protocol tests; no registered endpoint | Public HTTPS deployment, persistent grants, provider/live-session policy, read-only API/RLS and rate admission |
 | ChatGPT OAuth | Existing CLI browser exchange and external-app token exchange are different protocols | Protected-resource and issuer discovery, resource/audience binding, authorization code + S256 PKCE, exact redirect allowlist, scopes and consent; choose CIMD or supported registration flow |
 | MCP Apps UI | No widget or UI resource yet | Standard MCP Apps bridge first, output schemas, resource CSP and approved origins; keep credentials server-side |
@@ -121,6 +121,12 @@ ttr resources run -- python3 -m unittest discover -s plugins/tuturuuu/mcp -p 'te
 python3 plugins/tuturuuu/scripts/validate_plugin.py
 ```
 
+`plugins/tuturuuu/mcp/tool-examples.json` holds calls with their expected results.
+The local server (`test_tool_examples.py`) and the hosted tools
+(`apps/web/src/lib/mcp/tool-examples.test.ts`) both run all of them, so the two
+offer the same three tools and give the same answers. Add an example when a tool
+changes. Names are cut after 200 characters, never inside one.
+
 The focused suite checks scope rejection, missing membership, cross-workspace and
 external rows, bounded pagination/output, sensitive-field projection, safe error
 handling, opt-in behavior, and actual SDK schemas/annotations. Live user reads,
@@ -214,10 +220,7 @@ Proposed hosted dataflow, source design only:
    return only projected summaries and canonical allowlisted links. No MCP cache
    in the first hosted slice; later cache keys include issuer/subject/grant/workspace
    and scopes, and never bypass revocation. Names remain untrusted content.
-7. Start without widgets or writes. The prepared Calendar adapter preserves the
-   current `manage_calendar` requirement and projects event ID/title/times only,
-   within a seven-day interval and 100-event cap. It does not weaken Calendar
-   permissions or return guests, descriptions or provider credentials. Add MCP Apps UI only
+7. Start without widgets, writes or calendar events. Add MCP Apps UI only
    after this read path passes isolation tests; use standard bridge/resource CSP
    before optional OpenAI sidebar/panel/desktop composer surfaces.
 
@@ -245,13 +248,13 @@ Exact owned paths:
 | `apps/web/src/lib/mcp/contracts.ts` | Revisioned actor/client/resource/workspace grant, projected outputs and mandatory fresh authority interfaces |
 | `apps/web/src/lib/mcp/authorization.ts` | Official JOSE signature validation; issuer/audience/expiry/client checks; fresh grant, provider session, account, MFA and admission checks |
 | `apps/web/src/lib/mcp/provider.ts` and `provider-client.ts` | Installed Auth SDK response contract, fixed issuer identity/grant GETs, public publishable key and mandatory live-session policy; no administrator or refresh session |
-| `apps/web/src/lib/mcp/read-service.ts` | Visible workspace discovery; bounded task/Calendar summaries and navigation require explicit workspace grants plus current member/operation permission |
+| `apps/web/src/lib/mcp/read-service.ts` | Visible workspace discovery; bounded task summaries and navigation require explicit workspace grants plus current member/operation permission |
 | `apps/web/src/lib/mcp/internal-api.ts` | Fixed-origin GET-only, no-store, redirect-denying user bearer transport; 10-second timeout, 1 MiB cap, tenant projections and owner Hidden API allowlist |
 | `apps/web/src/lib/mcp/visibility.ts` | Per-request verified-actor Hidden reader through existing internal-api transport, expected actor check, unavailable route means unknown, no cache |
 | `apps/web/src/lib/mcp/consent.ts` and `grant-store.ts` | Pure trusted provider/actor/redirect/workspace consent preparation; persistent atomic reserve/activate/revoke contract and owner-bound grant reader; no production store or provider approval |
 | `apps/web/src/lib/mcp/runtime.ts` | Single provider/grant/session/visibility/admission/internal-api/HTTP composition root; no environment defaults |
 | `apps/web/src/lib/mcp/http.ts` | Unregistered HTTP factory/discovery payload; stateless request instances, 64 KiB body cap, Origin/Host checks and sanitized errors |
-| `apps/web/src/lib/mcp/tools.ts` | Four accurate typed output schemas and read-only/idempotent/non-destructive/closed-world annotations; hostile-content instructions |
+| `apps/web/src/lib/mcp/tools.ts` | Three accurate typed output schemas and read-only/idempotent/non-destructive/closed-world annotations; hostile-content instructions |
 | `apps/web/src/lib/mcp/hosted.test.ts`, `workflow.test.ts` and `workflow-fixtures.ts` | Unit coverage plus composed signed-JOSE/provider-REST/internal-api/task projection/Hidden/consent/store fixtures; passed in the focused suite |
 | `apps/web/src/lib/mcp/sdk.ts` and `sdk-workflow.ts` | Concrete official SDK Streamable HTTP composition; fresh server/transport per request, JSON responses, structured outputs, no shared sessions; exact official SDK dependency declared |
 | `plugins/tuturuuu/hosted/sdk-protocol.test.ts` | Real SDK client/server initialize, initialized notification, typed tools/list, task/navigation tools/call and cross-tenant failure tests; all three passed |
