@@ -1,0 +1,200 @@
+name: Offer the weekly Tuturuuu Stable
+run-name: stable-offer ${{ inputs.signing_run || 'newest' }}
+
+# Offers the release of one green run of desktop-stable-promotion.yaml. That run has
+# signed and tried it, and recorded its files at the publication service. The service
+# decides whether it may be offered, and nothing is opened before its yes. If the
+# offer doesn't end well, the release from before comes back. It signs nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Number of the run that signed the release. Empty for the clock
+        default: ''
+        type: string
+      clock:
+        description: Only for the weekly clock, which takes the newest run
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: desktop-stable-offer
+  cancel-in-progress: false
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  find:
+    name: Find the signed release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.run.outputs.run }}
+      version: ${{ steps.run.outputs.version }}
+      tar: ${{ steps.run.outputs.tar }}
+      sealed: ${{ steps.run.outputs.sealed }}
+    steps:
+      - name: Only the first try on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && (github.actor == 'vhpx' || github.actor == 'github-actions[bot]') }}
+        run: test "$ALLOWED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the run that signed it
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          CLOCK: ${{ inputs.clock }}
+        run: node scripts/desktop-stable-gateway/signing-run.mjs
+
+  # Changes nothing. A release that nobody may be offered is never opened.
+  ask:
+    name: May it be offered
+    needs: find
+    if: github.run_attempt == 1 && needs.find.outputs.run != ''
+    environment: desktop-stable-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Ask the publication service
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
+          SIGNING_RUN: ${{ needs.find.outputs.run }}
+          CLOCK: ${{ inputs.clock }}
+          VERSION: ${{ needs.find.outputs.version }}
+        run: node scripts/desktop-stable-gateway/client.mjs ask "$VERSION"
+
+  # The key that opens the release and the sign-in that publishes it never meet.
+  # The private successor of that run is not touched.
+  open:
+    name: Open the signed release
+    needs: [find, ask]
+    if: github.run_attempt == 1
+    environment: desktop-stable-check
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop while Nightly is checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-stable/nightly-room.mjs now
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-candidate-release-${{ needs.find.outputs.run }}
+          run-id: ${{ needs.find.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming/release
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key. It is handed on to age alone.
+      - name: Open exactly the signed release
+        env:
+          RELEASE_TAR_SHA256: ${{ needs.find.outputs.tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.find.outputs.sealed }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-stable/transport.mjs open-release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-offer-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/release/Tuturuuu-macos-arm64.zip
+            ${{ runner.temp }}/release/Tuturuuu-macos-arm64.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The service compares both files with what the signing run has recorded.
+  publish:
+    name: Offer it
+    needs: [find, open]
+    if: github.run_attempt == 1
+    environment: desktop-stable-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-offer-${{ github.run_id }}
+          path: ${{ runner.temp }}/offer
+      - name: Upload both files, offer them and read them back
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
+          SIGNING_RUN: ${{ needs.find.outputs.run }}
+          CLOCK: ${{ inputs.clock }}
+          VERSION: ${{ needs.find.outputs.version }}
+          RECEIPT: ${{ runner.temp }}/stable-receipt.json
+        run: node scripts/desktop-stable-gateway/client.mjs publish "$VERSION" "$RUNNER_TEMP/offer"
+      # A copy outside the bucket, for the way back by hand.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stable-offer-receipt-${{ github.run_id }}
+          path: ${{ runner.temp }}/stable-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  # Also after a stop by hand, and if nobody knows whether the offer went out.
+  withdraw:
+    name: Take it back
+    needs: [find, publish]
+    if: always() && needs.find.result == 'success' && needs.publish.result != 'skipped' && needs.publish.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Start the withdrawal and wait for it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.find.outputs.version }}
+        run: node scripts/desktop-stable-gateway/take-back.mjs "$VERSION"

@@ -12,6 +12,7 @@ export const ENVIRONMENT = 'desktop-stable-check';
 /** Every other workflow with a job there. A test compares them with the files. */
 export const OTHERS = [
   'desktop-intel-beta.yaml',
+  'desktop-stable-offer.yaml',
   'desktop-stable-one-off.yaml',
   'desktop-stable-place.yaml',
   'desktop-stable-promotion.yaml',
