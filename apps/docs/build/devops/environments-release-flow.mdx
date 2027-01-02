@@ -378,6 +378,32 @@ dispatch if any pending version is missing from review or if a reviewed
 version is unexpectedly absent. Repeat the comparison if the target commit
 or production ledger changes.
 
+The same read-only run also reads back what production recorded for its newest
+migration and compares it with `main`. A failure there means that a run that
+stops halfway could not go on. Resolve it before a production apply.
+
+#### Go on after a run that stopped halfway
+
+Each migration file is applied and recorded on its own. When a file fails, the
+files before it stay in production, the files after it have not run, and the
+production marker does not move. Never mark a migration by hand and never use
+`supabase migration repair`.
+
+1. Read the error. A lock timeout needs a quieter moment and no change. Any
+   other failure needs a reviewed correction on `main`, applied to staging.
+   Edit the failed file only while production has not recorded it.
+2. Dispatch the workflow again with every version added since the last complete
+   run, in order, including the ones already in production. A new file is added
+   to the end of that list.
+3. `scripts/ci/check-pending-migrations.mjs` decides what is already applied
+   from production's own record. Those files must be the first ones of the
+   range, without a gap, and the record must hold the same number, name and
+   statements as `main`. Only white space and semicolons between statements are
+   not compared. Anything else stops the run before it writes.
+
+The check cannot show whether someone changed the database by hand after a
+migration ran. Regression coverage: `scripts/ci/check-pending-migrations.test.mjs`.
+
 The staging-triggered path is an automatic retry for the case where production
 production deploy finishes before staging migration does. The production
 migration job still checks out the verified target commit explicitly before
