@@ -7880,7 +7880,8 @@
     "title": "Đăng nhập vào Tuturuuu?",
     "unavailable": "Tài khoản này chưa thể đăng nhập vào Tuturuuu.",
     "warning_link": "Nếu có người gửi cho bạn liên kết này, hãy nhấn Hủy.",
-    "warning_number": "Chỉ tiếp tục nếu bạn vừa bắt đầu đăng nhập từ ứng dụng Tuturuuu và ứng dụng hiển thị cùng số này:"
+    "warning_number": "Chỉ tiếp tục nếu bạn vừa bắt đầu đăng nhập từ ứng dụng Tuturuuu và ứng dụng hiển thị cùng số này:",
+    "warning_share": "Đừng gửi địa chỉ hay ảnh chụp màn hình của trang này cho bất kỳ ai. Tuturuuu không bao giờ yêu cầu bạn gửi."
   },
   "devbox-control": {
     "actions": {

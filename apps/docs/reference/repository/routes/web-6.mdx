@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/workspaces/[wsId]/storage/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/storage/upload-url/route.ts) |
+| `/api/v1/workspaces/[wsId]/templates/[templateId]/background-url` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/background-url/route.ts) |
+| `/api/v1/workspaces/[wsId]/templates/[templateId]` | DELETE, GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/route.ts) |
+| `/api/v1/workspaces/[wsId]/templates/[templateId]/shares` | DELETE, GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/shares/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates/[templateId]/use` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/%5BtemplateId%5D/use/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates/background` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/background/route.ts) |
 | `/api/v1/workspaces/[wsId]/templates` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/templates/route.ts) |
@@ -164,6 +168,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/workspaces/invitations` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/invitations/route.ts) |
 | `/api/workspaces` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/workspaces/route.ts) |
 | `/native-integrity/desktop-check` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/native-integrity/desktop-check/route.ts) |
+| `/native-integrity/desktop-sign-in` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/native-integrity/desktop-sign-in/route.ts) |
 | `/native-integrity/turnstile` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/native-integrity/turnstile/route.ts) |
 | `/serwist/[path]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/serwist/%5Bpath%5D/route.ts) |
 

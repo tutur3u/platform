@@ -112,6 +112,8 @@ export async function renderDesktopSignInPage(
         )}${cancel}</div>`
       : '';
 
+  // Whoever gets the address of the next page may use the code in it.
+  const neverShare = `<p class="ttr-sp__warn">${text('warning_share')}</p>`;
   let title = text('title');
   let body: string;
   // A form may only lead to our own site, so the page itself goes on.
@@ -136,6 +138,7 @@ export async function renderDesktopSignInPage(
       `<p class="ttr-sp__warn">${text('warning_number')}</p>`,
       `<p class="ttr-sp__number">${signInNumber(values.challenge)}</p>`,
       `<p class="ttr-sp__warn ttr-sp__warn--link">${text('warning_link')}</p>`,
+      neverShare,
       form('continue', content.approval),
     ].join('');
   } else if (content.kind === 'again' && values) {
@@ -149,7 +152,7 @@ export async function renderDesktopSignInPage(
     const address = escapeHtml(content.address);
     title = text('return_title');
     goesOn = `<meta http-equiv="refresh" content="0;url=${address}" />`;
-    body = `${line(text('return_description'))}<div class="ttr-sp__actions"><a data-action="return" data-primary="" href="${address}">${text('return_action')}</a></div>`;
+    body = `${line(text('return_description'))}${neverShare}<div class="ttr-sp__actions"><a data-action="return" data-primary="" href="${address}">${text('return_action')}</a></div>`;
   } else if (content.kind === 'cancelled') {
     title = text('cancelled');
     body = '';

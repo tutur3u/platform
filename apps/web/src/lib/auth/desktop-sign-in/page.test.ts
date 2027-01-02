@@ -142,3 +142,27 @@ it('goes back to the app by itself, and has a link for it', async () => {
   expect(response.headers.get('cache-control')).toContain('no-store');
   expect(response.headers.get('referrer-policy')).toBe('same-origin');
 });
+
+it('asks people to keep the address to themselves', async () => {
+  const address = 'http://127.0.0.1:50123/signed-in?code=a&state=b';
+  const email = 'person@example.org';
+  for (const [locale, messages] of [
+    ['en', en],
+    ['vi', viMessages],
+  ] as const)
+    for (const content of [
+      { kind: 'continue', approval: digest(), email },
+      { kind: 'return', address },
+    ] as const) {
+      const response = await renderDesktopSignInPage(
+        new NextRequest(loginAddress(values), {
+          headers: { 'accept-language': locale },
+        }),
+        content,
+        values
+      );
+      expect(await response.text()).toContain(
+        messages['desktop-sign-in'].warning_share
+      );
+    }
+});

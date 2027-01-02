@@ -817,6 +817,26 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/auth/desktop-sign-in/approve"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/auth/desktop-sign-in/exchange"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/auth/desktop-sign-in/start"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/auth/desktop-sign-in/ways"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/auth/external-app-logo/[appId]/[version]"
     },
     {
@@ -5318,6 +5338,11 @@
       "family": "web-rest",
       "localized": false,
       "pattern": "/native-integrity/desktop-check"
+    },
+    {
+      "family": "web-rest",
+      "localized": false,
+      "pattern": "/native-integrity/desktop-sign-in"
     },
     {
       "family": "web-rest",

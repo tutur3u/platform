@@ -1220,6 +1220,46 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/auth/desktop-sign-in/approve",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/desktop-sign-in/approve/route.ts",
+    "sourceSha256": "076424994ead87bf2e8f185bd4213c5dd91f9833d20aa0b40719779c0bcd9d85",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/auth/desktop-sign-in/exchange",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/desktop-sign-in/exchange/route.ts",
+    "sourceSha256": "a1613a66a22768369811e5d7ca1c04ecf41543b41743d75f4613d3365a16f13f",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/auth/desktop-sign-in/start",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/desktop-sign-in/start/route.ts",
+    "sourceSha256": "fad6b1670105f02092afc3aab0227bd9f227e959af0ce713c3fa11f138bfe492",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/auth/desktop-sign-in/ways",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/desktop-sign-in/ways/route.ts",
+    "sourceSha256": "f819bb723c943034dd21fb4c61a1734f83eed05a7bd84169adfb73ae2fcd0865",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/auth/external-app-logo/{appId}/{version}",
     "sideEffects": "unknown",
     "shadow": "never",

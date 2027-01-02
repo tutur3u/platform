@@ -7880,7 +7880,8 @@
     "title": "Sign in to Tuturuuu?",
     "unavailable": "Sign-in to Tuturuuu is not available for this account.",
     "warning_link": "If someone sent you this link, press Cancel.",
-    "warning_number": "Only continue if you just started signing in from the Tuturuuu app and it shows the same number:"
+    "warning_number": "Only continue if you just started signing in from the Tuturuuu app and it shows the same number:",
+    "warning_share": "Never send this page’s address or a screenshot of it to anyone. Tuturuuu never asks for them."
   },
   "devbox-control": {
     "actions": {
