@@ -1,7 +1,8 @@
 // Usage: way.mjs APP DUMP. From the public 1.1.1 to the app that `app.mjs` made,
 // and back by the steps of the download page, with made-up entries. Keeps what
-// each page shows. The engine of this app has no certificate, so macOS does not
-// give it the key that 1.1.1 saved; the signed release is asked for that.
+// each page shows. The engine of this app has no certificate, so macOS would ask
+// for a password before it gives it the key that 1.1.1 saved. That entry is
+// opened by hand here; the signed release is asked for it as it is.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
@@ -18,7 +19,9 @@ import {
   note,
   PATHS,
   picture,
+  prompts,
   run,
+  until,
 } from '../desktop-canary/signed-use/mac.mjs';
 import { addRecord, hasRecord } from '../desktop-nightly/lumen-use.mjs';
 import {
@@ -59,6 +62,13 @@ let started;
 let entries;
 let later;
 let failures = 0;
+/** Under this name the engine keeps keys. */
+const SERVICE = 'com.tutur3u.lumen';
+const ESCAPE = '53';
+const COPY =
+  '^Use the copy last changed .* · Requires a newer version than 1\\.0$';
+const LATER = 'After the subtask';
+let copyBefore;
 let number = 0;
 function look(name) {
   if (!started) return;
@@ -89,19 +99,13 @@ async function part(name, action) {
   } catch (error) {
     console.log(`     no picture of ${name}: ${error?.message}`);
   }
+  // Its window takes every key from here on, so nothing later says anything.
+  if (prompts().length) {
+    console.log('STOP macOS asks something, see the last picture');
+    process.exit(1);
+  }
   // A page that a miss left open may not spoil the next part.
   if (missed) started?.hands('press', '^Close$');
-}
-const KEY = /key/iu;
-/** Everything up to the saved key, which this engine may not read. */
-async function exceptTheKey(action) {
-  try {
-    await action();
-    return 'with the saved key';
-  } catch (error) {
-    if (!KEY.test(error?.message ?? '')) throw error;
-    return `everything before this: ${error.message}`;
-  }
 }
 const planner = () =>
   readdirSync(PLANNER, { recursive: true, withFileTypes: true })
@@ -130,6 +134,33 @@ async function open() {
   await started.home();
 }
 
+/** Opens the first copy in the list with these words and says its whole name. */
+async function goBackTo(words) {
+  press('menu', 'File', 'Go back to a copy…');
+  const name = started.asked('wait', '30', words);
+  need(name, 'There is no such copy');
+  await sleep(1000);
+  look('copies');
+  press('press', words);
+  return name;
+}
+/** 1.1.1 refuses this planner and leaves it alone. Then 1.1.2 is there again. */
+async function needsNewer() {
+  await quit();
+  const before = planner().join();
+  await put('1.1.1');
+  started = await openNew();
+  need(
+    started.shows('^Your planner needs a newer Tuturuuu$', 60),
+    'It does not say that it needs a newer version'
+  );
+  look('needs-newer');
+  await quit();
+  need(planner().join() === before, 'It changed the planner');
+  await put('1.1.2');
+  await open();
+}
+
 await part('get 1.1.1', async () => {
   assertFresh(TARGET);
   await prepare(app, zip);
@@ -144,62 +175,70 @@ await part('entries in 1.1.1', async () => {
   await quit();
   return planner().join(', ');
 });
+await part('the entry of the key is opened by hand', () => {
+  const now = () =>
+    keysIn(run('security', 'dump-keychain', PATHS.keychain), SERVICE);
+  const keys = now();
+  need(keys.length === 1, 'There is another number of keys');
+  const account = keys[0].split(' ')[0];
+  const entry = ['-a', account, '-s', SERVICE, PATHS.keychain];
+  run('security', 'delete-generic-password', ...entry);
+  const engine = join(app, 'Contents/Resources/lumen/lumen');
+  openEntry(engine, account, SERVICE, secret);
+  entries.key.saved = now();
+  need(entries.key.saved.length === 1, 'The key has no entry');
+});
 await part('1.1.2 starts with them', async () => {
   await put('1.1.2');
   await open();
 });
 await part('no to the offer of the lock', () => declineOffer(started));
 await part('Settings first', () => assertSettingsFirst(started, NEWER));
-await part('1.1.2 has everything', () =>
-  exceptTheKey(() => assertKept(started, entries, NEWER))
-);
-await part('1.1.2 shows everything', () =>
-  exceptTheKey(() => assertShown(started, entries))
-);
+await part('1.1.2 has everything', () => assertKept(started, entries, NEWER));
+await part('1.1.2 shows everything', () => assertShown(started, entries));
 await part('close Settings', () => {
   if (started.shows('^API Keys$', 1)) press('press', '^Close$');
 });
 await part('slides', () => addSlides(started));
 await part('the first subtask', async () => {
+  // The list of copies names them by the minute of their last change.
+  await sleep(61_000);
   await addSubtask(started);
   return planner().join(', ');
 });
 await part('later changes', async () => {
-  await addTask(started, 'After the subtask', NEWER);
+  // Beside the open task, the field of Tasks is smaller than that of Home.
+  run(PATHS.hands, 'key', ESCAPE);
+  const isClosed = () => !started.shows('^Add a subtask$', 0);
+  need(await until(10, isClosed), 'The task is still open');
+  await addTask(started, LATER, NEWER);
   const { list } = await addRecord(await engineOf(started, NEWER));
   need(list, 'The later record was not added');
   later = list;
-  await quit();
-});
-await part('1.1.1 without the copy', async () => {
-  const before = planner().join();
-  await put('1.1.1');
-  started = await openNew();
-  need(
-    started.shows('^Your planner needs a newer Tuturuuu$', 60),
-    'It does not say that it needs a newer version'
-  );
-  look('needs-newer');
-  await quit();
-  need(planner().join() === before, 'It changed the planner');
-  await put('1.1.2');
-  await open();
 });
 await part('step 1: updates ask first', () => askFirst(started));
-await part('step 2: go back to a copy', async () => {
-  press('menu', 'File', 'Go back to a copy…');
-  const COPY =
-    '^Use the copy last changed .* · Requires a newer version than 1\\.0$';
-  need(started.shows(COPY, 30), 'There is no such copy');
-  await sleep(1000);
-  look('copies');
-  press('press', COPY);
+await part('step 7: 1.1.1 without the copy', needsNewer);
+await part('step 2: go back to the copy from before', async () => {
+  copyBefore = await goBackTo(COPY);
   await started.home();
   await assertNoSubtask(started);
-  need(
-    !started.shows('^After the subtask$', 1),
-    'The later task is still there'
-  );
+  need(!started.shows(`^${LATER}$`, 1), 'The later task is still there');
+  return copyBefore;
+});
+await part('the planner from before the way back is kept', async () => {
+  // The newest one is the first of the list.
+  const newest = await goBackTo(COPY);
+  need(newest !== copyBefore, 'The two copies have the same name');
+  await started.home();
+  need(started.shows(`^${LATER}$`, 15), 'The later task is lost');
+  return newest;
+});
+await part('step 7: 1.1.1 with a copy that is too new', needsNewer);
+await part('step 2 again: an older copy', async () => {
+  await goBackTo(`^${copyBefore.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')}$`);
+  await started.home();
+  await assertNoSubtask(started);
+  need(!started.shows(`^${LATER}$`, 1), 'The later task is still there');
   await quit();
   return planner().join(', ');
 });
@@ -231,23 +270,11 @@ await part('the copies that 1.1.1 offers', async () => {
 await part('1.1.1 quits', quit);
 let slot;
 let others;
-/** Under this name the engine keeps keys. */
-const SERVICE = 'com.tutur3u.lumen';
 const again = async () => {
   await quit();
   await open();
 };
 await part('1.1.2 once more, with the key of 1.1.1', async () => {
-  const keys = keysIn(
-    run('security', 'dump-keychain', PATHS.keychain),
-    SERVICE
-  );
-  need(keys.length === 1, 'There is another number of keys');
-  const account = keys[0].split(' ')[0];
-  const entry = ['-a', account, '-s', SERVICE, PATHS.keychain];
-  run('security', 'delete-generic-password', ...entry);
-  const engine = join(app, 'Contents/Resources/lumen/lumen');
-  openEntry(engine, account, SERVICE, secret);
   await put('1.1.2');
   await open();
   await assertSavedKey(started, entries.key.active, NEWER);

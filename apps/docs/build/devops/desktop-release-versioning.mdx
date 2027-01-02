@@ -42,7 +42,7 @@ A failed teardown or changed input invalidates the result. The checks in
 `stable-journey.test.mjs` cover evidence and failure handling. Only a completed
 hosted run can establish that the signed apps work together.
 
-## Publishing Stable 1.1.1 for Apple silicon
+## Publishing Stable 1.1.2 for Apple silicon
 
 Use `desktop-stable-publish.yaml` on protected main only. Signing and
 publication have separate approvals. Keep the decryption key in
@@ -59,7 +59,7 @@ window and revoke it after the run. The workflow accepts first attempts only.
 2. Set `DESKTOP_PUBLICATION` to the compact decision specified in
    `scripts/desktop-publish/approval.mjs`. Use UTC timestamps with milliseconds.
    Bind the publication commit, signing workflow commit, tools commit, receipt,
-   package hashes, independent review, latest start and expiry.
+   package hashes, latest start and expiry.
    Dispatch `publish` with
    the signing run ID, claim and SHA-256 of those exact decision bytes.
    Leave `checked_run` empty for a green signing run and omit it from the
@@ -67,15 +67,21 @@ window and revoke it after the run. The workflow accepts first attempts only.
    the dispatch and the decision. Keep the signing ID in `origin_run` and
    `licence.run_id`. The receipt comes from the repeat and the release from
    the signing run. Rollback accepts no repeat.
+   `node scripts/desktop-stable/fill.mjs publish RUN CHECKED_RUN|- TOOLS CLAIM
+   WORKER` writes the decision from that run and checks it with the code of the
+   publication. It prints the text and its SHA-256 and saves nothing.
 3. Check the saved prepublication record, both fixed downloads and their hashes.
    The native list must name the release before the website marker
    advances. Confirm both language pages against the public marker.
 4. For rollback, review the publication run's `record.json` and its SHA-256.
    Issue a separate `rollback` decision for that run and Worker. Dispatch with
    the publication run ID. The conditional writes restore the saved
-   marker and list of 1.1.0, byte for byte. Whoever has 1.1.1 keeps it, because
+   marker and list of 1.1.1, byte for byte. Whoever has 1.1.2 keeps it, because
    the app offers no older version. Versioned
    downloads remain available. The 1.0.x list stays absent.
+
+Revoke the bucket writer right after the publication. A request with the
+revoked key has to be refused before the release counts as finished.
 
 A lost write response, changed ETag or incomplete record requires inspection.
 Never infer pointer ownership from matching bytes. A fresh approval can resume
@@ -204,9 +210,9 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
-## Stable 1.1.1 for macOS
+## Stable 1.1.2 for macOS
 
-`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.1 of the public
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.2 of the public
 Mac app. It starts only by hand on protected `main` and publishes nothing. The
 repository keeps its own app version. The version and build exist only in the
 built copy.
@@ -214,13 +220,16 @@ built copy.
 - `source_sha` is the app and `expected_sha` the release scripts. Both must be
   commits of `main` that passed Security, TypeScript, Oxc and Unit Tests.
   Before copying, `make.mjs` checks the source commit, the reviewed Git tree of
-  `apps/desktop/app` in `source-pin.mjs` and a clean app directory. Compare
-  `git rev-parse "$source_sha:apps/desktop/app"` with that pin during review.
+  `apps/desktop/app` in `release-source.json` and a clean app directory. Both
+  values there are empty until the commit of the app is on `main`, and no run can
+  begin before. Compare `git rev-parse "$source_sha:apps/desktop/app"` with the
+  tree in that file during review.
   The signed app check reads the commit, app tree and version from Info.plist
   and checks the embedded commit and version in the app archive.
 - `RELEASE_ONE_OFF` in the `desktop-stable-approval` environment is the approval,
   one line of JSON. `approval_id` is its SHA-256. It names both commits, two
-  reviews, the claim and the limits.
+  reviews, the claim and the limits. `fill.mjs one-off TOOLS CLAIM REVIEWER
+  REVIEWER` writes it.
 - `LIMITS` in `scripts/desktop-stable/contract.mjs` has three limits, and an
   approval can only shorten them. `make` covers the build, the signing, the
   notarization and the arrival of the sealed files. `try` covers the checks of
@@ -232,11 +241,15 @@ built copy.
   Cancel the run to stop it at once.
 - A failed run uses up its claim. Another run needs another approval. Do not
   delete a run of this workflow: a gap in the run numbers refuses every later run.
-- Stable reads only `STABLE_ENGINE_URL` in `desktop-beta`. Pin the reviewed
-  engine commit, service version, data format, and the sizes and SHA-256
-  digests of both files in `scripts/desktop-stable/engine-pin.mjs`. Verify
+- Stable has the engine that Nightly pins, and reads `NIGHTLY_ENGINE_URL` in
+  `desktop-beta` for it. `scripts/desktop-stable/engine.mjs` pins the commit,
+  service version, data format, and the size and SHA-256 of the engine. Verify
   the encrypted download before opening it and the unsigned engine before
-  signing. A missing address or pin stops the run. Never substitute Canary.
+  signing. A missing address or pin stops the run.
+- macOS gives a saved key to the engine that saved it. So `inspect.mjs` records
+  the designated requirement of the signed engine and its CDHash, and compares
+  the requirement with that of the engine in the public 1.1.1. Another one stops
+  the run.
 - Before packaging, add the reviewed engine licences and source links to
   the generated pages. Verify the packed licence module and its route. Match
   the embedded notices and Bun section to their pins before and after signing.
@@ -254,7 +267,7 @@ built copy.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. People
   signed in to GitHub can download the encrypted files while GitHub retains them.
-- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.1 can
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.2 can
   update itself. Every publishing step must call `assertPublishable` in
   `scripts/desktop-stable/contract.mjs`, which refuses that number.
 
@@ -264,21 +277,31 @@ accept only a version with three numbers and ignore any other form. Version
 downloading the release on purpose. The checks answer with the older list only on the
 test Mac, to show what an automatic update would do.
 
-There are four new Macs. On the first, 1.0.0 is replaced as people do it: the
+There are five new Macs. On the first, 1.0.0 is replaced as people do it: the
 disk image has the mark of a browser, Finder copies the app over the older one,
 and macOS may ask about the download. The process of the app exists while macOS
 asks, so the app counts as started only once it has a window and macOS asks
 nothing. No local address is used there. On the
-others, 1.0.3 updates to 1.1.1 when it quits, and 1.1.0 to 1.1.1 and 1.1.1 to
-1.1.99 with **Updates > Install now**. Each has made-up tasks, projects, records,
+others, 1.0.3 updates to 1.1.2 when it quits, and 1.1.0 and 1.1.1 to 1.1.2 and
+1.1.2 to 1.1.99 with **Updates > Install now**. Each has made-up tasks, projects, records,
 a chat, a file, a memory and a key. The library may not change before the person
-answers the question of 1.1.1. Nobody who has 1.1.0 is asked it. On the empty profiles of 1.1 and the accepted 1.0.0 library, open
-**Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
+answers the question of 1.1.2. Nobody who has 1.1.0 or 1.1.1 is asked it. On the empty profiles of 1.1 and the accepted 1.0.0 library, open
+**Settings > API Keys** before Chat. In 1.1.0 and 1.1.1 it is **AI models and
+keys**. `scripts/desktop-stable/shown.mjs` has what differs between the versions,
+and a test compares the words of the release with its source. Verify the signed engine
 and loaded content on every engine-backed Settings page. A stopped page or an
 unreadable window blocks publication. The new version also starts without a network. For
-the way back to 1.0, 1.1.1 makes a form, returns to its newest copy for 1.0, and
-then the public version is installed again and has to open everything. The way
-back to 1.1.0 needs no copy, because both open the same planner.
+the way back to 1.0, 1.1.2 makes a form, returns to its newest copy for 1.0, and
+then the public version is installed again and has to open everything. For the way
+back to 1.1.0 and 1.1.1 it makes a subtask, which they cannot read. Without the
+copy, the older version has to say that it needs a newer one and change nothing.
+Then 1.1.2 opens again and returns to the copy that it made before the subtask.
+
+After each update the new version also saves a second made-up key, quits and has
+to find it after the next start, and the key from before once more. The engine
+starts with a home folder that the app names, and macOS looks for keys in the
+home folder that a process had at its start. So only a saved key that is read
+after a restart shows that people keep theirs.
 
 `address.mjs` leads the website's name to the test Mac itself. The local server
 listens on the loopback addresses only, and this is checked before the app
@@ -304,7 +327,7 @@ whose private half its keeper has. The successor is locked to the first one alon
 The signing run must have a successful deletion job. The keeper also
 requires a receipt from a successful signing run or a successful repeat.
 Compare both release sums with that receipt before opening the file.
-The jobs for 1.0.0, 1.0.3 and 1.1.0 print
+The jobs for 1.0.0, 1.0.3, 1.1.0 and 1.1.1 print
 the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
 engine, which an approval to publish names.
 
@@ -318,7 +341,10 @@ finish deletion. Only first attempts qualify for publication.
 ### Opening the signed app from another place
 
 Before publication, dispatch `desktop-stable-place.yaml` on `main`. It opens the
-signed files of the run that it names and writes nothing outside its Macs.
+signed files of the run that it names and writes nothing outside its Macs. Its
+inputs are that run, the commit of the app, and the numbers and sums of both files.
+`fill.mjs place RUN` prints them from the run. The first job reads the same again
+and starts no Mac if one value differs.
 
 The first 32 Macs repeat the cases in which the app opens again from
 Applications: 24 times with an app there that still has the mark of a download,
@@ -330,12 +356,12 @@ the app macOS was asked, and whether it was asked again.
 If all 32 are green at the first attempt, the five cases follow, each on a fresh
 hosted Mac: a download with nothing in Applications, an app in
 Applications that still has the mark of a download, the same version there,
-1.1.0 there, and the switch to Nightly. The first case also reads the public
-list, which names 1.1.0, and then updates to the private successor. Repeat it
+1.1.1 there, and the switch to Nightly. The first case also reads the public
+list, which names 1.1.1, and then updates to the private successor. Repeat it
 for every new signed pair with its own run, artifact IDs and sums. A red case
 blocks publication. The pictures are encrypted and expire after three days.
 
-### Repeating the seven update trials
+### Repeating the eight update trials
 
 Use `desktop-stable-recheck.yaml` only for the approved signed pair. It has no
 build, signing, publication or artifact deletion step. The original run must
@@ -345,12 +371,14 @@ cancelled trial counts as failed only if its final time check passed and
 every step passed or was skipped.
 
 1. Verify both artifact IDs against the signing run. Take the tar and sealed
-   SHA-256 for each part from the output of its signing job. The dispatch
-   gate pins the SHA-256 of compact JSON `[source_sha, signing, fixes]`.
+   SHA-256 for each part from the output of its signing job. `RECORD` in
+   `scripts/desktop-stable/signed-run.mjs` pins the SHA-256 of compact JSON
+   `[source_sha, signing, app_tree]` and has to be on `main` before the repeat.
+   `fill.mjs recheck` prints it together with the whole approval.
    In `signing`, keep the order `run`, `dispatch_sha`, `tools_sha`, `claim_id`,
    `approval_id`, `files`. List `release` then `successor`, each with `id`,
-   `tar` and `sealed` as strings. Use the signing tools' patch hash and app
-   tree for `fixes`. A different patch cannot qualify.
+   `tar` and `sealed` as strings. `app_tree` is the tree in
+   `release-source.json`. Another app cannot qualify.
 2. Prepare compact, single-line `RELEASE_RECHECK` in
    `desktop-stable-approval` according to `scripts/desktop-stable/recheck.mjs`.
    Include the fixed Chat rule, the failed trials, changed scripts, and all
@@ -368,7 +396,7 @@ every step passed or was skipped.
    by 18:00 Vietnam time on 4 January 2027. An approval may shorten these
    limits. Neither artifact expiry nor 48 hours after the later signing
    completion may be exceeded.
-4. Check all seven trials and the receipt on that one green repeat. Inspect
+4. Check all eight trials and the receipt on that one green repeat. Inspect
    `checked_again` and `idle_findings` in its receipt. A label from another
    page can remain accessible to assistive technology.
    Ask for the question field centre three times in one reading, waiting 0.3
@@ -397,7 +425,7 @@ every step passed or was skipped.
    case, check the focused field and its exact value every 0.2 seconds
    for up to five seconds. The app must be in front.
    A timeout stops the trial without repeating the input.
-   From 1.1.0, if macOS does not report focus on **Look again** when the
+   In 1.1.0 and 1.1.1, if macOS does not report focus on **Look again** when the
    model menu opens, review the finding and its locked picture. The keyboard
    must still reach the download link. Return must show the address, Cancel
    must restore link focus and Tab must reach **Look again** for Return.
@@ -412,8 +440,8 @@ uploaded before a failure or cancellation stays too. Publication requires
 the exact approved receipt SHA-256 and a successful repeat with precisely
 the expected jobs. The signing run still needs its own successful deletion job.
 
-GitHub expires the successor at 19:52 Vietnam time on 1 January 2027 and
-the release on 13 January 2027. Nobody may delete either file by hand
+GitHub expires the locked successor two days after the signing run and the
+locked release fourteen days after it. Nobody may delete either file by hand
 without explicit written authorization. For authorized manual cleanup of
 a failed pair use the signing run ID below.
 Manual cleanup refuses active repeats, successful repeats and successful
@@ -423,7 +451,7 @@ receipt jobs, even if a later job failed.
 GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
 ```
 
-Publishing still requires licence clearance and a separate decision.
+Publishing still requires the licence check and a separate decision.
 See the regression tests in `scripts/desktop-stable`, `scripts/desktop-idle`
 and `scripts/desktop-publish`.
 
@@ -439,6 +467,11 @@ computer isn't involved.
   commit, the build number, the signing run, the engine before and after signing,
   both files with size and SHA-256, and the commit whose test steps are used. The
   values come from the log of the signing run, never from a download.
+- **Without that file** the Stable version in the release scripts can be checked
+  with `signing_run`, and with `checked_run` after a repeat. The run, its jobs and
+  its receipt then have to pass the checks of a publication, and the sums are those
+  that its own trials opened. A person gives only the numbers of the runs. Add the
+  reviewed file afterwards, because a later way back needs it.
 - **Lists and files** reads the record and the update list of the channel, and
   downloads the DMG and the ZIP from the address of the version and from `latest`.
   Everything has to match the reviewed file.
@@ -758,6 +791,28 @@ the data of the app. Which one is where depends on how far the exchange got.
 [Recovery tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-recover.test.ts)
 end the helper at each point and start small apps in place of the real ones. They
 need macOS.
+
+### Licences of a Stable release
+
+`scripts/desktop-stable/licence-check.mjs` compares the finished app with
+`approved-licences.json`, the list of the last approved version. The same parts,
+or others under a licence on that list, go on. These stop the release:
+
+- `new_licence`: a licence or licence text that the list does not have, or other
+  licence files of Electron.
+- `missing_notices`: a licence without its text, or a list about another engine.
+- `missing_source`: another Bun, WebKit, TinyCC or Electron than the published
+  source package covers, or a source file that is not public byte for byte.
+
+The build runs it before anything is signed, each trial runs it on the signed app
+before there is a receipt, and the publication runs it once more.
+
+No person approves a release that passes. After a stop, publish the sources if
+any are missing and have the new licences approved. Then run `licence-check.mjs
+list APP ENGINE_SHA256` and add what it prints to the approved list in a reviewed
+change. The list keeps the accepted exception that full rebuilds with a changed
+WebKit or Electron have not been tried.
+[Regression tests](https://github.com/tutur3u/platform/blob/main/scripts/desktop-stable/licence-check.test.mjs).
 
 ### Weekly promotion evidence
 

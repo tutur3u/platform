@@ -21,7 +21,7 @@ jobs:
     name: Test the scripts
     if: github.repository == 'tutur3u/platform'
     runs-on: macos-26
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,12 +30,28 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: node --test scripts/desktop-stable/*.test.mjs
+      - name: Test without a named commit
+        if: always()
+        run: node --test --test-reporter=tap scripts/desktop-stable/*.test.mjs scripts/desktop-publish/*.test.mjs scripts/desktop-idle/*.test.mjs scripts/lumen-packs/*.test.mjs scripts/desktop-release/*.test.mjs scripts/desktop-delivery/*.test.mjs
+      - name: Test with the named commit
+        if: always()
+        run: |
+          printf '{\n  "commit": "%s",\n  "tree": "%s"\n}\n' cf3674f926544ecc1062e8cdef3e42ffda993daf c2998cfff81a1793da49651d59d12324825301fc > scripts/desktop-stable/release-source.json
+          node --test --test-reporter=tap scripts/desktop-stable/*.test.mjs scripts/desktop-publish/*.test.mjs scripts/desktop-idle/*.test.mjs scripts/lumen-packs/*.test.mjs scripts/desktop-release/*.test.mjs scripts/desktop-delivery/*.test.mjs
+      - name: Lint
+        if: always()
+        run: npx --yes oxlint@1.93.0 --deny-warnings scripts/desktop-stable scripts/desktop-publish scripts/desktop-idle scripts/trial-stable
+      - name: Compare the public disk image of 1.1.1 with its published sum
+        if: always()
+        run: |
+          set -euo pipefail
+          curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$RUNNER_TEMP/older.dmg" https://tuturuuu.com/desktop/download/1.1.1/Tuturuuu-macos-arm64.dmg
+          node -p 'JSON.parse(require("fs").readFileSync("scripts/desktop-delivery/releases/stable-macos-arm64-1.1.1.json")).imageSha256 + "  " + process.env.RUNNER_TEMP + "/older.dmg"' | shasum -a 256 -c -
   look:
     name: Try ${{ matrix.part }}
     if: github.repository == 'tutur3u/platform'
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 42
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +119,7 @@ jobs:
           node scripts/desktop-canary/signed-use/open.mjs hands
           swiftc -O scripts/trial-stable/dump.swift -o "$RUNNER_TEMP/dump"
       - name: Use the app
-        timeout-minutes: 20
+        timeout-minutes: 27
         run: node "scripts/trial-stable/${{ matrix.part }}.mjs" "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" "$RUNNER_TEMP/dump"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

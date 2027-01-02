@@ -247,6 +247,20 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
       );
     }
   }
+  // This page says that keys cannot be saved, and then offers nothing for it.
+  const models = readFileSync(
+    join(copiedApp(), 'apps/desktop/app/pages/src/ui/app/texts/models.ts'),
+    'utf8'
+  );
+  for (const words of [
+    'This version of the app can’t save or change keys.',
+    'Add a key for',
+  ]) {
+    assert.ok(
+      read('made-up.mjs').replaceAll('\\\\.', '.').includes(`'^${words}`)
+    );
+    assert.ok(models.includes(`'${words}`), words);
+  }
   // The private chat is not Go > Chat, which would open the team chat.
   assert.deepEqual(EARLIER.menu, ['Go', 'Lumen']);
   assert.deepEqual(NEWER.menu, ['Go', 'Mira']);

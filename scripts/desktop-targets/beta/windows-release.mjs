@@ -76,7 +76,8 @@ export function checkRelease(archive) {
   const { version } = JSON.parse(read('package.json'));
   const news = newsFor(version);
   const own = news.own.filter(({ id }) => !MAC_ONLY.includes(id));
-  const expected = { own, ids: [...own.map(({ id }) => id), ...news.kept] };
+  const kept = news.kept.filter((id) => !MAC_ONLY.includes(id));
+  const expected = { own, ids: [...own.map(({ id }) => id), ...kept] };
   const count = {};
   for (const name of ['changes', 'built', 'earlier']) {
     const file = `dist/shared/news/${name}.js`;
