@@ -213,7 +213,7 @@ async function putThere(path) {
  */
 async function assertChat(started, version) {
   await step(`the chat of ${version} is ready`, async () => {
-    await engineOf(started, shownBy(version));
+    await engineOf(started, shownBy({ version, isNative: true }));
     need(started.shows(NO_CHATS, 60), 'The chat is not ready');
     need(started.hasOnly(NO_CHATS, CHAT_FAILED), 'The chat says an error');
     need(isThere(join(TARGET.data, 'Lumen/kept-data')), 'No engine was taken');
