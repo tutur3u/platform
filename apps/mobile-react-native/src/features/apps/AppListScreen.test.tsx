@@ -5,6 +5,7 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { ThemeProvider } from '../../ui';
 import { AppListScreen, type AppModuleItem } from './AppListScreen';
 
@@ -60,6 +61,43 @@ describe('AppListScreen', () => {
 
     await fireEvent.press(screen.getByTestId('app-item-pinned-tasks'));
     expect(onSelectApp).toHaveBeenCalledWith(sampleApps[0]);
+  });
+
+  test('joins the rows of a section and shows the logo of each app', async () => {
+    const shown = sampleApps.map(({ id, name, category, icon }) => ({
+      id,
+      name,
+      category,
+      icon,
+    }));
+    await render(
+      <ThemeProvider reducedMotion>
+        <AppListScreen
+          status="ready"
+          apps={shown}
+          searchQuery=""
+          onSearchQueryChange={jest.fn()}
+          onSelectApp={jest.fn()}
+        />
+      </ThemeProvider>
+    );
+    const row = screen.getByTestId('app-item-category-work-tasks');
+    const next = screen.getByTestId('app-item-category-work-calendar');
+    for (const [item, logo] of [
+      [row, 'app-logo-tasks'],
+      [next, 'app-logo-calendar'],
+    ] as const) {
+      expect(
+        within(item).getByTestId(logo, { includeHiddenElements: true })
+      ).toBeTruthy();
+    }
+    // Any space here would also come between two rows that belong together.
+    const spaces = [];
+    for (let view = row.parent; view; view = view.parent) {
+      const { gap, rowGap } = StyleSheet.flatten(view.props.style) ?? {};
+      if (gap || rowGap) spaces.push(gap ?? rowGap);
+    }
+    expect(spaces).toEqual([]);
   });
 
   test('reveals hidden matches during search and clears when no matches exist', async () => {

@@ -68,7 +68,7 @@ export async function PUT(
     parseResult.data;
 
   // Get existing config
-  const { data: config, error: configError } = await access.context.supabase
+  const { data: config, error: configError } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .select('*')
     .eq('wallet_id', walletId)
@@ -109,7 +109,7 @@ export async function PUT(
 
   // Update config
   const { data: updatedConfig, error: updateError } =
-    await access.context.supabase
+    await access.context.sbAdmin
       .from('wallet_interest_configs')
       .update(updates)
       .eq('id', config.id)
@@ -150,7 +150,7 @@ export async function DELETE(
   }
 
   // Delete config (rates will cascade delete)
-  const { error } = await access.context.supabase
+  const { error } = await access.context.sbAdmin
     .from('wallet_interest_configs')
     .delete()
     .eq('wallet_id', walletId);

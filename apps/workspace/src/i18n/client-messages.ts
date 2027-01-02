@@ -55,6 +55,7 @@ export const ROOT_CLIENT_MESSAGE_PATHS = [
   'account_switcher.logout_all_error',
   'account_switcher.logout_all_retry',
   'account_switcher.please_wait',
+  'account_switcher.session_end_unconfirmed',
   'privacy-consent',
   'marketing-nav.portfolio',
   'marketing-nav.portfolio_description',

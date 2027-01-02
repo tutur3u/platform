@@ -1,4 +1,4 @@
-import { permanentRedirect } from 'next/navigation';
+import { permanentRedirect } from '@tuturuuu/start-bridge/next/navigation';
 
 export default async function LegacyMeetProductPage({
   searchParams,

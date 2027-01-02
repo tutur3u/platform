@@ -203,6 +203,8 @@ that commit and verify both verdicts before enqueueing.
 
 Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 
+Set or remove a hold label (`do-not-merge` or `hold:db-migration`) with the `pr-hold-label.yaml` workflow, for example `gh workflow run pr-hold-label.yaml -f pull_request=<number> -f label=do-not-merge -f action=set`. It writes with `GITHUB_TOKEN`, so the pull request checks do not repeat. Changing any label by hand repeats them. The workflow waits for a hosted runner. When a hold must apply at once, set the label by hand. A hold label does not take a pull request out of the merge queue.
+
 `security-review-sweep.yaml` records the `Security review` check for every open pull request. It runs on a schedule from the default branch and reads changed paths and reviews through the API. It never checks out or runs pull request code. GitHub may delay or drop scheduled runs, so a new pull request or commit can wait several hours for the check. Each run takes the pull requests whose number matches its run number modulo 8, then up to 40 others. Eight consecutive run numbers cover every open pull request when each run completes its part within the call budget. A submitted or dismissed review is recomputed sooner by `security-review-reclassify.yaml`. A review dismissed at the very moment a run posts can still be followed by a `success` until the next evaluation, so check the current reviews before relying on it. An approval counts only for the exact commit it was given on, from a configured reviewer who is not the author. When the author is the only configured reviewer in `SECURITY_REVIEWERS`, nobody else can approve: the sweep creates no check that asks for it and closes an open one as `neutral`. A second name in the variable, or an empty variable, ends this exception. `neutral` is not an approval, so the independent review is still needed before merge.
 
 Public pull-request jobs use GitHub-hosted runners. Self-hosted CI is restricted to trusted `push` or `workflow_dispatch` jobs on `main`; it must not execute fork PR code or receive production secrets. Machine admission and production-host headroom remain mandatory.
@@ -312,6 +314,18 @@ reruns (`github.run_attempt > 1`), dispatches, and reusable-workflow caller runs
 keep isolated groups keyed by `sha`, `run_id`, and `run_attempt` with
 `cancel-in-progress: false`. PR and feature-branch validation retain
 supersession where configured.
+
+The merge queue runs Test on the exact commit that lands, and `main` tests it
+again. Pinned releases (`scripts/ci/pinned-source.mjs`, its Desktop Stable
+counterpart) and app releases (`requireAppReleaseCi`) do not wait for that
+repeat. While the first `main` Test run of the commit is unfinished and no job
+in it has failed, `scripts/ci/queue-test-proof.mjs` accepts the queue run
+instead. It requires a single first-attempt `merge_group` run of
+`turbo-unit-tests.yaml` for the same full SHA in this repository, with every
+test shard and summary job executed and passed. Without that proof the gate
+waits for `main`. A failed, cancelled, repeated or missing `main` run is still
+refused, and the other three gates always need their own `main` run. To stop
+using the queue's result, revert the change that added this file.
 
 Some listed app workflows also hold production publication, staging uploads
 or repository writes: Apps, Native Calendar, Native Mail, Colab, Coordination,
@@ -439,9 +453,10 @@ overdue workflow.
 - **Switch.** It works only while the repository variable `TIMER_STARTER` is
   `on`. Any other value, or none, stops it and uses no runner.
 - **List.** `STARTS` in the script names the only workflows it can start. They
-  publish nothing and take no input. A test fails when the list changes.
-- **Due.** GitHub's own timer goes first: it gets 20 minutes for the hourly
-  workflow and 9 hours for the daily ones, which it usually starts 3 to 8 hours
+  release nothing and take no input; `release-schedule-status.yaml` writes one
+  public file for Admin. A test fails when the list changes.
+- **Due.** GitHub's own timer goes first: it gets 10 or 20 minutes for the
+  hourly workflows and 9 hours for the daily ones, which it usually starts 3 to 8 hours
   late. After that, a slot without a
   timed or manual run on `main` is overdue until the next slot is.
 - **Once.** Before it asks GitHub, the run uploads a small artifact named
@@ -449,12 +464,13 @@ overdue workflow.
   asked for again, also after a refused or lost answer; the run then fails and
   names the workflow. Start that workflow by hand if the slot matters.
   GitHub's own timer can still run even later for the same slot. That is
-  harmless for these four.
+  harmless for these five.
 - **Unreadable.** A workflow whose runs or marks cannot be read is not started
   and does not block the others; the run fails at the end and names it.
 - **Release gate.** `scripts/ci/wait-release-main.mjs` counts every run on the
-  release commit. The starter is on its advisory list, because it proves nothing
-  about the code. The four workflows it starts are not: a failed one stops that
+  release commit. The starter and `release-schedule-status.yaml` are on its
+  advisory list, because they prove nothing about the code. The other four
+  workflows it starts are not: a failed one stops that
   gate, whoever started it.
 - **Never.** It runs only `main`'s own code and reads nothing from the run that
   woke it. It has `actions: write` and `contents: read` and no secrets. A
@@ -845,13 +861,13 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
 
 ## Core workflows
 
-- **Test** keeps four hosted unit contexts and the root script gate.
+- **Test** keeps six hosted unit contexts and the root script gate.
   Four [root script shards](/build/development-tools/ci-cd-pipelines#hosted-root-script-qualification)
   feed the stable `Root script tests (24)` check. Workspace
   weights come from Vitest durations, with a file-count estimate for new
   workspaces. Each worker also runs one duration-balanced Vitest Meet Core
   partition. Vitest discovers the test files, and the timing snapshot only
-  assigns them to workers. The four Meet Core coverage reports live under
+  assigns them to workers. The six Meet Core coverage reports live under
   `packages/meet-core/coverage/shard-*` so artifact collection preserves them.
   **Unit Tests (24)** and **Run tests and collect coverage** require all admitted
   shard work, with the coverage check also requiring successful upload.
@@ -938,6 +954,21 @@ and artifact-transfer costs. Preserve the generated route tree used by the accep
 build in any future handoff. OAuth tests skipped without integration credentials
 provide no integration coverage. Regression coverage is in
 `scripts/ci/calendar-suite-steps.test.mjs`, loaded by the artifact regressions.
+
+On a first main run the Web and shared Tasks UI steps are skipped while
+`WAVE1_STAGING_PUBLISH_ENABLED` is `false`. Test runs both suites in full for the
+same commit in the merge queue. Pull requests, reruns and manual runs keep them,
+and so does main with any other value of that variable. Calendar's own tests
+always run.
+
+## What starts an app build on main
+
+An app workflow starts on main when its app, a package it uses or a shared build
+input changes. `tuturuuu.ci.ts` holds workflow switches and publication records,
+which a build does not read. On its own it starts no main run of the workflows
+that only build and check an app; a pull request that changes it still runs them.
+Workflows whose main run can publish, is release evidence or reads the file keep
+it as a start path. `scripts/ci/main-app-build-starts.test.mjs` lists both groups.
 
 
 ## Disposable Redis for web unit shards

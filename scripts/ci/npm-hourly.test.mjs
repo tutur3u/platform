@@ -11,7 +11,7 @@ import {
   schedule,
   verifySource,
 } from './npm-hourly.mjs';
-import { greenJobs } from './main-follow-gate-fixture.mjs';
+import { greenJobs, greenShardJobs } from './main-follow-gate-fixture.mjs';
 import workspaces from './package-release-workspaces.js';
 
 const sha = 'a'.repeat(40);
@@ -192,8 +192,7 @@ test('all four executed push checks admit the selected main commit', () => {
     success('Oxlint Lint Check'),
     success('Oxfmt Format Check'),
     success('Run tests and collect coverage'),
-    success('Root script tests (24)', 'Run complete root script suite'),
-    ...[0, 1, 2, 3].map((n) => success(`Unit test shard (${n})`)),
+    ...greenShardJobs(),
   ];
   const workflow_runs = [{ ...success('Check'), id: 1, head_sha: sha }];
   const api = () => ({ sha, workflow_runs, jobs });

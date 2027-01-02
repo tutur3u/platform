@@ -18,22 +18,31 @@ import type { AppWindow } from '../app-window.ts';
 import { UPDATE_FEED_URL, UPDATE_INTERVAL_MS } from '../config.ts';
 import { appLanguage, onLanguage, appText as text } from '../language.ts';
 import { hasQuestion, isLocked } from '../lock/state.ts';
+import { NEWS_PLACE } from '../news/news-once.ts';
 import type { privateUpdates } from '../no-private-update.ts';
+import { microphone } from '../dictation/microphone.ts';
+import { isDownloading } from '../downloads.ts';
+import type { Session } from '../engine/contract.ts';
+import { isAsked } from '../pages/own-calls.ts';
 import { offerDownload } from '../offer-download.ts';
 import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
 import { onColours } from '../theme/theme.ts';
 import { unmarkUpdate } from '../unpacked-update.ts';
-import { createUpdateNotice } from '../update-notice.ts';
+import { createUpdateNotice, readFeed } from '../update-notice.ts';
 import { createUpdater } from '../updater.ts';
 import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
 import { createUpdateControl, type UpdateControl } from './control.ts';
+import { hasEngineWork } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
+import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
-import { createNotice } from './notice.ts';
+import { createNotice, type UpdateNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
+import { hearOpened, sayOpened } from './opened.ts';
+import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
 
 const SETTLE_MS = 30_000;
@@ -45,11 +54,13 @@ type Host = {
   isPlain: boolean;
   window(): AppWindow | null;
   blocked(): false | UpdateBlock;
+  /** Null while no engine runs. */
+  engine(): Session | null;
   refused(): Promise<string | null>;
   /** The menu and the pages show it again. */
   changed(): void;
-  /** Opens Settings where the answer of a check shows. */
-  openSettings(): void;
+  /** Opens Settings at this place. */
+  openSettings(place: string): void;
 };
 
 /** What Settings shows until the app has started. */
@@ -64,7 +75,9 @@ export const NO_UPDATES: UpdateSettings = {
   },
 };
 
-export type Updates = {
+export type Updates = Pick<UpdateNotice, 'tellUpdated' | 'toldUpdated'> & {
+  /** No updater may still bring the last build back. */
+  isKept(): boolean;
   control: UpdateControl;
   items(): MenuItemConstructorOptions[];
   /** There is another window. */
@@ -86,13 +99,18 @@ export function startUpdates(host: Host): Updates {
     later: new LaterFile(join(app.getPath('userData'), 'update-later.json')),
     isVi: () => appLanguage() === 'vi',
     window: host.window,
+    openNews: () => host.openSettings(NEWS_PLACE),
     view: createNoticeView,
   });
   onLanguage(notice.draw);
   onColours(notice.draw);
   /** The menu of a private updater that is not connected to the store. */
   let ownItems: () => MenuItemConstructorOptions[] = () => [];
+  let isKept = () => true;
   const privateHost = {
+    keptWhen(is: () => boolean) {
+      isKept = is;
+    },
     menu(items: () => MenuItemConstructorOptions[]) {
       ownItems = items;
       host.changed();
@@ -103,26 +121,76 @@ export function startUpdates(host: Host): Updates {
     attach: (driver: UpdateDriver) => control.attach(driver),
   };
   host.privateUpdates(host.isPlain, privateHost);
-  const channels = createChannelDriver();
+  const channels = createChannelDriver({}, leaveFor(host));
   const notify = control.channels(channels);
   const refresh = () => void channels.refresh().then(notify);
   refresh();
   setInterval(refresh, UPDATE_INTERVAL_MS);
   startPublic(host, control);
+  sayOpened(() => {
+    const window = host.window()?.window;
+    return !!window && !window.isDestroyed() && window.isVisible();
+  });
+  void offerPlace(() => host.window()?.window).catch(() =>
+    console.warn('[place] Nobody could be asked')
+  );
   return {
     control,
     items() {
       const { update } = control.read();
       return update
         ? updateItems(control, update, appLanguage() === 'vi', {
-            openSettings: host.openSettings,
+            // The answer of a check shows there.
+            openSettings: () => host.openSettings('/settings/updates'),
             showNotice: notice.hasNews ? notice.show : null,
           })
         : ownItems();
     },
     windowChanged: notice.draw,
+    isKept: () => isKept(),
+    tellUpdated: notice.tellUpdated,
+    toldUpdated: notice.toldUpdated,
   };
 }
+
+/** No page is in a call or plays a sound. */
+const isSilent = () =>
+  webContents
+    .getAllWebContents()
+    .every(
+      (page) =>
+        !page.isDestroyed() &&
+        !isMeetPage(page.getURL()) &&
+        !page.isCurrentlyAudible()
+    );
+
+/** Quits this app after the person has gone on to another one of ours. */
+export const leaveFor = (host: Pick<Host, 'window' | 'blocked' | 'engine'>) =>
+  createLeave({
+    hear: hearOpened,
+    checkpoint: () => activity.checkpoint(),
+    async isFree() {
+      const isQuiet = () =>
+        !host.blocked() &&
+        !isLocked() &&
+        !hasQuestion() &&
+        !isAsked() &&
+        !BaseWindow.getFocusedWindow() &&
+        !isDownloading() &&
+        !microphone.isWanted() &&
+        isSilent();
+      if (!isQuiet()) return false;
+      const engine = host.engine();
+      if (engine && (await hasEngineWork(engine))) return false;
+      return (await host.window()?.isDone?.()) !== false && isQuiet();
+    },
+    quit() {
+      const window = host.window();
+      if (window) return window.closeForUpdate?.(() => app.quit()) ?? false;
+      app.quit();
+      return true;
+    },
+  });
 
 /**
  * Only Stable and Nightly ask the public feed. Any other build, such as a
@@ -151,14 +219,7 @@ export function startPublic(
     failed: () => notice.failed(),
     changed: () => heard(),
   });
-  const load = async () => {
-    const answer = await net.fetch(feedUrl ?? '', {
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(30_000),
-    });
-    return answer.ok ? answer.text() : '';
-  };
+  const load = () => readFeed(net, feedUrl);
   const looks = (found: string) => {
     feed = found;
     void notice.check();
@@ -181,14 +242,7 @@ export function startPublic(
       !hasQuestion() &&
       activity.quietFor(IDLE_SECONDS) &&
       BaseWindow.getAllWindows().every((one) => one === window.window) &&
-      webContents
-        .getAllWebContents()
-        .every(
-          (page) =>
-            !page.isDestroyed() &&
-            !isMeetPage(page.getURL()) &&
-            !page.isCurrentlyAudible()
-        )
+      isSilent()
     );
   };
   const updates = createPublicUpdates({

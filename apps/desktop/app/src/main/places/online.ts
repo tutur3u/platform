@@ -53,7 +53,7 @@ class Shut extends Error {
     this.why = why;
   }
 }
-type At = { who: Who; workspace: string };
+type At = { who: Who; workspace: string; isPersonal: boolean };
 /** Asked before the sign-in is looked for, and told right before it goes. */
 type Writes = { check(): void; sent(): void };
 
@@ -168,8 +168,13 @@ export class Online {
     run: () => Promise<Read<T>>
   ): Promise<Read<T>> {
     const who = this.#options.who();
-    if (!who || typeof word !== 'string' || !remembers(app, question))
-      return run();
+    if (!who || typeof word !== 'string') return run();
+    // Fleet reads share the lock and refusal checks but never keep an answer.
+    const fleet =
+      app === 'tasks' &&
+      'list' in question &&
+      ['fleetTask', 'fleetActivity'].includes(question.list);
+    if (!fleet && !remembers(app, question)) return run();
     const scope = { app, word, person: who.person };
     return this.#last.read(scope, who.left, question, run);
   }
@@ -266,7 +271,7 @@ export class Online {
     const all = await this.#workspaces(who);
     const found = all.find(({ id }) => wordOf(who.person, id) === word);
     if (!found) throw new Shut('no-access');
-    return { who, workspace: found.id };
+    return { who, workspace: found.id, isPersonal: found.word === 'personal' };
   }
 
   async state(name: string, word: unknown): Promise<State> {
@@ -289,7 +294,11 @@ export class Online {
   }
 
   /** Asks for one app in one workspace, and only by the routes of its list. */
-  #ask(app: PlaceApp, { who, workspace }: At, writes: Writes): AskRoute {
+  #ask(
+    app: PlaceApp,
+    { who, workspace, isPersonal }: At,
+    writes: Writes
+  ): AskRoute {
     const { send, isOffline } = this.#options;
     const run = async (
       name: string,
@@ -316,7 +325,7 @@ export class Online {
         if (isOffline()) throw new NotSent('offline');
         return ask();
       };
-      const answer = await this.#asked(who, async () => {
+      const request = async () => {
         if (isWrite) return ask();
         if (Date.now() < this.#slowUntil) return again();
         try {
@@ -327,7 +336,14 @@ export class Online {
           this.#slowUntil = Date.now() + SLOW_MS;
           return again();
         }
-      });
+      };
+      // The owner endpoint may require a different client even with a valid
+      // account. Its 401 refuses Activity alone. Sign-in checks stay separate.
+      const scope =
+        app.app === 'tasks' && name === 'fleetActivity'
+          ? 'activity'
+          : 'account';
+      const answer = await this.#asked(who, request, scope);
       this.#options.timed?.(
         `${app.app}.${name}`,
         asked - began,
@@ -362,7 +378,12 @@ export class Online {
       (await get(...asked)).value;
     const dated = (name: string, given?: Fields) =>
       get(name, given, undefined, true);
-    return Object.assign(ask, { workspace, person: who.person, dated });
+    return Object.assign(ask, {
+      workspace,
+      isPersonal,
+      person: who.person,
+      dated,
+    });
   }
   /** One after another, and never at once. */
   async #slowly(who: Who): Promise<void> {
@@ -385,11 +406,15 @@ export class Online {
       throw error;
     }
   }
-  async #asked<T>({ person }: Who, run: () => Promise<T>): Promise<T> {
+  async #asked<T>(
+    { person }: Who,
+    run: () => Promise<T>,
+    scope: 'account' | 'activity' = 'account'
+  ): Promise<T> {
     try {
       return await run();
     } catch (error) {
-      if (error instanceof Said && error.status === 401)
+      if (scope === 'account' && error instanceof Said && error.status === 401)
         this.#options.refused?.(person);
       if (error instanceof Said && isStop(error)) {
         this.#stopped.add(person);

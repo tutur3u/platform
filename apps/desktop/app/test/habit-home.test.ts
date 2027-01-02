@@ -4,6 +4,7 @@ import {
   checkedLayout,
   defaults,
   forHome,
+  type Layout,
   move,
 } from '../src/shared/habit-home.ts';
 import { change, emptyBook } from '../src/shared/habits.ts';
@@ -35,7 +36,12 @@ test('Home sees quick logs without private entries or custom names', () => {
     now,
     'secret'
   );
-  const home = forHome(book, day);
+  const others = defaults().filter(({ id }) => id !== 'habits');
+  assert.deepEqual(forHome(book, day, others).habits, []);
+  const home = forHome(book, day, [
+    { id: 'water', wide: false },
+    { id: 'focus', wide: false },
+  ]);
   assert.deepEqual(
     home.habits.map(({ id }) => id),
     ['water', 'focus']
@@ -50,15 +56,15 @@ test('XP follows completed days, undo and the local opt-out', () => {
   const add = { type: 'add', habit: 'meals', day } as const;
   const first = change(emptyBook(), add, now, 'first');
   const second = change(first, add, now, 'second');
-  assert.equal(forHome(second, day).xp, 10);
-  assert.equal(forHome(first, '2026-06-15').xp, 10);
+  assert.equal(forHome(second, day, []).xp, 10);
+  assert.equal(forHome(first, '2026-06-15', []).xp, 10);
   assert.equal(
-    forHome(change(first, { ...add, type: 'undo' }, now, 'undo'), day).xp,
+    forHome(change(first, { ...add, type: 'undo' }, now, 'undo'), day, []).xp,
     0
   );
   const hidden = change(first, { type: 'rewards', enabled: false }, now, 'off');
-  assert.equal(forHome(hidden, day).xp, 0);
-  assert.equal(forHome(hidden, day).rewardsOff, true);
+  assert.equal(forHome(hidden, day, []).xp, 0);
+  assert.equal(forHome(hidden, day, []).rewardsOff, true);
 });
 
 test('Home preserves a streak longer than the visible week across midnight', () => {
@@ -73,9 +79,10 @@ test('Home preserves a streak longer than the visible week across midnight', () 
       day
     );
   }
-  const home = forHome(book, '2026-06-10');
+  const cards: Layout = [{ id: 'water', wide: false }];
+  const home = forHome(book, '2026-06-10', cards);
   assert.equal(home.entries.length, 7);
   assert.equal(home.streaks?.water, 10);
-  assert.equal(forHome(book, '2026-06-11').streaks?.water, 10);
-  assert.equal(forHome(book, '2026-06-12').streaks?.water, 0);
+  assert.equal(forHome(book, '2026-06-11', cards).streaks?.water, 10);
+  assert.equal(forHome(book, '2026-06-12', cards).streaks?.water, 0);
 });

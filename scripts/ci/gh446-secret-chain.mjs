@@ -141,7 +141,12 @@ const isSecretText = (binding) =>
  * names added or removed and ADDED_SECRET_NAMES added, each of them bare
  * secret_text.
  */
-export function assertSecretStep(child, parent, switchNames = []) {
+export function assertSecretStep(
+  child,
+  parent,
+  switchNames = [],
+  addedNames = []
+) {
   assert.ok(isSecretWrite(child), FAIL.trigger);
   assert.ok(
     known(child, VERSION) &&
@@ -185,7 +190,11 @@ export function assertSecretStep(child, parent, switchNames = []) {
       continue;
     }
     if (sides.length === 2 && isDeepStrictEqual(sides[0], sides[1])) continue;
-    if (ADDED_SECRET_NAMES.includes(name) && !before.has(name)) {
+    // addedNames: names only the caller's Worker may gain, under the same rule.
+    if (
+      (ADDED_SECRET_NAMES.includes(name) || addedNames.includes(name)) &&
+      !before.has(name)
+    ) {
       assert.ok(isSecretText(now.get(name)), FAIL.secretType);
       continue;
     }
@@ -202,7 +211,8 @@ export function assertSecretStep(child, parent, switchNames = []) {
  * writes to the version `isRelease` recognises, and proves every link holds
  * the same module digests (each version read once, at most CAP + 1). `listing` is the newest-first versions page;
  * `readVersion(id)` and `moduleDigests(id)` are the publisher's reads.
- * `switchNames` admits one app's reviewed switches on its steps.
+ * `switchNames` admits one app's reviewed switches on its steps, `addedNames`
+ * the reviewed names that one Worker may gain and never lose.
  * Returns the release version and the walked step count; the caller keeps
  * `head` as its restore target.
  */
@@ -213,6 +223,7 @@ export async function walkSecretChain({
   isRelease,
   moduleDigests,
   switchNames = [],
+  addedNames = [],
 }) {
   assert.ok(isSecretWrite(head), FAIL.trigger);
   assert.ok(
@@ -245,7 +256,7 @@ export async function walkSecretChain({
       parent?.id === entry.id && parent.number === entry.number,
       FAIL.contiguous
     );
-    assertSecretStep(child, parent, switchNames);
+    assertSecretStep(child, parent, switchNames, addedNames);
     const [mine, theirs] = await Promise.all([
       modulesOf(child.id),
       modulesOf(parent.id),

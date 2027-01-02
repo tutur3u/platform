@@ -25,7 +25,7 @@ import { buildNumber } from '../desktop-canary/ci-pin.mjs';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
-const [admit, build, sign] = canary.split(
+const [admit, build, sign, approval] = canary.split(
   /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
 );
 
@@ -53,7 +53,7 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
   };
   const group = nightly.match(/^  group: (.+)$/mu)[1];
   assert.match(nightly, /^  cancel-in-progress: false$/mu);
-  assert.match(nightly, /schedule:\n    - cron: '30 \*\/4 \* \* \*'/u);
+  assert.match(nightly, /schedule:\n    - cron: '13,43 \* \* \* \*'/u);
   assert.doesNotMatch(nightly, /^  push:/mu);
   for (const event_name of ['schedule', 'workflow_dispatch']) {
     const github = { ...base, event_name };
@@ -61,7 +61,12 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
       event_name === 'workflow_dispatch'
         ? { canary: true, update_test: false, expected_sha: 'abc' }
         : {};
-    const scope = { github, inputs, needs };
+    const scope = {
+      github,
+      inputs,
+      needs,
+      vars: { CANARY_SCHEDULE_ENABLED: 'true' },
+    };
     const evaluate = (gate, changes = {}) =>
       expressions.evaluateExpression(gate, { ...scope, ...changes });
     assert.equal(evaluate(group), 'desktop-private-canary');
@@ -127,7 +132,7 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.match(build, /--publish never/u);
   assert.ok(
     build.includes(
-      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot}.test.mjs'
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown}.test.mjs'
     )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
@@ -578,4 +583,45 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
     shouldBuild(env, read('truncated')),
     /Incomplete Desktop inputs/u
   );
+});
+
+test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
+  for (const job of [admit, sign, approval]) {
+    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
+    assert.ok(
+      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
+    );
+  }
+  const gate = admit.match(/^    if: (.+)$/mu)[1];
+  const evaluate = (expression, event_name, enabled, decision, scheduled) =>
+    expressions.evaluateExpression(expression, {
+      vars: {
+        CANARY_CLOCK_ENABLED: enabled,
+        CANARY_SCHEDULE_ENABLED: scheduled,
+      },
+      github: { event_name },
+      inputs: {
+        canary: event_name === 'workflow_dispatch',
+        canary_clock: event_name === 'workflow_dispatch',
+      },
+      steps: { main: { outputs: { decision } } },
+    });
+  assert.equal(evaluate(gate, 'schedule', 'true'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false', null, 'true'), true);
+  assert.equal(evaluate(gate, 'schedule', 'true', null, 'true'), false);
+  assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
+  const signals = [
+    ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),
+  ];
+  for (const decision of ['pending', 'selected', 'unchanged']) {
+    assert.deepEqual(
+      signals
+        .filter(([, , condition]) =>
+          evaluate(condition, 'workflow_dispatch', 'true', decision)
+        )
+        .map(([, name]) => name),
+      [decision]
+    );
+  }
 });

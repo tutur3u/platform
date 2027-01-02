@@ -1,8 +1,12 @@
 import React, { useMemo } from 'react';
-import { SectionList, StyleSheet, View } from 'react-native';
+import {
+  type RefreshControlProps,
+  SectionList,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
-  Button,
   Card,
   EmptyState,
   IconButton,
@@ -10,16 +14,15 @@ import {
   ScreenStateGate,
   SearchField,
   Select,
+  type SelectOption,
+  SkeletonRows,
   Tabs,
   Text,
   useTheme,
   type ScreenStatus,
 } from '../../ui';
-import {
-  formatExpenseTotal,
-  formatMoney,
-  moneyAccessibilityLabel,
-} from './formatMoney';
+import { FinanceFlowCards } from './FinanceFlowCards';
+import { LoadMoreFooter } from './LoadMoreFooter';
 import { TransactionRowCard } from './TransactionRowCard';
 import type {
   FinanceCategory,
@@ -39,6 +42,18 @@ export interface TransactionListScreenProps {
   wallets: readonly FinanceWallet[];
   categories: readonly FinanceCategory[];
   flowTotals?: FinanceFlowTotals | null;
+  /** Said in place of totals that could not be read. */
+  flowNotice?: string | null;
+  /** Why the list is empty; `complete` when nothing matches. */
+  results?: 'complete' | 'incomplete' | 'loading' | 'failed';
+  /** Lets the person choose the period. */
+  period?: {
+    readonly value: string;
+    /** The person chose a period, so it counts as a filter. */
+    readonly chosen: boolean;
+    readonly options: readonly SelectOption<string>[];
+    readonly onChange: (value: string) => void;
+  };
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   kindFilter: TransactionFilterKind;
@@ -51,6 +66,8 @@ export interface TransactionListScreenProps {
   showAmounts?: boolean;
   canCreateTransaction?: boolean;
   hasMore?: boolean;
+  loadingMore?: boolean;
+  moreError?: string | null;
   onToggleAmounts: () => void;
   onOpenTransaction: (transaction: FinanceTransaction) => void;
   onCreateTransaction?: () => void;
@@ -58,6 +75,8 @@ export interface TransactionListScreenProps {
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 interface TransactionSection {
@@ -76,6 +95,9 @@ export function TransactionListScreen({
   wallets,
   categories,
   flowTotals,
+  flowNotice,
+  results = 'complete',
+  period,
   searchQuery,
   onSearchQueryChange,
   kindFilter,
@@ -88,6 +110,8 @@ export function TransactionListScreen({
   showAmounts = false,
   canCreateTransaction = true,
   hasMore = false,
+  loadingMore = false,
+  moreError,
   onToggleAmounts,
   onOpenTransaction,
   onCreateTransaction,
@@ -95,12 +119,14 @@ export function TransactionListScreen({
   onBack,
   onRetry,
   errorDescription,
+  refreshControl,
 }: TransactionListScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
 
   const hasFilters =
     kindFilter !== 'all' ||
+    period?.chosen === true ||
     selectedWalletId !== null ||
     selectedCategoryId !== null;
   const hasSearch = searchQuery.trim().length > 0;
@@ -122,21 +148,15 @@ export function TransactionListScreen({
   );
 
   const sections = useMemo<readonly TransactionSection[]>(() => {
-    const map = new Map<string, TransactionSection>();
+    const map = new Map<
+      string,
+      TransactionSection & { readonly data: FinanceTransaction[] }
+    >();
     for (const tx of transactions) {
-      const existing = map.get(tx.dateGroupKey);
-      if (existing) {
-        map.set(tx.dateGroupKey, {
-          ...existing,
-          data: [...existing.data, tx],
-        });
-      } else {
-        map.set(tx.dateGroupKey, {
-          key: tx.dateGroupKey,
-          title: tx.dateGroupLabel,
-          data: [tx],
-        });
-      }
+      const { dateGroupKey: key, dateGroupLabel: title } = tx;
+      const existing = map.get(key);
+      if (existing) existing.data.push(tx);
+      else map.set(key, { key, title, data: [tx] });
     }
     return Array.from(map.values());
   }, [transactions]);
@@ -193,6 +213,7 @@ export function TransactionListScreen({
       >
         <SectionList<FinanceTransaction, TransactionSection>
           sections={sections}
+          refreshControl={refreshControl}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled={false}
           keyboardDismissMode="on-drag"
@@ -225,6 +246,16 @@ export function TransactionListScreen({
                   { key: 'transfer', label: m.financeTransfers },
                 ]}
               />
+              {period ? (
+                <Select
+                  testID="tx-filter-period"
+                  value={period.value}
+                  options={period.options}
+                  placeholder={m.financeAllTime}
+                  closeLabel={m.commonClose}
+                  onChange={period.onChange}
+                />
+              ) : null}
               <View style={[styles.filtersRow, { gap: theme.space['2'] }]}>
                 <Select
                   testID="tx-filter-wallet"
@@ -250,114 +281,63 @@ export function TransactionListScreen({
                 />
               </View>
               {flowTotals && kindFilter !== 'transfer' ? (
-                <View style={[styles.filtersRow, { gap: theme.space['2'] }]}>
-                  {kindFilter !== 'expense'
-                    ? (() => {
-                        const incomeText = formatMoney(
-                          flowTotals.income,
-                          flowTotals.currency,
-                          {
-                            signed: true,
-                            approximate: flowTotals.approximate,
-                            showAmounts,
-                          }
-                        );
-                        return (
-                          <Card
-                            style={[styles.flex, { gap: theme.space['0.5'] }]}
-                          >
-                            <Text variant="label" tone="muted">
-                              {m.financeIn}
-                            </Text>
-                            <Text
-                              variant="numeric"
-                              tone="green"
-                              accessibilityLabel={moneyAccessibilityLabel(
-                                incomeText,
-                                {
-                                  showAmounts,
-                                  hiddenLabel: m.financeHiddenAmount,
-                                  unreadableLabel: m.financeUnreadableAmount,
-                                }
-                              )}
-                            >
-                              {incomeText}
-                            </Text>
-                          </Card>
-                        );
-                      })()
-                    : null}
-                  {kindFilter !== 'income'
-                    ? (() => {
-                        const expenseText = formatExpenseTotal(
-                          flowTotals.expense,
-                          flowTotals.currency,
-                          {
-                            approximate: flowTotals.approximate,
-                            showAmounts,
-                          }
-                        );
-                        return (
-                          <Card
-                            style={[styles.flex, { gap: theme.space['0.5'] }]}
-                          >
-                            <Text variant="label" tone="muted">
-                              {m.financeOut}
-                            </Text>
-                            <Text
-                              variant="numeric"
-                              tone="destructive"
-                              accessibilityLabel={moneyAccessibilityLabel(
-                                expenseText,
-                                {
-                                  showAmounts,
-                                  hiddenLabel: m.financeHiddenAmount,
-                                  unreadableLabel: m.financeUnreadableAmount,
-                                }
-                              )}
-                            >
-                              {expenseText}
-                            </Text>
-                          </Card>
-                        );
-                      })()
-                    : null}
-                </View>
+                <FinanceFlowCards
+                  totals={flowTotals}
+                  locale={locale}
+                  showAmounts={showAmounts}
+                  incomeLabel={m.financeIn}
+                  expenseLabel={m.financeOut}
+                  only={kindFilter === 'all' ? undefined : kindFilter}
+                />
+              ) : flowNotice ? (
+                <Text variant="body-sm" tone="muted">
+                  {flowNotice}
+                </Text>
               ) : null}
             </View>
           }
           ListEmptyComponent={
-            <EmptyState
-              icon={
-                hasSearch || hasFilters ? 'filter-outline' : 'receipt-outline'
-              }
-              title={
-                hasSearch || hasFilters
-                  ? m.financeNoSearchResults
-                  : m.financeNoTransactions
-              }
-              description={
-                hasFilters
-                  ? m.financeFiltersHideResults
-                  : m.financeOverviewNoTransactionsBody
-              }
-              actionLabel={
-                hasSearch
-                  ? m.commonClearSearch
-                  : hasFilters
-                    ? m.financeClearFilters
-                    : canCreateTransaction && onCreateTransaction
-                      ? m.financeAddFirstTransaction
-                      : undefined
-              }
-              onAction={
-                hasSearch
-                  ? () => onSearchQueryChange('')
-                  : hasFilters
-                    ? onClearFilters
-                    : onCreateTransaction
-              }
-            />
+            results === 'failed' ? null : results === 'loading' ? (
+              <SkeletonRows count={5} loadingLabel={m.commonLoading} />
+            ) : results === 'incomplete' ? (
+              <EmptyState
+                icon="filter-outline"
+                title={m.financeNoMatchSoFar}
+                description={m.financeNoMatchSoFarBody}
+              />
+            ) : (
+              <EmptyState
+                icon={
+                  hasSearch || hasFilters ? 'filter-outline' : 'receipt-outline'
+                }
+                title={
+                  hasSearch || hasFilters
+                    ? m.financeNoSearchResults
+                    : m.financeNoTransactions
+                }
+                description={
+                  hasFilters
+                    ? m.financeFiltersHideResults
+                    : m.financeOverviewNoTransactionsBody
+                }
+                actionLabel={
+                  hasSearch
+                    ? m.commonClearSearch
+                    : hasFilters
+                      ? m.financeClearFilters
+                      : canCreateTransaction && onCreateTransaction
+                        ? m.financeAddFirstTransaction
+                        : undefined
+                }
+                onAction={
+                  hasSearch
+                    ? () => onSearchQueryChange('')
+                    : hasFilters
+                      ? onClearFilters
+                      : onCreateTransaction
+                }
+              />
+            )
           }
           renderSectionHeader={({ section }) => (
             <View
@@ -383,14 +363,12 @@ export function TransactionListScreen({
           )}
           ListFooterComponent={
             hasMore && onLoadMore ? (
-              <View style={{ marginTop: theme.space['3'] }}>
-                <Button
-                  label={m.commonLoadMore}
-                  variant="outline"
-                  onPress={onLoadMore}
-                  fullWidth
-                />
-              </View>
+              <LoadMoreFooter
+                label={m.commonLoadMore}
+                loading={loadingMore}
+                error={moreError}
+                onPress={onLoadMore}
+              />
             ) : null
           }
         />

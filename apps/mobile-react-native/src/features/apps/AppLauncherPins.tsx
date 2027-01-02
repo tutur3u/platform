@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getMessages } from '../../l10n';
-import { Button, Text, useTheme } from '../../ui';
+import { AppLogo, Button, Text, useTheme } from '../../ui';
 import {
   computePinnedColumns,
   filterUsableApps,
@@ -84,7 +84,6 @@ export function AppLauncherPins({
 
       <View style={[styles.grid, { rowGap: theme.space['3'] }]}>
         {visiblePinnedApps.map((app) => {
-          const hue = theme.hues[app.tone ?? 'blue'];
           return (
             <View key={app.id} style={[styles.slot, { width: slotWidth }]}>
               <Pressable
@@ -102,24 +101,7 @@ export function AppLauncherPins({
                   },
                 ]}
               >
-                <View
-                  accessible={false}
-                  style={[
-                    styles.iconTile,
-                    {
-                      backgroundColor: hue.calm,
-                      borderRadius: theme.radius.xl,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={app.icon}
-                    size={24}
-                    color={hue.ink}
-                    accessible={false}
-                    importantForAccessibility="no"
-                  />
-                </View>
+                <AppLogo app={app.id} icon={app.icon} size={ICON_SIZE} />
                 <Text variant="small" align="center" numberOfLines={2}>
                   {app.name}
                 </Text>

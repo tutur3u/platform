@@ -1,5 +1,10 @@
 import React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import {
+  type RefreshControlProps,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   Button,
@@ -37,20 +42,25 @@ export interface DashboardScreenProps {
   greeting?: string;
   firstName?: string | null;
   dateLabel: string;
-  promptValue: string;
-  onPromptChange: (value: string) => void;
-  onSubmitPrompt: (text: string) => void | Promise<void>;
-  onQuickAction: (prompt: string) => void | Promise<void>;
+  /** The assistant's parts show only with what they need to work. */
+  promptValue?: string;
+  onPromptChange?: (value: string) => void;
+  onSubmitPrompt?: (text: string) => void | Promise<void>;
+  onQuickAction?: (prompt: string) => void | Promise<void>;
   onActionError?: (error: unknown) => void;
-  recentChats: readonly RecentChatItem[] | null;
+  recentChats?: readonly RecentChatItem[] | null;
   recentChatsFailed?: boolean;
   onRetryRecentChats?: () => void;
-  onOpenChat: (chat: RecentChatItem) => void;
+  onOpenChat?: (chat: RecentChatItem) => void;
   onOpenTimeline?: () => void;
   onSelectWorkspace?: () => void;
   onBack?: () => void;
   onRetry?: () => void;
   errorDescription?: string;
+  /** What the person has to know before anything else. */
+  notice?: React.ReactNode;
+  /** Pull to refresh. */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 function greetingFor(
@@ -85,12 +95,12 @@ export function DashboardScreen({
   greeting,
   firstName,
   dateLabel,
-  promptValue,
+  promptValue = '',
   onPromptChange,
   onSubmitPrompt,
   onQuickAction,
   onActionError,
-  recentChats,
+  recentChats = null,
   recentChatsFailed = false,
   onRetryRecentChats,
   onOpenChat,
@@ -99,6 +109,8 @@ export function DashboardScreen({
   onBack,
   onRetry,
   errorDescription,
+  notice,
+  refreshControl,
 }: DashboardScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -143,13 +155,17 @@ export function DashboardScreen({
 
   const trimmedPrompt = promptValue.trim();
   const handleSubmit = () => {
-    if (!trimmedPrompt || submitLock.isLocked) return;
+    if (!onSubmitPrompt || !trimmedPrompt || submitLock.isLocked) return;
     submitLock.run(() => onSubmitPrompt(trimmedPrompt));
   };
 
+  const welcome = greeting ?? greetingFor(hourOfDay, firstName, locale);
+  const compactHeader = home && status === 'ready';
   return (
     <Screen
-      title={m.navHome}
+      wrapHeader={compactHeader}
+      title={compactHeader ? welcome : m.navHome}
+      subtitle={compactHeader ? dateLabel : undefined}
       onBack={onBack}
       backLabel={m.navBack}
       headerRight={
@@ -184,7 +200,9 @@ export function DashboardScreen({
           noPermissionDescription: m.screenNoPermissionDescription,
         }}
       >
+        {notice}
         <ScrollView
+          refreshControl={refreshControl}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
@@ -193,15 +211,20 @@ export function DashboardScreen({
             gap: theme.space['5'],
           }}
         >
-          <View style={{ gap: theme.space['1'] }}>
-            <Text variant="title" accessibilityRole="header" numberOfLines={2}>
-              {greeting ?? greetingFor(hourOfDay, firstName, locale)}
-            </Text>
-            <Text variant="body-sm" tone="muted">
-              {dateLabel}
-            </Text>
-          </View>
-
+          {compactHeader ? null : (
+            <View style={{ gap: theme.space['1'] }}>
+              <Text
+                variant="title"
+                accessibilityRole="header"
+                numberOfLines={2}
+              >
+                {welcome}
+              </Text>
+              <Text variant="body-sm" tone="muted">
+                {dateLabel}
+              </Text>
+            </View>
+          )}
           {home ? (
             <HomeCards
               key={home.preferences.scope}
@@ -210,92 +233,98 @@ export function DashboardScreen({
             />
           ) : null}
 
-          <View style={[styles.promptRow, { gap: theme.space['2'] }]}>
-            <View style={styles.flex}>
-              <TextField
-                testID="home-mira-prompt"
-                value={promptValue}
-                onChangeText={onPromptChange}
-                placeholder={m.assistantAskPlaceholder}
-                returnKeyType="send"
-                onSubmitEditing={handleSubmit}
+          {onPromptChange && onSubmitPrompt ? (
+            <View style={[styles.promptRow, { gap: theme.space['2'] }]}>
+              <View style={styles.flex}>
+                <TextField
+                  testID="home-mira-prompt"
+                  value={promptValue}
+                  onChangeText={onPromptChange}
+                  placeholder={m.assistantAskPlaceholder}
+                  returnKeyType="send"
+                  onSubmitEditing={handleSubmit}
+                />
+              </View>
+              <IconButton
+                testID="home-mira-send"
+                icon="arrow-up"
+                variant="primary"
+                accessibilityLabel={m.assistantSendAction}
+                disabled={trimmedPrompt.length === 0 || submitLock.isLocked}
+                onPress={handleSubmit}
               />
             </View>
-            <IconButton
-              testID="home-mira-send"
-              icon="arrow-up"
-              variant="primary"
-              accessibilityLabel={m.assistantSendAction}
-              disabled={trimmedPrompt.length === 0 || submitLock.isLocked}
-              onPress={handleSubmit}
-            />
-          </View>
+          ) : null}
 
-          <View style={[styles.quickGrid, { gap: theme.space['2'] }]}>
-            {quickActions.map((action) => (
-              <Card
-                key={action.id}
-                testID={`home-quick-${action.id}`}
-                disabled={submitLock.isLocked}
-                onPress={() =>
-                  submitLock.run(() => onQuickAction(action.prompt))
-                }
-                accessibilityLabel={action.label}
-                style={[styles.quickCard, { gap: theme.space['1.5'] }]}
-              >
-                <Text variant="ui-sm" tone={action.tone}>
-                  {action.label}
-                </Text>
-              </Card>
-            ))}
-          </View>
+          {onQuickAction ? (
+            <View style={[styles.quickGrid, { gap: theme.space['2'] }]}>
+              {quickActions.map((action) => (
+                <Card
+                  key={action.id}
+                  testID={`home-quick-${action.id}`}
+                  disabled={submitLock.isLocked}
+                  onPress={() =>
+                    submitLock.run(() => onQuickAction(action.prompt))
+                  }
+                  accessibilityLabel={action.label}
+                  style={[styles.quickCard, { gap: theme.space['1.5'] }]}
+                >
+                  <Text variant="ui-sm" tone={action.tone}>
+                    {action.label}
+                  </Text>
+                </Card>
+              ))}
+            </View>
+          ) : null}
 
-          <Section title={m.assistantHistoryTitle}>
-            {recentChatsFailed ? (
-              <View
-                style={[
-                  styles.recentError,
-                  { padding: theme.space['4'], gap: theme.space['3'] },
-                ]}
-              >
-                <Text variant="body-sm" tone="muted" style={styles.flex}>
-                  {m.homeSectionLoadFailed}
-                </Text>
-                {onRetryRecentChats ? (
-                  <Button
-                    label={m.commonRetry}
-                    size="sm"
-                    variant="ghost"
-                    onPress={onRetryRecentChats}
-                  />
-                ) : null}
-              </View>
-            ) : recentChats === null ? (
-              <View style={{ padding: theme.space['3'] }}>
-                <SkeletonRows count={3} loadingLabel={m.commonLoading} />
-              </View>
-            ) : recentChats.length === 0 ? (
-              <View style={{ padding: theme.space['4'] }}>
-                <Text variant="body-sm" tone="muted">
-                  {m.assistantHistoryEmpty}
-                </Text>
-              </View>
-            ) : (
-              recentChats
-                .slice(0, 5)
-                .map((chat, idx, arr) => (
-                  <ListRow
-                    key={chat.id}
-                    testID={`home-recent-${chat.id}`}
-                    title={chat.title?.trim() || m.assistantUntitledChat}
-                    value={chat.relativeTimeLabel}
-                    leadingIcon="chatbubble-outline"
-                    divider={idx < arr.length - 1}
-                    onPress={() => onOpenChat(chat)}
-                  />
-                ))
-            )}
-          </Section>
+          {onOpenChat ? (
+            <Section title={m.assistantHistoryTitle}>
+              {recentChatsFailed ? (
+                <View
+                  style={[
+                    styles.recentError,
+                    { padding: theme.space['4'], gap: theme.space['3'] },
+                  ]}
+                >
+                  <Text variant="body-sm" tone="muted" style={styles.flex}>
+                    {m.homeSectionLoadFailed}
+                  </Text>
+                  {onRetryRecentChats ? (
+                    <Button
+                      label={m.commonRetry}
+                      size="sm"
+                      variant="ghost"
+                      onPress={onRetryRecentChats}
+                    />
+                  ) : null}
+                </View>
+              ) : recentChats === null ? (
+                <View style={{ padding: theme.space['3'] }}>
+                  <SkeletonRows count={3} loadingLabel={m.commonLoading} />
+                </View>
+              ) : recentChats.length === 0 ? (
+                <View style={{ padding: theme.space['4'] }}>
+                  <Text variant="body-sm" tone="muted">
+                    {m.assistantHistoryEmpty}
+                  </Text>
+                </View>
+              ) : (
+                recentChats
+                  .slice(0, 5)
+                  .map((chat, idx, arr) => (
+                    <ListRow
+                      key={chat.id}
+                      testID={`home-recent-${chat.id}`}
+                      title={chat.title?.trim() || m.assistantUntitledChat}
+                      value={chat.relativeTimeLabel}
+                      leadingIcon="chatbubble-outline"
+                      divider={idx < arr.length - 1}
+                      onPress={() => onOpenChat(chat)}
+                    />
+                  ))
+              )}
+            </Section>
+          ) : null}
         </ScrollView>
       </ScreenStateGate>
     </Screen>

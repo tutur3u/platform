@@ -339,12 +339,18 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
             }
 
             const [binding, workspacePermissions] = await Promise.all([
-              resolveWorkspaceExternalProjectBinding(workspace.id),
+              // One workspace that cannot be read must not close the others.
+              resolveWorkspaceExternalProjectBinding(workspace.id).catch(
+                (error: unknown) => {
+                  console.error('Could not read a CMS binding', error);
+                  return null;
+                }
+              ),
               getPermissions({ user: appSessionUser, wsId: workspace.id }),
             ]);
 
             const canAccessWorkspace =
-              binding.enabled &&
+              binding?.enabled &&
               Boolean(binding.canonical_project) &&
               (hasCmsEditPermission(workspacePermissions) || isRootAdmin);
 

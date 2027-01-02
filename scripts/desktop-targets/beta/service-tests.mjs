@@ -134,6 +134,9 @@ export function serviceTests(folder, bun, work) {
         './test/address-each-try.test.ts',
         './test/chat-tags-ended.test.ts',
         './test/local-providers.test.ts',
+        ...(process.platform === 'win32'
+          ? ['./test/windows-process.test.ts', './test/system-programs.test.ts']
+          : []),
       ],
       { ...options, stdio: 'inherit' }
     );

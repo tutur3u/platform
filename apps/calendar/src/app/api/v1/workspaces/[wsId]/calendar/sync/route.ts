@@ -57,6 +57,8 @@ type LocalEventRow = {
   is_encrypted?: boolean;
 };
 
+const SYNC_SWITCHED_OFF_MESSAGE =
+  'Nothing was synced, because this sync is switched off in the calendar settings.';
 const MANUAL_COOLDOWN_MS = 30 * 1000;
 const RUNNING_LOCK_MS = 5 * 60 * 1000;
 
@@ -155,6 +157,20 @@ async function getRecentRunState(sbAdmin: any, wsId: string) {
           )
         : null,
   };
+}
+
+/** Sending events to connected calendars needs `manage_calendar`. */
+async function canSendToCalendars(
+  sbAdmin: any,
+  { userId, wsId }: { userId: string; wsId: string }
+): Promise<boolean> {
+  const { data, error } = await sbAdmin.rpc('has_workspace_permission', {
+    p_ws_id: wsId,
+    p_user_id: userId,
+    p_permission: 'manage_calendar',
+  });
+  if (error) throw new Error('Failed to verify calendar permission');
+  return data === true;
 }
 
 async function clearStaleRunningSyncRuns(sbAdmin: any, wsId: string) {
@@ -358,6 +374,17 @@ export async function POST(
 
     checkProviderSyncBudget();
     sbAdmin = (await createSyncAdminClient()) as any;
+    // Bringing events in is open to every member of the workspace.
+    if (
+      access.userId &&
+      direction !== 'inbound' &&
+      !(await canSendToCalendars(sbAdmin, { userId: access.userId, wsId }))
+    ) {
+      return jsonError(
+        'You need the manage_calendar permission to send events to connected calendars',
+        403
+      );
+    }
     await clearStaleRunningSyncRuns(sbAdmin, wsId);
     const recentState = await getRecentRunState(sbAdmin, wsId);
     const triggeredBy = await resolveSyncTriggerUserId({
@@ -368,6 +395,29 @@ export async function POST(
 
     if (!triggeredBy) {
       return jsonError('Failed to resolve sync actor', 500);
+    }
+
+    const syncPreferences = await getCalendarSyncPreferences({
+      sbAdmin,
+      wsId,
+      userId: triggeredBy,
+    });
+    const shouldRunInbound =
+      syncPreferences.inboundSyncEnabled &&
+      (direction === 'inbound' || direction === 'both');
+    const shouldRunOutbound =
+      syncPreferences.outboundSyncEnabled &&
+      (direction === 'outbound' || direction === 'both');
+    // A run that would do nothing is not recorded, so the calendar doesn't look
+    // synced and nobody has to wait for it.
+    if (!shouldRunInbound && !shouldRunOutbound) {
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        code: 'sync_switched_off',
+        direction,
+        message: SYNC_SWITCHED_OFF_MESSAGE,
+      });
     }
 
     if (recentState.running) {
@@ -398,7 +448,7 @@ export async function POST(
         triggered_by: triggeredBy,
         status: 'running',
         type: source === 'vercel_cron' ? 'background' : 'manual',
-        source: direction,
+        source: shouldRunInbound ? direction : 'outbound',
         triggered_from: source,
         start_time: new Date().toISOString(),
       })
@@ -423,17 +473,6 @@ export async function POST(
     const rangeEnd = new Date(
       Date.now() + 90 * 24 * 60 * 60 * 1000
     ).toISOString();
-    const syncPreferences = await getCalendarSyncPreferences({
-      sbAdmin,
-      wsId,
-      userId: triggeredBy,
-    });
-    const shouldRunInbound =
-      syncPreferences.inboundSyncEnabled &&
-      (direction === 'inbound' || direction === 'both');
-    const shouldRunOutbound =
-      syncPreferences.outboundSyncEnabled &&
-      (direction === 'outbound' || direction === 'both');
 
     const googleSummary = shouldRunInbound
       ? await syncGoogleInbound({

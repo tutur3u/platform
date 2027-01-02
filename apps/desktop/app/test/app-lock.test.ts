@@ -8,10 +8,12 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AppLock } from '../src/main/lock/app-lock.ts';
+import { lockItems } from '../src/main/lock/lock-menu.ts';
 import {
   type LockSettings,
   readLockSettings,
@@ -25,6 +27,16 @@ import {
   whileOpen,
   whileOpenNow,
 } from '../src/main/lock/state.ts';
+import { filesWith, sources } from './main-sources.ts';
+
+const fake = new URL('./fake-electron.ts', import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'electron'
+      ? { url: fake, format: 'module-typescript', shortCircuit: true }
+      : next(specifier, context),
+});
+const { lockText } = await import('../src/main/lock/text.ts');
 
 const MINUTE = 60_000;
 const ON: LockSettings = { on: true, after: 5, offered: true };
@@ -313,6 +325,75 @@ test('off and a longer time need a proof, a shorter time does not', async (t) =>
   assert.deepEqual(mac.saved.at(-1), { ...ON, on: false, after: 1 });
 });
 
+test('a time of a day locks at its last minute, whoever is in front', async (t) => {
+  const DAY = 24 * 60 * 60_000;
+  const { lock, mac, unlocked } = aLock(t, { after: 1440 });
+  await unlocked();
+  lock.left();
+  mac.active = false;
+  mac.now += DAY - 1;
+  lock.look();
+  assert.equal(isLocked(), false);
+  mac.now += 1;
+  lock.look();
+  assert.equal(isLocked(), true);
+
+  mac.active = true;
+  lock.came();
+  await unlocked();
+  mac.idle = DAY / 1_000 - 1;
+  lock.look();
+  assert.equal(isLocked(), false);
+  mac.idle += 1;
+  lock.look();
+  assert.equal(isLocked(), true);
+
+  // Coming back a moment before the end begins a new day.
+  await unlocked();
+  mac.idle = 0;
+  lock.left();
+  mac.now += DAY - 1;
+  lock.came();
+  lock.left();
+  mac.now += DAY - 1;
+  lock.look();
+  assert.equal(isLocked(), false);
+  // Sleep, the lock screen and Lock Now never wait for the time.
+  for (const why of ['asleep', 'asked'] as const) {
+    lock.lock(why);
+    assert.equal(isLocked(), true);
+    await unlocked();
+  }
+});
+
+test('the box of macOS names the time that was typed', async (t) => {
+  const { lock, mac, answer, unlocked } = aLock(t);
+  await unlocked();
+  const typed = lock.change({ after: 95 });
+  assert.deepEqual(
+    [mac.boxes.at(-1)?.what, mac.boxes.at(-1)?.after],
+    ['later', 95]
+  );
+  await answer('yes');
+  assert.equal(await typed, 'done');
+  const [en, vi] = [lockText('en'), lockText('vi')];
+  assert.equal(en.later(95), 'lock only after 1 hour 35 minutes');
+  assert.equal(vi.later(95), 'chỉ khóa sau 1 giờ 35 phút');
+  assert.equal(en.later(1440), 'lock only after 24 hours');
+  assert.equal(en.time(61), 'After 1 Hour 1 Minute');
+  assert.equal(en.time(0), 'When Another App Is in Front');
+  // The menu lists a typed time too, and only that one is chosen.
+  const [, { submenu }] = lockItems(en, {
+    ...{ settings: lock.settings, lockNow() {}, unlock() {} },
+    ...{ turn: async () => {}, after: async () => {} },
+  }) as [unknown, { submenu: { label?: string; checked?: boolean }[] }];
+  const chosen = submenu.slice(1).filter(({ checked }) => checked);
+  assert.deepEqual(
+    chosen.map(({ label }) => label),
+    ['After 1 Hour 35 Minutes']
+  );
+});
+
 test('a proof for a setting does not count after a lock', async (t) => {
   const { lock, mac, answer, unlocked } = aLock(t);
   await unlocked();
@@ -417,6 +498,15 @@ test('the setting is kept, and a damaged one locks', async (t) => {
   assert.equal(readLockSettings(file).on, false);
   writeLockSettings(file, { ...ON, after: 15 });
   assert.deepEqual(readLockSettings(file), { ...ON, after: 15 });
+  for (const after of [0, 1, 5, 60, 95, 1440]) {
+    writeLockSettings(file, { ...ON, after });
+    assert.deepEqual(readLockSettings(file), { ...ON, after });
+  }
+  for (const after of [1441, -1, 1.5]) {
+    writeLockSettings(file, { ...ON, after });
+    assert.equal(readLockSettings(file).damaged, true);
+  }
+  writeLockSettings(file, { ...ON, after: 15 });
   assert.deepEqual(readdirSync(folder), ['app-lock.json']);
 
   for (const text of [
@@ -490,22 +580,6 @@ test('an answer counts only if nothing was locked in between', async (t) => {
   assert.equal(isOpen, true);
 });
 
-/** Every file of the main process, with its text. */
-const sources = () => {
-  const root = new URL('../src/main/', import.meta.url);
-  return readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.ts'))
-    .map((name) => ({
-      name,
-      text: readFileSync(new URL(name, root), 'utf8'),
-    }));
-};
-const filesWith = (pattern: RegExp) =>
-  sources()
-    .filter(({ text }) => pattern.test(text))
-    .map(({ name }) => name)
-    .sort();
-
 test('no other part of the app can open the lock or go around it', () => {
   assert.deepEqual(filesWith(/\bsetLocked\b/), [
     'lock/app-lock.ts',
@@ -513,17 +587,22 @@ test('no other part of the app can open the lock or go around it', () => {
   ]);
   assert.deepEqual(filesWith(/\bpromptTouchID\b/), ['lock/prepare.ts']);
   // Every window has the cover.
-  // Locking closes the model key sheet and aborts Val enrollment.
+  // Locking closes the sheet for every key, also Val's: `key-over-settings.test.ts`.
+  // It also closes the panel that chooses what to share and a share's toolbar.
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
-    'key-window/key-window.ts',
+    'key-window/sheet.ts',
     'lock/curtain.ts',
-    'val/key-entry.ts',
+    'lumen/recovery-window.ts',
+    'screen-share/panel.ts',
+    'screen-share/toolbar.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);
   // Whoever adds one of these decides first what it shows while locked.
+  // The alarm of Track: the lock closes its notices, and none comes until
+  // somebody has unlocked the app (`track-habits.test.ts`).
   assert.deepEqual(
     filesWith(/\b(?:Notification|Tray|globalShortcut|TouchBar|setBadge)\b/),
-    []
+    ['habits/tracker-clock.ts']
   );
 });
 

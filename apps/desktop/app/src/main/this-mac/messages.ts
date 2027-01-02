@@ -38,27 +38,21 @@ export function message(
   buttons: Button[],
   plain = false
 ): string {
-  return `<div class="app"><main class="stop"><article><span class="mark${plain ? ' plain' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${icon}"></use></svg></span><h1>${escaped(title)}</h1>${texts.map((text) => `<p>${marked(text)}</p>`).join('')}${middle}<div class="buttons">${buttons.map((one) => button(one)).join('')}</div></article></main></div>`;
+  return `<div class="app"><header class="top"><h1>${escaped(title)}</h1></header><main class="stop"><article><span class="mark${plain ? ' plain' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${icon}"></use></svg></span>${texts.map((text) => `<p>${marked(text)}</p>`).join('')}${middle}<div class="buttons">${buttons.map((one) => button(one)).join('')}</div></article></main></div>`;
 }
 
 /** Before a sign-in: what the app is good for, and that nothing here moves. */
 export const signInPage = (
   t: MessageText,
   app: string,
-  about: string | undefined,
-  mayCancel: boolean
+  about: string | undefined
 ): string =>
   message(
     'lock',
     t.signInTitle(app || t.signInOther),
     [...(about ? [about] : []), t.signInStays],
     '',
-    mayCancel
-      ? [
-          ['sign-in', t.signInGoOn, 'main'],
-          ['cancel', t.cancel],
-        ]
-      : [['sign-in', t.signIn, 'main']],
+    [['sign-in', t.signIn, 'main']],
     true
   );
 
@@ -143,7 +137,12 @@ export const copyFacts = (copy: Earlier, said: Said): string =>
 
 /** What an import would do, before anything is written. */
 export function importCheck(
-  file: { name: string; made: number | null; leftOut: number },
+  file: {
+    name: string;
+    made: number | null;
+    leftOut: number;
+    links: readonly object[];
+  },
   counts: Counts,
   said: Said,
   fresh: boolean
@@ -156,19 +155,28 @@ export function importCheck(
   // Escaped by hand, because the name of a file may hold a "*".
   const about = `<p><strong>${escaped(file.name)}</strong>${file.made === null ? '. ' : escaped(t.importMade(dateTime(file.made, said)))}${escaped(t.importNothingLost)}</p>${file.leftOut > 0 ? `<p>${escaped(t.importLeftOut(file.leftOut))}</p>` : ''}`;
   const { added, copied, broughtBack, here, inTrash, moved, trash } = counts;
-  const nothing = added + copied + broughtBack === 0;
+  const { linked = 0, loose = 0 } = counts;
+  const nothing = added + copied + broughtBack + linked === 0;
+  const below = [
+    loose > 0 && t.importLoose(loose),
+    linked > 0 && t.importNoOlder,
+  ]
+    .filter((text) => typeof text === 'string')
+    .map((text) => `<p>${escaped(text)}</p>`)
+    .join('');
   const table = `<ul class="counts" aria-label="${escaped(t.importCounts)}">${[
     row(t.importNew, trash > 0 ? t.importTrash(trash) : '', added),
     row(t.importCopies, t.importCopiesText, copied, 'copies'),
     row(t.importBack, t.importBackText, broughtBack, 'back'),
     row(t.importHere, t.importSkipped, here + inTrash),
     row(t.importMoved, t.importSkipped, moved),
+    row(t.importSubtasks, t.importSubtasksText, linked),
   ].join('')}</ul>`;
   return message(
     'book',
     nothing ? t.importNothing : t.importTitle,
     [],
-    about + table,
+    about + table + below,
     nothing
       ? [['cancel', t.close, 'main']]
       : [

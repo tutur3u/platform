@@ -61,6 +61,7 @@ test('the release and its receipt stay after a green run, and pictures', async (
     'stable-pictures-1.0.0-42',
     'stable-pictures-1.0.3-42',
     'stable-pictures-1.1.0-42',
+    'stable-pictures-1.1.1-42',
     'stable-pictures-idle-answer-42',
     'stable-pictures-idle-clean-42',
     'stable-pictures-idle-draft-42',
@@ -301,7 +302,7 @@ test('the website neither has nor names the private version', async () => {
   await assertNotPublic(none);
   const list = (text) => async (url) =>
     url.endsWith('.json') ? { status: 200, text } : none();
-  await assertNotPublic(list('{"currentRelease":"1.1.0"}'));
+  await assertNotPublic(list('{"currentRelease":"1.1.1"}'));
   await assert.rejects(
     assertNotPublic(list('{"currentRelease":"1.1.99"}')),
     /names the private/u

@@ -27,8 +27,10 @@ export const ICON_IDS = [
   'prism',
 ] as const;
 export type IconId = (typeof ICON_IDS)[number];
-/** The icon as long as nobody chose one, in an app without one of its own. */
-export const USUAL_ICON: IconId = 'night-sky';
+/** The logo on white: the icon of an app without one of its own. */
+export const USUAL_ICON: IconId = 'light';
+/** Every app once came with this one. Now it is the icon of Nightly. */
+export const FIRST_ICON: IconId = 'night-sky';
 /**
  * The icon that each app packs, by the name of its set. The closed app always
  * shows it, and so does the open one until somebody chooses another.

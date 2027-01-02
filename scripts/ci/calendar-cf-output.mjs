@@ -15,6 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readCalendarFile } from './calendar-cf-files.mjs';
 import { validateOutput, verify } from './calendar-native-artifact.mjs';
 import { validateCalendarViteManifest } from './calendar-native-inventory.mjs';
+import { buildOutputObservability } from './cf-build-output-publisher.mjs';
+import { observabilityFor } from './wave1-native-profile.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -159,6 +161,7 @@ function source(appDirectory, sourceSha, receiptPath) {
     compatibilityDate: qualified.config.compatibility_date,
     compatibilityFlags: qualified.config.compatibility_flags,
     workersDev: qualified.config.workers_dev,
+    observability: buildOutputObservability(observabilityFor('calendar')),
     assets: { runWorkerFirst: true, notFoundHandling: 'none' },
     env: calendarEnvBindings(qualified.config),
     manifest: { type: 'complete', mainModule, modules },

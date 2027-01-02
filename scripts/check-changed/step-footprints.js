@@ -47,6 +47,7 @@ const SCANS = new Set([
   'oxfmt',
   'oxlint',
   'package-release-dependencies',
+  'partial-update-schemas',
   'public-schema',
   'route-segment-config',
   'satellite-api-catchall',

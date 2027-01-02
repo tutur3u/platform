@@ -99,20 +99,17 @@ test('shows no totals for an earlier day it knows nothing about', async () => {
   });
 });
 
-test('a total that cannot be worked out fails the list', async () => {
+test("asks once for the totals of the person's day, also after midnight", async () => {
   const server = new HabitsServer();
   server.habit('water');
   server.entry('water', '2026-06-10', 2);
+  server.entry('water', '2026-06-11', 1);
+  // 00:30 on 11 June in Vietnam, still 10 June by UTC.
   server.now = new Date('2026-06-10T17:30:00Z');
-  server.rule = ({ path }, next) =>
-    path.includes('/water') ? { status: 500, body: '' } : next();
-  const { state } = open(server);
+  const { totals } = open(server);
   await settled();
-  expect(state()).toMatchObject({
-    load: 'failed',
-    failure: 'unavailable',
-    habits: null,
-  });
+  expect(totals()).toEqual([['water', 1]]);
+  expect(server.requests).toHaveLength(1);
 });
 
 test.each([

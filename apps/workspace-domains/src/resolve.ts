@@ -101,7 +101,8 @@ export function parseStaticHostMap(
 type ResolverAnswer =
   | { kind: 'found'; workspace: ResolvedWorkspace }
   | { kind: 'missing' }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable' }
+  | { kind: 'undecided' };
 
 function cacheKey(host: string) {
   return new Request(
@@ -146,6 +147,8 @@ async function askResolver(
   }
 
   let answer: ResolverAnswer;
+  // Web answers, but can't read whether the domain may be served.
+  if (response.status === 503) return { kind: 'undecided' };
   if (response.status === 404) {
     answer = { kind: 'missing' };
   } else if (response.ok) {
@@ -183,14 +186,16 @@ async function askResolver(
  * removing or suspending a domain takes effect at the edge. STATIC_HOST_MAP
  * answers only while the resolver is unconfigured (bootstrap), or, with an
  * explicit warning, while the resolver is unreachable or failing (network
- * error or 5xx).
+ * error or 5xx). Without a static entry the answer is then 'unavailable'. A
+ * 503 is always 'unavailable': the domain may be suspended, and an entry must
+ * not bring it back.
  */
 export async function resolveHost(
   host: string,
   env: Env,
   cache: CacheLike | null,
   waitUntil: (promise: Promise<unknown>) => void
-): Promise<ResolvedWorkspace | null> {
+): Promise<ResolvedWorkspace | 'unavailable' | null> {
   const staticEntry = () =>
     parseStaticHostMap(env.STATIC_HOST_MAP).get(host) ?? null;
   if (!env.WORKSPACE_DOMAINS_EDGE_SECRET) return staticEntry();
@@ -199,10 +204,10 @@ export async function resolveHost(
   if (answer.kind === 'found') return answer.workspace;
   if (answer.kind === 'missing') return null;
 
-  const fallback = staticEntry();
+  const fallback = answer.kind === 'undecided' ? null : staticEntry();
   console.warn('workspace-domains: resolver unavailable', {
     host,
     staticFallback: fallback !== null,
   });
-  return fallback;
+  return fallback ?? 'unavailable';
 }

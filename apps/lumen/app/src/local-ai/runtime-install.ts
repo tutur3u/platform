@@ -3,7 +3,8 @@ import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
-import { isOffline, refuseOffline } from '../net/offline';
+import { installedProgram } from '../system-programs';
+import { endWhenOffline, followOffline, isOffline, refuseEnded, refuseOffline, untilOffline } from '../net/offline';
 import { ensurePrivateDir } from '../paths';
 import { MacLMStudio, type Run } from './mac-lm-studio';
 import { downloadVerified } from './download';
@@ -21,16 +22,24 @@ interface MacOptions {
   download: typeof downloadVerified;
 }
 
+/** On a Mac: a program started with this, and all that it starts, reaches this computer only. */
+export const WALL = ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)(allow network-outbound (remote ip "localhost:*"))(allow network-bind network-inbound (local ip "localhost:*"))'];
+
 /** Another app looks for its own updates once it is open, and Lumen cannot keep it from that. */
-export function refuseApp() { if (isOffline()) throw new LumenError('offline_app', 409); }
+export function refuseApp() { refuseEnded(); if (isOffline()) throw new LumenError('offline_app', 409); }
+
+const alive = (child?: { exitCode: number | null; signalCode: unknown }) => child !== undefined && child.exitCode === null && child.signalCode === null;
 
 export class RuntimeSetup {
   private readonly directory: string;
   private readonly macStudio?: MacLMStudio;
-  private ollama?: ReturnType<typeof Bun.spawn>;
+  private ollama?: { child: ReturnType<typeof Bun.spawn>; command: string[]; port: string; shut: boolean; ending?: boolean };
+  private readonly leave: () => void;
+  private closed = false;
 
   constructor(home: string, private readonly mac?: MacOptions) {
     this.directory = join(home, 'runtimes');
+    this.leave = followOffline(() => this.follow(), () => { if (this.ollama && !this.ollama.shut) this.end(this.ollama); });
     if (process.platform === 'darwin') {
       this.macStudio = new MacLMStudio(this.directory, mac?.home ?? homedir(), mac?.run ?? run, mac?.applications);
     }
@@ -44,8 +53,8 @@ export class RuntimeSetup {
   private executable(id: RuntimeId) {
     const target = this.target(id);
     // On macOS the download is an app, which the system opens as itself. No program from the data folder is started there.
-    if (id === 'ollama') return Bun.which('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
-    return Bun.which('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
+    if (id === 'ollama') return installedProgram('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
+    return installedProgram('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
   }
 
   private launchPath(id: RuntimeId) {
@@ -80,8 +89,9 @@ export class RuntimeSetup {
     return { installed: Boolean(this.launchPath(id)), ...installer };
   }
 
-  async install(id: RuntimeId, job: JobContext, port?: string) {
+  async install(id: RuntimeId, asked: JobContext, port?: string) {
     refuseOffline();
+    const job = { ...asked, signal: untilOffline(asked.signal) };
     const artifact = runtimeArtifact(id);
     const target = this.target(id);
     if (!artifact || !target) throw new LumenError('local_install_unsupported', 409);
@@ -133,23 +143,22 @@ export class RuntimeSetup {
     }
   }
 
-  async start(id: RuntimeId, signal: AbortSignal, port?: string) {
+  async start(id: RuntimeId, asked: AbortSignal, port?: string) {
+    refuseEnded();
+    const signal = untilOffline(asked);
     if (id === 'lmstudio') refuseApp();
     if (id === 'lmstudio' && this.macStudio) return this.macStudio.start(signal, port);
     const launch = this.launchPath(id);
     if (!launch) throw new LumenError('local_runtime_missing', 409);
     const executable = this.executable(id);
     if (id === 'ollama' && executable && existsSync(executable)) {
-      if (this.ollama?.exitCode === null) return;
-      const child = Bun.spawn([executable, 'serve'], {
-        stdin: 'ignore', stdout: 'ignore', stderr: 'ignore',
-        env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${port || '11434'}`, OLLAMA_NO_CLOUD: '1' },
-      });
-      this.ollama = child;
+      if (alive(this.ollama?.child)) return;
+      const child = this.serve([executable, 'serve'], port || '11434');
       const exit = await Promise.race([child.exited, Bun.sleep(700).then(() => null)]);
-      if (signal.aborted && child.exitCode === null) child.kill();
+      if (signal.aborted && alive(child)) child.kill();
       signal.throwIfAborted();
-      if (exit !== null) throw new LumenError('local_start_failed', 502);
+      // The switch may have started it again meanwhile.
+      if (exit !== null && !(this.ollama?.child !== child && alive(this.ollama?.child))) throw new LumenError('local_start_failed', 502);
       return;
     }
     refuseApp();
@@ -175,6 +184,43 @@ export class RuntimeSetup {
     }
   }
 
+  /** Ollama without its app can get models and look things up. Offline it is shut in, and where that cannot be done it is not started. */
+  private serve(command: string[], port: string) {
+    const shut = isOffline();
+    if (shut && process.platform !== 'darwin') refuseApp();
+    const child = Bun.spawn([...(shut ? WALL : []), ...command], {
+      stdin: 'ignore', stdout: 'ignore', stderr: 'ignore',
+      env: { ...process.env, OLLAMA_HOST: `127.0.0.1:${port}`, OLLAMA_NO_CLOUD: '1' },
+    });
+    this.ollama = { child, command, port, shut };
+    return child;
+  }
+
+  /** Asked first, so that it can end what it started itself, and soon after by force. */
+  private end(running: NonNullable<RuntimeSetup['ollama']>) {
+    const { child } = running;
+    if (running.ending || !alive(child)) return;
+    running.ending = true;
+    child.kill();
+    const late = setTimeout(() => child.kill('SIGKILL'), 1_000);
+    void child.exited.finally(() => clearTimeout(late));
+  }
+
+  /** A running program cannot be shut in or let out, so it ends and begins again. */
+  private async follow() {
+    const running = this.ollama;
+    if (!running) return;
+    // After several changes in a row it may be right already.
+    if (running.shut !== isOffline()) this.end(running);
+    if (!running.ending) return;
+    await running.child.exited;
+    if (this.ollama !== running) return;
+    this.ollama = undefined;
+    if (this.closed || (isOffline() && process.platform !== 'darwin')) return;
+    // When it cannot start, the person starts it again. The switch itself has worked.
+    try { this.serve(running.command, running.port); } catch { /* The program is gone. */ }
+  }
+
   /** Whether there is an app to open, not only a program without a window. */
   canOpen(id: RuntimeId) {
     if (id === 'lmstudio' && this.macStudio) return this.macStudio.location() === 'system';
@@ -183,8 +229,9 @@ export class RuntimeSetup {
   }
 
   /** Brings the engine's own app to the front. */
-  async open(id: RuntimeId, signal: AbortSignal) {
+  async open(id: RuntimeId, asked: AbortSignal) {
     refuseApp();
+    const signal = untilOffline(asked);
     if (id === 'lmstudio' && this.macStudio) return this.macStudio.open(signal, true);
     const launch = this.canOpen(id) ? this.launchPath(id) : undefined;
     if (!launch) throw new LumenError('local_runtime_missing', 409);
@@ -212,13 +259,15 @@ export class RuntimeSetup {
   }
 
   close() {
-    if (this.ollama?.exitCode === null) this.ollama.kill();
+    this.closed = true;
+    this.leave();
+    if (this.ollama) this.end(this.ollama);
   }
 }
 
 async function run(args: string[], signal: AbortSignal) {
   signal.throwIfAborted();
-  const child = Bun.spawn(args, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+  const child = endWhenOffline(Bun.spawn(args, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }));
   const cancel = () => { if (child.exitCode === null) child.kill(); };
   signal.addEventListener('abort', cancel, { once: true });
   try {

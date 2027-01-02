@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
 
-const unitShardJobs = [0, 1, 2, 3].map((index) => `Unit test shard (${index})`);
+const unitShardJobs = [0, 1, 2, 3, 4, 5].map(
+  (index) => `Unit test shard (${index})`
+);
 const VALIDATION_JOBS = {
   'oxc-check.yaml': ['Oxfmt Format Check', 'Oxlint Lint Check'],
   'codecov.yaml': [...unitShardJobs, 'Run tests and collect coverage'],

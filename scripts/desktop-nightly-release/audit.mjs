@@ -45,7 +45,8 @@ import {
   earlierBuilds,
   shown,
 } from './news.mjs';
-import { engine } from './engine-pin.mjs';
+import { engine, versionOfEngine } from './engine-pin.mjs';
+import { assertComplete } from './licences.mjs';
 import { assertFutureNames, assertSignedNames, NAMES } from './names.mjs';
 
 export { ENGINE, ENGINE_ENTITLEMENTS, ENTITLEMENTS };
@@ -261,6 +262,16 @@ function assertSigned(app) {
   }
 }
 
+/** The app shows the licences and the source links of the engine that it gets. */
+export function assertLicences(read, program = engine.sha256) {
+  const list = JSON.parse(read('dist/pages/list.json'));
+  assert.deepEqual(list['/assets/licences.js'], {
+    file: 'assets/licences.js',
+    type: 'text/javascript; charset=utf-8',
+  });
+  assertComplete(read('dist/pages/assets/licences.js'), program);
+}
+
 /** `built` has no engine yet, `whole` has it, and `signed` is finished. */
 export async function inspect(app, { source, build }, phase) {
   assert.ok(['built', 'whole', 'signed'].includes(phase));
@@ -284,13 +295,15 @@ export async function inspect(app, { source, build }, phase) {
       bytes,
       info.ElectronAsarIntegrity['Resources/app.asar'].hash
     );
+    check = 'licences';
+    assertLicences(read);
     check = 'configuration';
     assertConfig(read('dist/main/config.js'));
     check = 'source';
     const made = read('dist/shared/build.js');
     const record = JSON.stringify({
       commit: source,
-      engine: engine.commit,
+      engine: versionOfEngine(),
       format: Number(engine.lumenFormat),
     });
     assert.equal(

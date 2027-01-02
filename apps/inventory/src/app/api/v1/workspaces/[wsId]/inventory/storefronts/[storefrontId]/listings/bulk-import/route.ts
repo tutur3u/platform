@@ -3,6 +3,7 @@ import {
   bulkCreateStorefrontListingsFromStock,
   getStorefront,
 } from '@tuturuuu/inventory-core/commerce/repository';
+import { StockCurrencyError } from '@tuturuuu/inventory-core/commerce/stock-currency';
 import { canManageInventoryCatalog } from '@tuturuuu/inventory-core/permissions';
 import { NextResponse } from 'next/server';
 
@@ -34,6 +35,13 @@ export async function POST(request: Request, { params }: Params) {
     );
     return NextResponse.json({ data }, { status: 201 });
   } catch (error) {
+    if (error instanceof StockCurrencyError) {
+      return NextResponse.json(
+        { code: error.code, message: error.message },
+        { status: 409 }
+      );
+    }
+
     console.error('Failed to bulk import inventory storefront listings', error);
     return NextResponse.json(
       { message: 'Failed to import storefront listings' },

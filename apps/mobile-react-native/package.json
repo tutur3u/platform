@@ -28,6 +28,7 @@
     "@babel/runtime": "^7.29.10",
     "@expo/vector-icons": "^15.0.2",
     "@supabase/auth-js": "2.117.1",
+    "@tuturuuu/habits-core": "workspace:*",
     "expo": "~57.0.34",
     "expo-constants": "~57.0.25",
     "expo-dev-client": "~57.0.22",
@@ -39,6 +40,7 @@
     "react": "19.2.9",
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
+    "react-native-svg": "15.15.4",
     "react-native-webview": "13.16.1"
   },
   "devDependencies": {

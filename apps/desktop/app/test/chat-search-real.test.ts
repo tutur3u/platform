@@ -51,7 +51,7 @@ test('real engine: a search elsewhere needs a yes', withReal, async (t) => {
   });
   t.after(() => engine.stop());
   const session = await engine.ready;
-  t.diagnostic(`engine ${session.version}`);
+  assert.ok(session.contract);
   const save = async (path: string, body: object) => {
     const { status } = await fetch(`${session.origin}${path}`, {
       method: 'PUT',
@@ -75,7 +75,10 @@ test('real engine: a search elsewhere needs a yes', withReal, async (t) => {
     );
     return answer.value as any;
   };
-  const search = async () => (await value('models')).search;
+  const search = async () => {
+    now.clicks = 1;
+    return (await value('models')).search;
+  };
   // The way it comes, the search runs on this Mac.
   assert.deepEqual(await search(), { place: 'device' });
 

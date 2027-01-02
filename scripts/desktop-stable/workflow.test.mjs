@@ -367,13 +367,13 @@ test('the private successor is made once, checked and never kept for long', () =
         `${job} ${part}`
       );
   for (const step of steps('upgrade').filter((one) => /successor/u.test(one)))
-    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.0'$/mu);
+    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.1'$/mu);
 });
 
 test('each older version is replaced on a Mac of its own', () => {
   assert.match(
     jobs.upgrade,
-    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0'\]$/mu
+    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0', '1\.1\.1'\]$/mu
   );
   assert.match(jobs.upgrade, /^ {6}fail-fast: false$/mu);
   const order = [
@@ -398,7 +398,7 @@ test('fresh Macs check both signed files before each idle case', () => {
   assert.match(jobs.idle, /^ {4}runs-on: macos-26$/mu);
   assert.match(jobs.idle, /^ {6}fail-fast: false$/mu);
   assert.match(jobs.idle, /^ {8}scenario: \[draft, answer, clean\]$/mu);
-  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.0'$/mu);
+  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.1'$/mu);
   assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
   assert.doesNotMatch(
     jobs.idle,

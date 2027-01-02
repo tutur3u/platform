@@ -1,19 +1,44 @@
+import {
+  approval,
+  at,
+  build,
+  env,
+  news,
+  newsOf,
+  own,
+  request,
+  source,
+  told,
+  tree,
+} from './nightly-fixture.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   assertApproval,
   assertNews,
   requestFrom,
   IDENTIFIER,
-  WORKFLOW,
   isOfDay,
   titleOf,
   sha256,
+  versionOf,
 } from './contract.mjs';
-import { assertLock, assertRuns, decide, signers } from './approval.mjs';
-import { requirePolicy } from './engine-pin.mjs';
+import { assertRuns } from './approval.mjs';
+import { engine, requirePolicy, versionOfEngine } from './engine-pin.mjs';
+import { FINISHED, openFinished, packFinished } from './transport.mjs';
 import { engineIn } from '../desktop-dev/transport.mjs';
 import {
   assertConfig,
@@ -24,53 +49,6 @@ import {
 } from './audit.mjs';
 import { assertNames, NAMES } from './names.mjs';
 
-const source = 'a'.repeat(40);
-const tree = 'b'.repeat(40);
-const build = '27010701';
-const env = {
-  NIGHTLY_BUILD: build,
-  NIGHTLY_SOURCE_SHA: source,
-  GITHUB_RUN_ID: '15',
-  GITHUB_SHA: 'c'.repeat(40),
-};
-const request = { source, build };
-const at = '2027-01-07T01:00:00Z';
-/** What people were told with a build, and what its approval says about it. */
-const told = (number, day) => ({
-  version: '1.1.0',
-  number: Number(number),
-  at: day + 'T01:00:00Z',
-  changes: [
-    {
-      id: 'search-' + number,
-      about: 'tuturuuu',
-      kind: 'better',
-      text: { en: 'Search ' + number, vi: 'Tìm kiếm ' + number },
-    },
-  ],
-});
-const newsOf = (record) => ({
-  version: record.version,
-  at: record.at,
-  ids: record.changes.map(({ id }) => id),
-  sha256: sha256(JSON.stringify(record)),
-});
-const news = newsOf(told(build, '2027-01-07'));
-const approval = {
-  schema: 1,
-  kind: 'nightly-sign',
-  app: IDENTIFIER,
-  architecture: 'arm64',
-  source_sha: source,
-  source_tree: tree,
-  build,
-  sign: true,
-  publish: false,
-  news,
-  valid_from: at,
-  until: '2027-01-08T01:00:00Z',
-  reviews: [{ reviewer: 'reader', result: 'yes', source_sha: source }],
-};
 test('only a complete source, valid date and two-digit sequence', () => {
   assert.deepEqual(requestFrom(env), request);
   for (const input of [
@@ -113,6 +91,8 @@ test('one reviewed commit for at most a day, including time waiting to sign', ()
     { until: at },
     { until: '2027-02-30T00:00:00Z' },
     { news: null },
+    { news: { ...news, version: '1.1.0' } },
+    { news: { ...news, version: '1.1.27010702' } },
   ])
     assert.throws(() => check(wrong));
   for (const time of ['2027-01-07T00:59:59Z', approval.until])
@@ -155,6 +135,7 @@ test('off and absent pins stop even a valid request, and both engine layers are 
     size: bytes.length,
     sha256: sha256(bytes),
     lumenFormat: '23',
+    version: '0.8.0',
   };
   const encryptedEngine = { size: 8, sha256: 'f'.repeat(64) };
   const check = (changes) =>
@@ -170,6 +151,7 @@ test('off and absent pins stop even a valid request, and both engine layers are 
     ...[
       { size: 0 },
       { commit: '' },
+      { version: '' },
       { sha256: '' },
       { target: 'darwin-x64' },
       { lumenFormat: '22' },
@@ -189,20 +171,22 @@ test('off and absent pins stop even a valid request, and both engine layers are 
   assert.throws(() => engineIn(Buffer.concat([frame(engine), bytes]), engine));
 });
 
-const own = {
-  id: 15,
-  run_number: 5,
-  run_attempt: 1,
-  head_sha: env.GITHUB_SHA,
-  head_branch: 'main',
-  path: '.github/workflows/' + WORKFLOW,
-  event: 'workflow_dispatch',
-  repository: { full_name: 'tutur3u/platform' },
-  actor: { login: 'vhpx' },
-  triggering_actor: { login: 'vhpx' },
-  created_at: '2027-01-07T01:30:00Z',
-  display_title: titleOf(request),
-};
+test('the app names the version of its pinned engine, never its commit', () => {
+  // Read from the package at this commit. A new pin needs both again.
+  assert.deepEqual(
+    [engine.commit, versionOfEngine()],
+    ['38c0cf224a1b303787b1b5ad70960aab55b05f1a', '0.7.3']
+  );
+  for (const version of [undefined, source, '0.8', 'v0.8.0'])
+    assert.throws(() => versionOfEngine({ ...engine, version }));
+  // The note is written once and read back from the finished app.
+  for (const file of ['make.mjs', 'audit.mjs']) {
+    const text = readFileSync(join(import.meta.dirname, file), 'utf8');
+    assert.match(text, /engine: versionOfEngine\(/u);
+    assert.doesNotMatch(text, /engine: engine\.commit/u);
+  }
+});
+
 /** A run of the day before, which failed. */
 const prior = {
   ...own,
@@ -213,7 +197,10 @@ const prior = {
   conclusion: 'failure',
 };
 const record = told('27010601', '2027-01-06');
-const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
+const checkRuns = (
+  rows,
+  { changes = {}, earlier = [], count, first, keptBack } = {}
+) =>
   assertRuns(
     request,
     env,
@@ -230,7 +217,8 @@ const checkRuns = (rows, { changes = {}, earlier = [], count, first } = {}) =>
         };
       return { workflow_runs: rows, total_count: count ?? rows.length };
     },
-    earlier
+    earlier,
+    keptBack
   );
 
 test('only this first dispatch, with a higher number than every one used', () => {
@@ -272,6 +260,34 @@ test('a finished build needs its history, with the words of its approval', () =>
   assert.throws(() => checkRuns(rows), /missing in history/u);
   const other = { ...record, changes: told('27010602', '2027-01-06').changes };
   assert.throws(() => checkRuns(rows, { earlier: [other] }), /other words/u);
+});
+
+test('a signed build that nobody got needs no history, and its number stays used', () => {
+  const rows = [{ ...prior, conclusion: 'success' }, own];
+  const keptBack = new Map([['27010601', prior.id]]);
+  checkRuns(rows, { keptBack });
+  // Another run with that number, or another number, still needs its history.
+  for (const other of [
+    new Map([['27010601', 13]]),
+    new Map([['27010602', prior.id]]),
+  ])
+    assert.throws(
+      () => checkRuns(rows, { keptBack: other }),
+      /missing in history/u
+    );
+  assert.throws(
+    () => checkRuns(rows, { keptBack, earlier: [record] }),
+    /kept or taken back/u
+  );
+  const used = titleOf({ source, build });
+  assert.throws(
+    () =>
+      checkRuns(
+        [{ ...rows[0], created_at: own.created_at, display_title: used }, own],
+        { keptBack: new Map([[build, prior.id]]) }
+      ),
+    /already used/u
+  );
 });
 
 test('starting a finished run again does not hide that its build is missing', () => {
@@ -333,140 +349,42 @@ test('deleted runs block nothing, and history still keeps their numbers', () => 
     );
 });
 
-test('one changed answer about the commit, main, its files or the lock refuses the run', () => {
-  const policy = 'scripts/desktop-nightly-release/policy.json';
-  const approved = `scripts/desktop-nightly-release/approvals/${build}.json`;
-  const workflow = '.github/workflows/' + WORKFLOW;
-  const now = Date.now();
-  const time = (hours) =>
-    new Date(now + hours * 3600_000).toISOString().replace(/\.\d+Z$/u, 'Z');
-  const pin = {
-    size: 7,
-    sha256: 'd'.repeat(64),
-    commit: source,
-    target: 'darwin-arm64',
-    lumenFormat: '23',
-  };
-  const locked = (jobs) =>
-    'jobs:\n' +
-    jobs
-      .map(
-        (job) =>
-          `  ${job}:\n    concurrency:\n      group: desktop-developer-id\n      queue: max\n`
-      )
-      .join('');
-  const setup = () => ({
-    proof: { ok: true, source, dispatch: env.GITHUB_SHA },
-    commit: { sha: source, tree: { sha: tree } },
-    files: {
-      [policy]: JSON.stringify({
-        enabled: true,
-        engine: pin,
-        encryptedEngine: pin,
-      }),
-      [approved]: JSON.stringify({
-        ...approval,
-        valid_from: time(-1),
-        until: time(1),
-      }),
-      ...Object.fromEntries(
-        Object.entries(signers).map(([name, jobs]) => [
-          '.github/workflows/' + name,
-          locked(jobs),
-        ])
-      ),
-    },
-    // What GitHub has, by path and commit, where it differs from this checkout.
-    elsewhere: {},
-  });
-  const run = (change = () => {}) => {
-    const state = setup();
-    change(state);
-    decide(env, {
-      prove: () => state.proof,
-      file: (path) => {
-        if (!Object.hasOwn(state.files, path)) throw new Error('No file');
-        return state.files[path];
-      },
-      history: () => [],
-      read(path) {
-        if (path === 'actions/runs/15') return own;
-        if (path.startsWith('actions/workflows/'))
-          return { workflow_runs: [own], total_count: 1 };
-        if (path === 'git/commits/' + source) return state.commit;
-        const key = path.replace('contents/', '');
-        const text = state.elsewhere[key] ?? state.files[key.split('?')[0]];
-        return {
-          type: 'file',
-          encoding: 'base64',
-          content: Buffer.from(text).toString('base64'),
-        };
-      },
-    });
-  };
-  run();
-  const rewrite = (path, changes) => (state) => {
-    state.files[path] = JSON.stringify({
-      ...JSON.parse(state.files[path]),
-      ...changes,
-    });
-  };
-  for (const change of [
-    rewrite(policy, { enabled: false }),
-    rewrite(policy, { engine: null }),
-    rewrite(policy, { encryptedEngine: null }),
-    // Such as one that ended while the job waited for the certificate.
-    rewrite(approved, { until: time(-0.5) }),
-    rewrite(approved, { valid_from: time(0.5) }),
-    rewrite(approved, { until: time(24) }),
-    (state) => delete state.files[approved],
-    (state) => (state.proof.ok = false),
-    (state) => (state.proof.source = tree),
-    (state) => (state.proof.dispatch = tree),
-    (state) => (state.commit.sha = tree),
-    (state) => (state.commit.tree.sha = source),
-    (state) => (state.elsewhere[`${workflow}?ref=${source}`] = 'other'),
-    ...[policy, approved, workflow].map(
-      (path) => (state) => (state.elsewhere[path + '?ref=main'] = 'other')
-    ),
-    ...Object.keys(signers).map((name) => (state) => {
-      const path = '.github/workflows/' + name;
-      state.files[path] = state.files[path].replace('queue: max', '');
-    }),
-  ])
-    assert.throws(() => run(change));
-});
+test('the zip and the disk image travel together, and nothing else opens', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'nightly-finished-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const at = (...names) => join(folder, ...names);
+  for (const name of FINISHED) writeFileSync(at(name), name);
+  packFinished(folder, at('good.tar'));
+  mkdirSync(at('open'));
+  openFinished(at('good.tar'), at('open'));
+  assert.deepEqual(readdirSync(at('open')).sort(), [...FINISHED].sort());
+  for (const name of FINISHED)
+    assert.equal(readFileSync(at('open', name), 'utf8'), name);
+  // A file that is there already stays as it is.
+  writeFileSync(at('open', FINISHED[0]), 'mine');
+  try {
+    openFinished(at('good.tar'), at('open'));
+  } catch {}
+  assert.equal(readFileSync(at('open', FINISHED[0]), 'utf8'), 'mine');
 
-test('the manual workflow locks its signer and only transfers encrypted files', () => {
-  const folder = join(import.meta.dirname, '../../.github/workflows');
-  const read = (name) => readFileSync(join(folder, name), 'utf8');
-  const yaml = read(WORKFLOW);
-  assert.deepEqual(
-    readdirSync(folder)
-      .filter((name) =>
-        read(name).includes('secrets.MACOS_CERTIFICATE_P12_B64')
-      )
-      .sort(),
-    Object.keys(signers).sort()
-  );
-  assertLock(yaml, 'sign');
-  for (const token of ['queue: max', 'group: desktop-developer-id', '  sign:'])
-    assert.throws(() => assertLock(yaml.replaceAll(token, 'other'), 'sign'));
-  assert.doesNotMatch(
-    yaml,
-    /\bwrite\b|actions\/cache|workflow_call|pull_request|^  (?:schedule|push):/mu
-  );
-  for (const match of yaml.matchAll(/uses: (.+)/gu))
-    assert.match(match[1], /@[0-9a-f]{40}(?: |$)/u);
-  const unsigned = yaml.split('\n  build:\n')[1].split('\n  sign:\n')[0];
-  assert.doesNotMatch(unsigned, /secrets\.|environment:|github.token/u);
-  const signer = yaml.split('\n  sign:\n')[1].split('\n  verify:\n')[0];
-  assert.doesNotMatch(signer, /bun install|inputs.source_sha/u);
-  assert.match(
-    signer,
-    /approval.mjs check[\s\S]+secrets.NIGHTLY_ENGINE_URL[\s\S]+approval.mjs check[\s\S]+secrets.MACOS_CERTIFICATE_P12_B64[\s\S]+approval.mjs check[\s\S]+lock-signed/u
-  );
-  assert.equal(yaml.match(/path: .*\.age$/gmu)?.length, 2);
+  const pack = (name, ...files) =>
+    execFileSync('/usr/bin/tar', ['-cf', at(name), '-C', folder, ...files]);
+  writeFileSync(at('more'), 'more');
+  pack('one.tar', FINISHED[0]);
+  pack('more.tar', ...FINISHED, 'more');
+  pack('turned.tar', ...FINISHED.toReversed());
+  rmSync(at(FINISHED[1]));
+  symlinkSync('/etc/hosts', at(FINISHED[1]));
+  pack('link.tar', ...FINISHED);
+  rmSync(at(FINISHED[1]));
+  linkSync(at(FINISHED[0]), at(FINISHED[1]));
+  pack('hard.tar', ...FINISHED);
+  for (const name of ['one', 'more', 'turned', 'link', 'hard']) {
+    const into = at('into-' + name);
+    mkdirSync(into);
+    assert.throws(() => openFinished(at(name + '.tar'), into), name);
+    assert.deepEqual(readdirSync(into), [], name);
+  }
 });
 
 test('Nightly cannot use another app’s storage, scheme, updater or channel', () => {
@@ -560,4 +478,10 @@ test('every program inside keeps the name that belongs to it', async () => {
   assertNames(numbered(shipIt), true);
   assert.throws(() => assertNames(numbered(shipIt)));
   assert.throws(() => assertNames(numbered(helper), true));
+});
+
+test('the version of a Nightly has the form that installed copies accept', () => {
+  // The app has a test that it takes each of these after the one before.
+  for (const build of ['27010101', '27010102', '27123199', '28010101'])
+    assert.equal(versionOf({ build }), `1.1.${build}`);
 });

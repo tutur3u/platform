@@ -30,8 +30,8 @@ from the store build itself, not from the downloaded file.
 | Released Flutter app alone | Unsent entries are created on the app's own screens. Flutter reads and keeps an unsent change of a signed-in person. One changed byte on the device fails the comparison. |
 | Flutter to React Native and back | Every Flutter file and keystore key is identical after the install, the first start, a restart and a sign-in. Then a higher-numbered Flutter build shows the entries, opens its stored session and still has the signed-in change. One job signs out of React Native before that, the other does not. |
 
-React Native must show the notice about kept data on every start, before and
-after sign-in, and the notice must say not to uninstall. Stand-in services on
+React Native must open without an uninstall warning before and after sign-in.
+Verify retained data by comparing files and keys. Stand-in services on
 the runner answer under the names in the app's settings. The whole emulator is
 fenced, so nothing reaches a real server, including name lookups.
 
@@ -49,7 +49,7 @@ higher-numbered Flutter app over each other on an iPhone simulator. It checks:
 - Every Flutter file, setting and keychain item is identical after the install,
   the first start, a restart and the way back. Both apps share one settings
   file, so each setting is compared on its own.
-- React Native shows the notice about kept data on both starts.
+- React Native reaches sign-in without an uninstall warning on both starts.
 - The later Flutter app still shows the unsent task and note.
 - The later Flutter app opens its account app from the stored session and keeps
   a note and a task that a signed-in person changed offline.

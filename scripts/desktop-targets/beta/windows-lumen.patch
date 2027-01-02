@@ -1,0 +1,921 @@
+diff --git a/apps/lumen/app/src/data/media.ts b/apps/lumen/app/src/data/media.ts
+index 3996d30a18022f2f7217e1885f716831a96ca92d..e8970657c0960efb16d0ebd25b525552d3e2bb19 100644
+--- a/apps/lumen/app/src/data/media.ts
++++ b/apps/lumen/app/src/data/media.ts
+@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
+ import { homedir, tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { LumenError } from '../errors';
++import { installedProgram } from '../system-programs';
+ import { askedKey } from '../generate/asked-key';
+ import { pinnedFetch, type Fetch } from '../net/pinned-fetch';
+ import { redactPieces, redactStoredText } from '../secrets/redact';
+@@ -44,15 +45,15 @@ function whisperModel() {
+ }
+ 
+ /** Whether speech can become words with what is on this computer. */
+-export const canHear = () => !workerEnvironment() && Boolean(Bun.which('ffmpeg') && Bun.which('whisper-cli') && whisperModel());
++export const canHear = () => !workerEnvironment() && Boolean(installedProgram('ffmpeg') && installedProgram('whisper-cli') && whisperModel());
+ 
+ async function localMedia(path: string, mime: string, signal: AbortSignal, locale: string) {
+   if (workerEnvironment()) return undefined;
+   if (mime.startsWith('image/')) {
+     return inTurn(async () => pictureWords(await Bun.file(path).bytes(), locale, signal), signal);
+   }
+-  const ffmpeg = Bun.which('ffmpeg');
+-  const whisper = Bun.which('whisper-cli');
++  const ffmpeg = installedProgram('ffmpeg');
++  const whisper = installedProgram('whisper-cli');
+   const model = whisperModel();
+   if (!ffmpeg || !whisper || !model) return undefined;
+   const scratch = await mkdtemp(join(tmpdir(), 'lumen-transcribe-'));
+diff --git a/apps/lumen/app/src/data/picture-run.ts b/apps/lumen/app/src/data/picture-run.ts
+index 81dfb6acece64e2d42f5a36a227515d42e969b69..26ea7b05715f3f3b3107d3af3175e022862125d6 100644
+--- a/apps/lumen/app/src/data/picture-run.ts
++++ b/apps/lumen/app/src/data/picture-run.ts
+@@ -1,6 +1,7 @@
+ import { workerEnvironment } from '../desktop/verified';
+ import { existsSync, readFileSync } from 'node:fs';
+ import { LumenError } from '../errors';
++import { installedProgram } from '../system-programs';
+ import { awakeTimeout } from './awake';
+ import { READY_PICTURE } from './ready-picture';
+ import { VISION_SCRIPT } from './vision-script';
+@@ -14,7 +15,7 @@ export const LATE = 'data_media_late';
+ export const UNREADY = 'data_media_unready';
+ 
+ /** The program on this computer that reads the words in pictures, or undefined when there is none. */
+-export const pictureReader = () => workerEnvironment() ? undefined : process.platform === 'darwin' && existsSync(OSASCRIPT) ? 'Apple Vision' : Bun.which('tesseract') ? 'Tesseract' : undefined;
++export const pictureReader = () => workerEnvironment() ? undefined : process.platform === 'darwin' && existsSync(OSASCRIPT) ? 'Apple Vision' : installedProgram('tesseract') ? 'Tesseract' : undefined;
+ 
+ /** Minimal: the programs get nothing of Lumen's environment, which can hold keys. The last one says where macOS keeps what it prepared. */
+ const environment = () => Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'PATH', 'TESSDATA_PREFIX', 'CFFIXED_USER_HOME'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
+diff --git a/apps/lumen/app/src/data/picture-words.ts b/apps/lumen/app/src/data/picture-words.ts
+index fc4a190910d9a2c98d12b4d858d571b5fb006a2b..413043935926507439284e791d9bcbe19537ff0a 100644
+--- a/apps/lumen/app/src/data/picture-words.ts
++++ b/apps/lumen/app/src/data/picture-words.ts
+@@ -1,5 +1,6 @@
+ import { pictureProblem } from '../chat-files/types';
+ import { LumenError } from '../errors';
++import { installedProgram } from '../system-programs';
+ import { redactStoredText } from '../secrets/redact';
+ import { awakeTimeout } from './awake';
+ import { LATE, pictureReader, readerReady, run, see, UNREADY } from './picture-run';
+@@ -103,7 +104,7 @@ export async function pictureWords(bytes: Uint8Array, locale?: string, signal?:
+   const whole = wholePicture(bytes);
+   let lines: string[];
+   if (reader === 'Tesseract') {
+-    const { output, ended, failed } = await run([Bun.which('tesseract')!, 'stdin', 'stdout', '-l', language === 'vi' ? 'vie+eng' : 'eng'], bytes, signal, limits);
++    const { output, ended, failed } = await run([installedProgram('tesseract')!, 'stdin', 'stdout', '-l', language === 'vi' ? 'vie+eng' : 'eng'], bytes, signal, limits);
+     if (ended || failed) throw new LumenError(whyEnded(ended), 502);
+     lines = output.trim() ? [output.trim()] : [];
+   } else {
+diff --git a/apps/lumen/app/src/desktop/open.ts b/apps/lumen/app/src/desktop/open.ts
+index cb14f7513d8ca4c6226dae60604020fd9528b883..df35bc9abb31354a2a275c491424f1f5ac6dc81a 100644
+--- a/apps/lumen/app/src/desktop/open.ts
++++ b/apps/lumen/app/src/desktop/open.ts
+@@ -17,9 +17,14 @@ export function browserCommand(page: string, platform: NodeJS.Platform) {
+   if (platform === 'darwin') return ['/usr/bin/open', page];
+   if (platform === 'win32') {
+     const data = Buffer.from(page).toString('base64');
+-    return [powershell(), ...encodedCommand(
+-      "Invoke-Item -LiteralPath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + data + "')))"
+-    )];
++    // Only .NET: no command, so PowerShell loads no module. The browser gets the file, never the session link.
++    return [powershell(), ...encodedCommand([
++      "$PSModuleAutoLoadingPreference = 'None'",
++      "$ErrorActionPreference = 'Stop'",
++      "$i = [System.Diagnostics.ProcessStartInfo]::new([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + data + "')))",
++      '$i.UseShellExecute = $true',
++      '[void][System.Diagnostics.Process]::Start($i)',
++    ].join('\n'))];
+   }
+   return ['xdg-open', page];
+ }
+diff --git a/apps/lumen/app/src/desktop/windows-runtime.ts b/apps/lumen/app/src/desktop/windows-runtime.ts
+index a2d5cec7deccfd7ce8845eed49bd6f196748ce50..de6fde176eabc2b7f9134d5f2189eb36f95c8984 100644
+--- a/apps/lumen/app/src/desktop/windows-runtime.ts
++++ b/apps/lumen/app/src/desktop/windows-runtime.ts
+@@ -1,9 +1,10 @@
+ import { realpathSync } from 'node:fs';
+ import { win32 } from 'node:path';
+ import { LumenError } from '../errors';
++import { windowsFolder } from '../system-programs';
+ 
+ export function powershell() {
+-  return win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
++  return win32.join(windowsFolder(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+ }
+ 
+ export function encodedCommand(script: string) {
+@@ -36,20 +37,47 @@ export const windowsProcess = processLookup(ask);
+ 
+ function lookUp(pid: number, run: (command: string[]) => ReturnType<Ask>) {
+   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0xffffffff) return null;
+-  const script = [
+-    "$ErrorActionPreference = 'Stop'",
+-    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId = ' + pid + '"',
+-    'if ($p) {',
+-    '  @{ executable = $p.ExecutablePath; command = $p.CommandLine;',
+-    "     startedAt = $p.CreationDate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) } | ConvertTo-Json -Compress",
+-    '}',
+-  ].join('\n');
++  const script = String.raw`$PSModuleAutoLoadingPreference = 'None'
++$env:PSModulePath = [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell', 'v1.0', 'Modules')
++$ErrorActionPreference = 'Stop'
++$search = [System.Management.ManagementObjectSearcher]::new("SELECT ExecutablePath,CommandLine,CreationDate FROM Win32_Process WHERE ProcessId = ${pid}")
++try {
++  $rows = $search.Get()
++  try {
++    foreach ($row in $rows) {
++      $created = [System.Management.ManagementDateTimeConverter]::ToDateTime($row.CreationDate)
++      $utc = $created.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
++      foreach ($value in @($row.ExecutablePath, $row.CommandLine, $utc)) {
++        if ($null -eq $value) { [Console]::WriteLine('AA==') }
++        else { [Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("1" + $value))) }
++      }
++    }
++  } finally { $rows.Dispose() }
++} finally { $search.Dispose() }`;
+   const result = run([powershell(), ...encodedCommand(script)]);
+-  if (!result.success) throw new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
+-  const text = result.stdout.toString().trim();
+-  if (!text) return null;
+-  return JSON.parse(text) as { executable: string | null; command: string | null; startedAt: string };
++  if (!result.success) throw lookupError();
++  const answer = result.stdout.toString();
++  if (answer === '') return null;
++  const fields = answer.replace(/\r?\n$/, '').split(/\r?\n/);
++  if (fields.length !== 3) throw lookupError();
++  const [executable, command, startedAt] = fields.map(decodeField);
++  if (!startedAt || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startedAt) ||
++      !Number.isFinite(Date.parse(startedAt)) || new Date(startedAt).toISOString() !== startedAt) throw lookupError();
++  return { executable: executable ?? null, command: command ?? null, startedAt };
++}
++
++function lookupError() {
++  return new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
++}
++
++// The zero byte means absent. A leading ASCII 1 marks a string, including an empty string.
++function decodeField(line: string) {
++  if (line === 'AA==') return null;
++  const bytes = Buffer.from(line, 'base64');
++  if (bytes[0] !== 49 || bytes.toString('base64') !== line) throw lookupError();
++  const value = bytes.subarray(1).toString('utf8');
++  if (!Buffer.from(value, 'utf8').equals(bytes.subarray(1))) throw lookupError();
++  return value;
+ }
+ 
+ // Accept only the simple, unambiguous argument forms produced by our launcher.
+diff --git a/apps/lumen/app/src/local-ai/runtime-install.ts b/apps/lumen/app/src/local-ai/runtime-install.ts
+index 9719a42e5cf1573a475485ef0f94c06a0ed0f711..fe1046ad920ab4b1da14be8129e2ca85f3b4260e 100644
+--- a/apps/lumen/app/src/local-ai/runtime-install.ts
++++ b/apps/lumen/app/src/local-ai/runtime-install.ts
+@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+ import { homedir, tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { LumenError } from '../errors';
++import { installedProgram } from '../system-programs';
+ import { isOffline, refuseOffline } from '../net/offline';
+ import { ensurePrivateDir } from '../paths';
+ import { MacLMStudio, type Run } from './mac-lm-studio';
+@@ -44,8 +45,8 @@ export class RuntimeSetup {
+   private executable(id: RuntimeId) {
+     const target = this.target(id);
+     // On macOS the download is an app, which the system opens as itself. No program from the data folder is started there.
+-    if (id === 'ollama') return Bun.which('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
+-    return Bun.which('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
++    if (id === 'ollama') return installedProgram('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
++    return installedProgram('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
+   }
+ 
+   private launchPath(id: RuntimeId) {
+diff --git a/apps/lumen/app/src/mind/picker.ts b/apps/lumen/app/src/mind/picker.ts
+index 4f61130bdb40930c00c5c938e421c46ef517517e..5729d4756ceea8ca4109762bef25dfd27af50000 100644
+--- a/apps/lumen/app/src/mind/picker.ts
++++ b/apps/lumen/app/src/mind/picker.ts
+@@ -1,4 +1,5 @@
+ import { LumenError } from '../errors';
++import { encodedCommand, powershell } from '../desktop/windows-runtime';
+ 
+ /** `any` is folders and zips in one window. Only a Mac has such a window. `place` is one folder, to put something into. */
+ export type PickKind = 'any' | 'folder' | 'zip' | 'place';
+@@ -70,11 +71,7 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
+     throw new LumenError('mind_no_picker');
+   }
+   if (process.platform === 'win32') {
+-    const dialog = kind === 'folder'
+-      ? '$d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'
+-      : '$d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = "Zip|*.zip"; $d.Multiselect = $true; if ($d.ShowDialog() -eq "OK") { $d.FileNames }';
+-    const { output, exit } = await run(['powershell.exe', '-NoProfile', '-STA', '-Command',
+-      `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; ${dialog}`]);
++    const { output, exit } = await run([powershell(), '-STA', ...encodedCommand(windowsDialog(kind))]);
+     if (exit !== 0) throw new LumenError('mind_no_picker');
+     return output.trim() ? lines(output) : null;
+   }
+@@ -84,3 +81,18 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
+   if (exit !== 0) throw new LumenError('mind_no_picker');
+   return lines(output);
+ };
++
++/** The window of Windows by .NET alone: no command, so PowerShell loads no module. One path per line. */
++export function windowsDialog(kind: 'zip' | 'folder') {
++  const dialog = kind === 'folder'
++    ? ['$d = [System.Windows.Forms.FolderBrowserDialog]::new()', 'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($d.SelectedPath) }']
++    : ['$d = [System.Windows.Forms.OpenFileDialog]::new()', "$d.Filter = 'Zip|*.zip'", '$d.Multiselect = $true',
++      'if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { foreach ($f in $d.FileNames) { [Console]::WriteLine($f) } }'];
++  return [
++    "$PSModuleAutoLoadingPreference = 'None'",
++    "$ErrorActionPreference = 'Stop'",
++    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
++    "[void][System.Reflection.Assembly]::Load('System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089')",
++    ...dialog,
++  ].join('\n');
++}
+diff --git a/apps/lumen/app/src/samples/save.ts b/apps/lumen/app/src/samples/save.ts
+index fa44fdc169d217bb8e95bfbc5e3579871e7e6c0a..83035ec285335279222882b69a4fa678546629b2 100644
+--- a/apps/lumen/app/src/samples/save.ts
++++ b/apps/lumen/app/src/samples/save.ts
+@@ -1,8 +1,9 @@
+ import { createHash } from 'node:crypto';
+ import { type BigIntStats, constants } from 'node:fs';
+ import { lstat, mkdir, open, realpath, rename, rmdir, stat, statfs, unlink } from 'node:fs/promises';
+-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
++import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+ import { LumenError } from '../errors';
++import { windowsFolder } from '../system-programs';
+ import type { FoundFile } from '../mind/files';
+ import { inside } from './catalog';
+ 
+@@ -187,6 +188,6 @@ export async function showSaved({ path, id }: SavedFolder, run: (command: string
+   const now = await lstat(path).catch(() => undefined);
+   if (!now?.isDirectory() || idOf(now) !== id) throw new LumenError('sample_saved_moved', 404);
+   // Explorer says 1 also when it worked.
+-  const exit = await run(platform === 'darwin' ? ['/usr/bin/open', '-R', path] : platform === 'win32' ? ['explorer.exe', `/select,${path}`] : ['xdg-open', path]).catch(() => -1);
++  const exit = await run(platform === 'darwin' ? ['/usr/bin/open', '-R', path] : platform === 'win32' ? [win32.join(windowsFolder(), 'explorer.exe'), `/select,${path}`] : ['xdg-open', path]).catch(() => -1);
+   if (exit !== 0 && platform !== 'win32') throw new LumenError('sample_show_failed', 500);
+ }
+diff --git a/apps/lumen/app/src/system-programs.ts b/apps/lumen/app/src/system-programs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a120a50c77c83f9905ee445ba124501c422da883
+--- /dev/null
++++ b/apps/lumen/app/src/system-programs.ts
+@@ -0,0 +1,60 @@
++import { statSync } from 'node:fs';
++import { win32 } from 'node:path';
++
++/** A Windows path that names its drive and starts at its root, such as C:\Tools. */
++export const isDrivePath = (path: string) => /^[A-Za-z]:\\/.test(path) && !/[\0"]/.test(path);
++
++/** A variable of the environment by its name in any letter case, as Windows treats them. */
++function variable(env: NodeJS.ProcessEnv, name: string) {
++  if (env[name] !== undefined) return env[name];
++  const key = Object.keys(env).find((one) => one.toLowerCase() === name.toLowerCase());
++  return key === undefined ? undefined : env[key];
++}
++
++/** Without a trailing backslash, except for a drive's root. */
++const folder = (path: string) => {
++  const clean = win32.normalize(path);
++  return clean.length > 3 ? clean.replace(/\\+$/, '') : clean;
++};
++
++/** Windows' own folder. Only a full path with its drive counts; anything else means the usual place. */
++export function windowsFolder(env: NodeJS.ProcessEnv = process.env) {
++  const given = variable(env, 'SystemRoot');
++  return given && isDrivePath(given) ? folder(given) : 'C:\\Windows';
++}
++
++const isFile = (path: string) => {
++  try {
++    return statSync(path).isFile();
++  } catch {
++    return false;
++  }
++};
++
++export type ProgramSearch = {
++  env?: NodeJS.ProcessEnv;
++  platform?: NodeJS.Platform;
++  cwd?: string;
++  exists?: (path: string) => boolean;
++};
++
++/**
++ * The full path of a program that the person installed, or null. On Windows only folders named in full in
++ * PATH count, never the current folder, and only the program itself with `.exe`. Elsewhere as before.
++ */
++export function installedProgram(name: string, { env = process.env, platform = process.platform, cwd, exists = isFile }: ProgramSearch = {}): string | null {
++  if (platform !== 'win32') return Bun.which(name) ?? null;
++  if (!/^[A-Za-z0-9][\w.-]*$/.test(name)) return null;
++  const file = name.toLowerCase().endsWith('.exe') ? name : `${name}.exe`;
++  const here = cwd ?? process.cwd();
++  const current = isDrivePath(here) ? folder(here).toLowerCase() : null;
++  for (const entry of (variable(env, 'PATH') ?? '').split(';')) {
++    const place = entry.trim().replace(/^"(.*)"$/, '$1').trim();
++    if (!isDrivePath(place)) continue;
++    const found = folder(place);
++    if (found.toLowerCase() === current) continue;
++    const path = win32.join(found, file);
++    if (exists(path)) return path;
++  }
++  return null;
++}
+diff --git a/apps/lumen/app/test/sample-save.test.ts b/apps/lumen/app/test/sample-save.test.ts
+index daf9c70ce9145d383f8c26d1e74f500f7e0b0954..2dbbf0040b350cf8bf3e8461dfcf7c8341c114a4 100644
+--- a/apps/lumen/app/test/sample-save.test.ts
++++ b/apps/lumen/app/test/sample-save.test.ts
+@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
+ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, type PathLike, writeFileSync } from 'node:fs';
+ import { rename } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+-import { join } from 'node:path';
++import { join, win32 } from 'node:path';
+ import { openApp } from '../src/app';
+ import type { FoundFile } from '../src/mind/files';
+ import type { Picker } from '../src/mind/picker';
+@@ -11,6 +11,7 @@ import { Samples } from '../src/samples/catalog';
+ import { folderName, type Marker, savePacks, showSaved } from '../src/samples/save';
+ import type { SampleSaved } from '../src/samples/types';
+ import { dispatch } from '../src/server/router';
++import { windowsFolder } from '../src/system-programs';
+ import { memoryKeychain, temporaryHome } from './helpers';
+ import { carries, GARDEN, samplePackOf } from './sample-pack';
+ 
+@@ -289,7 +290,7 @@ test('the folder is shown by the program of each system, as one argument', async
+   const { dev, ino } = lstatSync(path);
+   const run: string[][] = [];
+   for (const platform of ['darwin', 'win32', 'linux'] as const) await showSaved({ path, id: `${dev}:${ino}` }, async (command) => { run.push(command); return 0; }, platform);
+-  expect(run).toEqual([['/usr/bin/open', '-R', path], ['explorer.exe', `/select,${path}`], ['xdg-open', path]]);
++  expect(run).toEqual([['/usr/bin/open', '-R', path], [win32.join(windowsFolder(), 'explorer.exe'), `/select,${path}`], ['xdg-open', path]]);
+   await expect(showSaved({ path, id: `${dev}:${ino}` }, async () => 1, 'darwin')).rejects.toThrow('sample_show_failed');
+ });
+ 
+diff --git a/apps/lumen/app/test/system-programs.test.ts b/apps/lumen/app/test/system-programs.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b77884d48c87a3af4a27a3e4679ef3ba50afef3
+--- /dev/null
++++ b/apps/lumen/app/test/system-programs.test.ts
+@@ -0,0 +1,123 @@
++import { expect, test } from 'bun:test';
++import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join, win32 } from 'node:path';
++import { browserCommand } from '../src/desktop/open';
++import { powershell } from '../src/desktop/windows-runtime';
++import { windowsDialog } from '../src/mind/picker';
++import { showSaved } from '../src/samples/save';
++import { installedProgram, isDrivePath, windowsFolder } from '../src/system-programs';
++
++const windows = (PATH: string, files: string[], cwd = 'D:\\Work') =>
++  (name: string) => installedProgram(name, { platform: 'win32', env: { PATH }, cwd, exists: (path) => files.includes(path) });
++
++/** The script inside `-EncodedCommand`. */
++const script = (command: string[]) => Buffer.from(command[command.indexOf('-EncodedCommand') + 1]!, 'base64').toString('utf16le');
++/** Words of the form Verb-Noun, which PowerShell would look up as commands. */
++const commands = (text: string) => text.match(/(?<![\w$.[-])[A-Z][a-z]+-[A-Z][A-Za-z]+\b/g) ?? [];
++
++test('the Windows folder is taken only from a full path with its drive', () => {
++  expect(windowsFolder({ SystemRoot: 'E:\\Windows\\' })).toBe('E:\\Windows');
++  expect(windowsFolder({ SYSTEMROOT: 'E:\\Win' })).toBe('E:\\Win');
++  for (const SystemRoot of [undefined, '', 'Windows', 'C:Windows', '\\Windows', '/Windows', '\\\\server\\share\\Windows', '.\\Windows', 'C:\\Win"dows']) {
++    expect(windowsFolder({ SystemRoot })).toBe('C:\\Windows');
++  }
++  expect(isDrivePath('C:\\')).toBe(true);
++  expect(isDrivePath('C:/Tools')).toBe(false);
++});
++
++test('Windows programs are started by their full path', () => {
++  expect(powershell()).toBe(win32.join(windowsFolder(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'));
++  expect(browserCommand('C:\\Lumen\\open.html', 'win32')[0]).toBe(powershell());
++});
++
++test('a program is found only in folders named in full in PATH', () => {
++  const lms = 'C:\\Program Files\\LM Studio\\lms.exe';
++  expect(windows('"C:\\Program Files\\LM Studio"', [lms])('lms')).toBe(lms);
++  expect(windows('C:\\Tools\\;C:\\Program Files\\LM Studio', ['C:\\Tools\\lms.exe', lms])('lms')).toBe('C:\\Tools\\lms.exe');
++  expect(windows('C:\\', ['C:\\lms.exe'])('lms')).toBe('C:\\lms.exe');
++  expect(installedProgram('lms', { platform: 'win32', env: { Path: 'C:\\Tools' }, cwd: 'D:\\', exists: (path) => path === 'C:\\Tools\\lms.exe' })).toBe('C:\\Tools\\lms.exe');
++  // Entries that depend on the current drive or folder, and other computers, are passed over.
++  for (const entry of ['', '.', '.\\bin', 'tools', 'C:tools', '\\tools', '/tools', '\\\\server\\share', '//server/share', 'D:\\Work', 'd:\\work\\']) {
++    const found = ['lms.exe', 'bin\\lms.exe', 'tools\\lms.exe', 'C:tools\\lms.exe', '\\tools\\lms.exe', '/tools\\lms.exe',
++      '\\\\server\\share\\lms.exe', '//server/share\\lms.exe', 'D:\\Work\\lms.exe', '.\\bin\\lms.exe', 'C:\\Tools\\lms.exe'];
++    expect(windows(`${entry};"${entry}"`, found)('lms')).toBeNull();
++  }
++});
++
++test('only the program itself counts, never a script of the same name', () => {
++  expect(windows('C:\\Tools', ['C:\\Tools\\lms.cmd', 'C:\\Tools\\lms.bat', 'C:\\Tools\\lms'])('lms')).toBeNull();
++  expect(windows('C:\\Tools', ['C:\\Tools\\lms.exe'])('lms.exe')).toBe('C:\\Tools\\lms.exe');
++  for (const name of ['..\\lms', 'C:\\Tools\\lms', 'lms;calc', '']) expect(windows('C:\\Tools', ['C:\\Tools\\lms.exe'])(name)).toBeNull();
++});
++
++test('outside Windows a program is found as before', () => {
++  if (process.platform === 'win32') return;
++  for (const name of ['sh', 'no-such-program-here']) expect(installedProgram(name)).toBe(Bun.which(name) ?? null);
++});
++
++test('the browser page and the file windows of Windows use no PowerShell command', () => {
++  const opened = script(browserCommand('C:\\Lumen\\open.html', 'win32'));
++  for (const text of [opened, windowsDialog('folder'), windowsDialog('zip')]) {
++    expect(text.split('\n')[0]).toBe("$PSModuleAutoLoadingPreference = 'None'");
++    expect(commands(text)).toEqual([]);
++  }
++  expect(opened).toContain('UseShellExecute = $true');
++  expect(opened).not.toContain('C:\\Lumen');
++});
++
++test('a saved folder is shown by the Explorer of Windows', async () => {
++  const root = mkdtempSync(join(tmpdir(), 'lumen-show-'));
++  try {
++    const { lstatSync } = await import('node:fs');
++    const { dev, ino } = lstatSync(root);
++    const run: string[][] = [];
++    await showSaved({ path: root, id: `${dev}:${ino}` }, async (command) => { run.push(command); return 1; }, 'win32');
++    expect(run).toEqual([[win32.join(windowsFolder(), 'explorer.exe'), `/select,${root}`]]);
++  } finally {
++    rmSync(root, { recursive: true, force: true });
++  }
++});
++
++if (process.platform === 'win32') {
++  /** A small program that leaves a mark when it runs. */
++  const marker = (folder: string, name: string) => {
++    const source = join(folder, 'mark.ts');
++    writeFileSync(source, `require('node:fs').writeFileSync(${JSON.stringify(join(folder, 'ran'))}, '')`);
++    const built = Bun.spawnSync([process.execPath, 'build', '--compile', source, '--outfile', join(folder, name)], { stdout: 'ignore', stderr: 'ignore' });
++    if (!built.success || !existsSync(join(folder, name))) throw new Error('could not prepare the test program');
++  };
++
++  test('a program in the current folder or a relative PATH entry is never chosen', () => {
++    const folder = mkdtempSync(join(tmpdir(), 'lumen-programs-'));
++    try {
++      mkdirSync(join(folder, 'bin'));
++      for (const name of ['lms.exe', 'ollama.exe', 'tesseract.exe', 'ffmpeg.exe', 'whisper-cli.exe']) {
++        marker(folder, name);
++        copyFileSync(join(folder, name), join(folder, 'bin', name));
++      }
++      const env = { PATH: `.;bin;${process.env.SystemRoot ?? 'C:\\Windows'}\\System32` };
++      for (const name of ['lms', 'ollama', 'tesseract', 'ffmpeg', 'whisper-cli']) expect(installedProgram(name, { env, cwd: folder })).toBeNull();
++      // Placed in a folder named in full, the same program is found.
++      expect(installedProgram('lms', { env: { PATH: join(folder, 'bin') }, cwd: tmpdir() })).toBe(join(folder, 'bin', 'lms.exe'));
++      expect(existsSync(join(folder, 'ran'))).toBe(false);
++    } finally {
++      rmSync(folder, { recursive: true, force: true });
++    }
++  });
++
++  test('a program named like Explorer or PowerShell in the current folder is never started', async () => {
++    const folder = mkdtempSync(join(tmpdir(), 'lumen-programs-'));
++    try {
++      marker(folder, 'explorer.exe');
++      marker(folder, 'powershell.exe');
++      const started = Bun.spawnSync([powershell(), '-NoProfile', '-NonInteractive', '-Command', 'exit 0'], { cwd: folder });
++      expect(started.success).toBe(true);
++      const shown = Bun.spawn([win32.join(windowsFolder(), 'explorer.exe'), `/select,${folder}`], { cwd: folder });
++      await shown.exited;
++      expect(existsSync(join(folder, 'ran'))).toBe(false);
++    } finally {
++      rmSync(folder, { recursive: true, force: true });
++    }
++  });
++}
+diff --git a/apps/lumen/app/test/windows-process.test.ts b/apps/lumen/app/test/windows-process.test.ts
+index a22da539159be529386c5f5f0b54ec083088920b..50fa963261789622528e746b3b825d901c77d189 100644
+--- a/apps/lumen/app/test/windows-process.test.ts
++++ b/apps/lumen/app/test/windows-process.test.ts
+@@ -1,7 +1,31 @@
+ import { expect, test } from 'bun:test';
+-import { processLookup } from '../src/desktop/windows-runtime';
++import { findInstance, instanceRuntime } from '../src/cli-instance';
++import {
++  encodedCommand,
++  powershell,
++  processLookup,
++  windowsProcess,
++} from '../src/desktop/windows-runtime';
+ 
+-const found = { executable: 'C:\\Lumen\\lumen.exe', command: 'lumen.exe start', startedAt: '2026-01-02T03:04:05.678Z' };
++const found = {
++  executable: 'C:\\Lumen\\lumen.exe',
++  command: 'lumen.exe start',
++  startedAt: '2026-01-02T03:04:05.678Z',
++};
++
++function wire(row: {
++  executable: string | null;
++  command: string | null;
++  startedAt: string;
++}) {
++  return (
++    [row.executable, row.command, row.startedAt]
++      .map((value) =>
++        value === null ? 'AA==' : Buffer.from('1' + value).toString('base64')
++      )
++      .join('\r\n') + '\r\n'
++  );
++}
+ 
+ /** A Windows that gives these answers in turn: text, or null when it takes too long or fails. */
+ function windows(...answers: (string | null)[]) {
+@@ -16,7 +40,7 @@ function windows(...answers: (string | null)[]) {
+ }
+ 
+ test('the first answer of Windows may take 30 seconds, and later ones 8', () => {
+-  const { limits, lookup } = windows(JSON.stringify(found), JSON.stringify(found), JSON.stringify(found));
++  const { limits, lookup } = windows(wire(found), wire(found), wire(found));
+   expect(lookup(42)).toEqual(found);
+   expect(lookup(42)).toEqual(found);
+   expect(lookup(43)).toEqual(found);
+@@ -24,7 +48,14 @@ test('the first answer of Windows may take 30 seconds, and later ones 8', () =>
+ });
+ 
+ test('without an answer the process stays unidentified, and Lumen stops', () => {
+-  const { limits, lookup } = windows(null, null, '', JSON.stringify(found), null, JSON.stringify(found));
++  const { limits, lookup } = windows(
++    null,
++    null,
++    '',
++    wire(found),
++    null,
++    wire(found)
++  );
+   expect(() => lookup(42)).toThrow('Could not inspect the Windows process.');
+   // A failure is no answer, so the next try has as much time as the first. "No such process" is one.
+   expect(() => lookup(42)).toThrow('Could not inspect the Windows process.');
+@@ -39,6 +70,206 @@ test('without an answer the process stays unidentified, and Lumen stops', () =>
+ test('a damaged answer is an error, and an impossible number is never asked about', () => {
+   const { limits, lookup } = windows('{"executable":');
+   expect(() => lookup(42)).toThrow();
+-  for (const pid of [0, -1, 1.5, Number.NaN, 0x1_0000_0000]) expect(lookup(pid)).toBeNull();
++  for (const pid of [0, -1, 1.5, Number.NaN, 0x1_0000_0000])
++    expect(lookup(pid)).toBeNull();
+   expect(limits).toEqual([30_000]);
+ });
++
++test('process fields preserve text, line breaks, empty values and absent values', () => {
++  for (const row of [
++    { ...found, command: '"C:\\Thư mục\\ứng dụng.exe" start\r\n"ngày mai"' },
++    { ...found, executable: '', command: null },
++    { ...found, executable: null, command: '' },
++  ])
++    expect(windows(wire(row)).lookup(42)).toEqual(row);
++  for (const bad of [
++    wire(found) + '\n',
++    'Mf8=\n' + wire(found).split('\n').slice(1).join('\n'),
++    '!' + wire(found),
++    wire({ ...found, startedAt: '2026-02-30T12:00:00.000Z' }),
++  ]) {
++    expect(() => windows(bad).lookup(42)).toThrow('upgrade_pid_lookup');
++  }
++});
++
++test('a remaining live record needs a second lookup, a reused PID never matches', () => {
++  const live = { pid: 42, port: 8765, open: false, startedAt: found.startedAt };
++  for (const reused of [false, true]) {
++    const { lookup, limits } = windows(wire(found), wire(found));
++    let removed = false;
++    const result = findInstance('test', 'test', {
++      ...instanceRuntime,
++      read: () =>
++        reused ? { ...live, startedAt: '2025-01-01T00:00:00.000Z' } : live,
++      alive: () => true,
++      startedAt: (pid) => lookup(pid)?.startedAt ?? null,
++      matches: (pid) => lookup(pid)?.command === found.command,
++      remove: () => {
++        removed = true;
++      },
++    });
++    expect(removed).toBe(reused);
++    expect(result).toEqual(reused ? null : live);
++    expect(limits).toEqual(reused ? [30_000] : [30_000, 8_000]);
++  }
++});
++
++function captured(pid: number) {
++  let script = '';
++  processLookup((command) => {
++    script = Buffer.from(command.at(-1)!, 'base64').toString('utf16le');
++    return { success: true, stdout: '' };
++  })(pid);
++  return script;
++}
++
++if (process.platform === 'win32') {
++  const script = captured(process.pid);
++  const reference = (
++    pid: number
++  ) => `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"
++if (!$p) { exit 1 }
++@{ executable = $p.ExecutablePath; command = $p.CommandLine;
++   startedAt = $p.CreationDate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) } | ConvertTo-Json -Compress`;
++
++  function commands(text: string) {
++    const encoded = Buffer.from(text).toString('base64');
++    const parse = `$errors = $null
++$text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))
++$tree = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
++if ($errors.Count) { exit 1 }
++[Console]::WriteLine($tree.FindAll({param($node) $node -is [Management.Automation.Language.CommandAst]}, $true).Count)`;
++    const result = Bun.spawnSync([powershell(), ...encodedCommand(parse)], {
++      windowsHide: true,
++      timeout: 8000,
++      stdout: 'pipe',
++      stderr: 'ignore',
++    });
++    if (!result.success || !/^\d+$/.test(result.stdout.toString().trim()))
++      throw new Error('Parser check failed');
++    return Number(result.stdout.toString().trim());
++  }
++
++  test(
++    'startup parser baseline',
++    () => expect(commands(reference(process.pid))).toBeGreaterThan(0),
++    10_000
++  );
++  test(
++    'startup parser direct lookup',
++    () => expect(commands(script)).toBe(0),
++    10_000
++  );
++
++  function compareProcess(pid: number) {
++    const comparison = String.raw`$ErrorActionPreference = 'Stop'
++$env:PSModulePath = [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell', 'v1.0', 'Modules')
++[Console]::OutputEncoding = [Text.Encoding]::UTF8
++${reference(pid)}`;
++    const old = Bun.spawnSync([powershell(), ...encodedCommand(comparison)], {
++      windowsHide: true,
++      timeout: 30_000,
++      stdout: 'pipe',
++      stderr: 'ignore',
++    });
++    if (!old.success) throw new Error('Reference unavailable');
++    const current = windowsProcess(pid);
++    let same = false;
++    try {
++      const prior = JSON.parse(old.stdout.toString().replace(/^\uFEFF/, ''));
++      same =
++        !!current &&
++        current.startedAt === prior.startedAt &&
++        current.executable === prior.executable &&
++        current.command === prior.command;
++    } catch {
++      /* Keep process details out of the test output. */
++    }
++    expect(same).toBe(true);
++    return current?.command;
++  }
++
++  test('both clocks report the same UTC millisecond', () => {
++    compareProcess(process.pid);
++    expect(windowsProcess(0xffffffff) === null).toBe(true);
++  }, 75_000);
++
++  test('a Windows child preserves quoted multiline text and an empty argument', async () => {
++    const argument = 'Thư mục "ứng dụng"\r\nngày mai';
++    const child = Bun.spawn(
++      [
++        process.execPath,
++        '--no-env-file',
++        '-e',
++        "if(process.argv.at(-1)!=='' || process.argv.at(-2)!==process.env.EXPECTED_ARGUMENT) process.exit(1); console.log('ready'); setTimeout(()=>{},65000)",
++        '--',
++        argument,
++        '',
++      ],
++      {
++        env: { ...process.env, EXPECTED_ARGUMENT: argument },
++        stdin: 'ignore',
++        stdout: 'pipe',
++        stderr: 'ignore',
++        windowsHide: true,
++      }
++    );
++    try {
++      const reader = child.stdout.getReader();
++      const { value } = await reader.read();
++      reader.releaseLock();
++      if (!value || Buffer.from(value).toString().trim() !== 'ready')
++        throw new Error('Unexpected child arguments');
++      const command = compareProcess(child.pid);
++      expect(
++        !!command &&
++          command.includes('Thư mục') &&
++          command.includes('\r\nngày mai') &&
++          command.includes('"')
++      ).toBe(true);
++    } finally {
++      if (child.exitCode === null) child.kill();
++      await child.exited;
++    }
++  }, 75_000);
++
++  test('live record requires two process reads with the second budget', () => {
++    const limits: number[] = [];
++    const lookup = processLookup((command, timeout) => {
++      limits.push(timeout);
++      return Bun.spawnSync(command, {
++        windowsHide: true,
++        timeout,
++        stdout: 'pipe',
++        stderr: 'ignore',
++      });
++    });
++    const record = {
++      pid: process.pid,
++      port: 8765,
++      open: false,
++      startedAt: windowsProcess(process.pid)?.startedAt,
++    };
++    if (!record.startedAt) throw new Error('Missing process time');
++    const live = { ...record, startedAt: record.startedAt };
++    const result = findInstance('test', 'test', {
++      ...instanceRuntime,
++      read: () => live,
++      startedAt: (pid) => lookup(pid)?.startedAt ?? null,
++      matches: (pid) => {
++        const identity = lookup(pid);
++        return (
++          !!identity?.executable &&
++          identity.executable.toLowerCase() ===
++            process.execPath.toLowerCase() &&
++          !!identity.command
++        );
++      },
++      remove: () => {
++        throw new Error('Unexpected removal');
++      },
++    });
++    expect(result?.pid).toBe(process.pid);
++    expect(limits).toEqual([30_000, 8_000]);
++  }, 75_000);
++}
+diff --git a/apps/desktop/app/pages/src/desktop/windows-runtime.ts b/apps/desktop/app/pages/src/desktop/windows-runtime.ts
+index a2d5cec7deccfd7ce8845eed49bd6f196748ce50..de6fde176eabc2b7f9134d5f2189eb36f95c8984 100644
+--- a/apps/desktop/app/pages/src/desktop/windows-runtime.ts
++++ b/apps/desktop/app/pages/src/desktop/windows-runtime.ts
+@@ -1,9 +1,10 @@
+ import { realpathSync } from 'node:fs';
+ import { win32 } from 'node:path';
+ import { LumenError } from '../errors';
++import { windowsFolder } from '../system-programs';
+ 
+ export function powershell() {
+-  return win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
++  return win32.join(windowsFolder(), 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+ }
+ 
+ export function encodedCommand(script: string) {
+@@ -36,20 +37,47 @@ export const windowsProcess = processLookup(ask);
+ 
+ function lookUp(pid: number, run: (command: string[]) => ReturnType<Ask>) {
+   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0xffffffff) return null;
+-  const script = [
+-    "$ErrorActionPreference = 'Stop'",
+-    '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+-    '$p = Get-CimInstance Win32_Process -Filter "ProcessId = ' + pid + '"',
+-    'if ($p) {',
+-    '  @{ executable = $p.ExecutablePath; command = $p.CommandLine;',
+-    "     startedAt = $p.CreationDate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture) } | ConvertTo-Json -Compress",
+-    '}',
+-  ].join('\n');
++  const script = String.raw`$PSModuleAutoLoadingPreference = 'None'
++$env:PSModulePath = [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell', 'v1.0', 'Modules')
++$ErrorActionPreference = 'Stop'
++$search = [System.Management.ManagementObjectSearcher]::new("SELECT ExecutablePath,CommandLine,CreationDate FROM Win32_Process WHERE ProcessId = ${pid}")
++try {
++  $rows = $search.Get()
++  try {
++    foreach ($row in $rows) {
++      $created = [System.Management.ManagementDateTimeConverter]::ToDateTime($row.CreationDate)
++      $utc = $created.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
++      foreach ($value in @($row.ExecutablePath, $row.CommandLine, $utc)) {
++        if ($null -eq $value) { [Console]::WriteLine('AA==') }
++        else { [Console]::WriteLine([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("1" + $value))) }
++      }
++    }
++  } finally { $rows.Dispose() }
++} finally { $search.Dispose() }`;
+   const result = run([powershell(), ...encodedCommand(script)]);
+-  if (!result.success) throw new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
+-  const text = result.stdout.toString().trim();
+-  if (!text) return null;
+-  return JSON.parse(text) as { executable: string | null; command: string | null; startedAt: string };
++  if (!result.success) throw lookupError();
++  const answer = result.stdout.toString();
++  if (answer === '') return null;
++  const fields = answer.replace(/\r?\n$/, '').split(/\r?\n/);
++  if (fields.length !== 3) throw lookupError();
++  const [executable, command, startedAt] = fields.map(decodeField);
++  if (!startedAt || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startedAt) ||
++      !Number.isFinite(Date.parse(startedAt)) || new Date(startedAt).toISOString() !== startedAt) throw lookupError();
++  return { executable: executable ?? null, command: command ?? null, startedAt };
++}
++
++function lookupError() {
++  return new LumenError('upgrade_pid_lookup', 500, 'Could not inspect the Windows process.');
++}
++
++// The zero byte means absent. A leading ASCII 1 marks a string, including an empty string.
++function decodeField(line: string) {
++  if (line === 'AA==') return null;
++  const bytes = Buffer.from(line, 'base64');
++  if (bytes[0] !== 49 || bytes.toString('base64') !== line) throw lookupError();
++  const value = bytes.subarray(1).toString('utf8');
++  if (!Buffer.from(value, 'utf8').equals(bytes.subarray(1))) throw lookupError();
++  return value;
+ }
+ 
+ // Accept only the simple, unambiguous argument forms produced by our launcher.
+diff --git a/apps/desktop/app/pages/src/local-ai/runtime-install.ts b/apps/desktop/app/pages/src/local-ai/runtime-install.ts
+index a798c2b91540f843be3a18ba3d5c63bcef1411e2..f198cb36387d4a5a47ef8dbf5201f5d2c61964d1 100644
+--- a/apps/desktop/app/pages/src/local-ai/runtime-install.ts
++++ b/apps/desktop/app/pages/src/local-ai/runtime-install.ts
+@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+ import { homedir, tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { LumenError } from '../errors';
++import { installedProgram } from '../system-programs';
+ import { ensurePrivateDir } from '../paths';
+ import { MacLMStudio, type Run } from './mac-lm-studio';
+ import { downloadVerified } from './download';
+@@ -40,8 +41,8 @@ export class RuntimeSetup {
+   private executable(id: RuntimeId) {
+     const target = this.target(id);
+     // On macOS the download is an app, which the system opens as itself. No program from the data folder is started there.
+-    if (id === 'ollama') return Bun.which('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
+-    return Bun.which('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
++    if (id === 'ollama') return installedProgram('ollama') ?? (process.platform !== 'darwin' && target ? join(target, 'bin', 'ollama') : undefined);
++    return installedProgram('lms') ?? join(homedir(), '.lmstudio', 'bin', process.platform === 'win32' ? 'lms.exe' : 'lms');
+   }
+ 
+   private launchPath(id: RuntimeId) {
+diff --git a/apps/desktop/app/pages/src/system-programs.ts b/apps/desktop/app/pages/src/system-programs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a120a50c77c83f9905ee445ba124501c422da883
+--- /dev/null
++++ b/apps/desktop/app/pages/src/system-programs.ts
+@@ -0,0 +1,60 @@
++import { statSync } from 'node:fs';
++import { win32 } from 'node:path';
++
++/** A Windows path that names its drive and starts at its root, such as C:\Tools. */
++export const isDrivePath = (path: string) => /^[A-Za-z]:\\/.test(path) && !/[\0"]/.test(path);
++
++/** A variable of the environment by its name in any letter case, as Windows treats them. */
++function variable(env: NodeJS.ProcessEnv, name: string) {
++  if (env[name] !== undefined) return env[name];
++  const key = Object.keys(env).find((one) => one.toLowerCase() === name.toLowerCase());
++  return key === undefined ? undefined : env[key];
++}
++
++/** Without a trailing backslash, except for a drive's root. */
++const folder = (path: string) => {
++  const clean = win32.normalize(path);
++  return clean.length > 3 ? clean.replace(/\\+$/, '') : clean;
++};
++
++/** Windows' own folder. Only a full path with its drive counts; anything else means the usual place. */
++export function windowsFolder(env: NodeJS.ProcessEnv = process.env) {
++  const given = variable(env, 'SystemRoot');
++  return given && isDrivePath(given) ? folder(given) : 'C:\\Windows';
++}
++
++const isFile = (path: string) => {
++  try {
++    return statSync(path).isFile();
++  } catch {
++    return false;
++  }
++};
++
++export type ProgramSearch = {
++  env?: NodeJS.ProcessEnv;
++  platform?: NodeJS.Platform;
++  cwd?: string;
++  exists?: (path: string) => boolean;
++};
++
++/**
++ * The full path of a program that the person installed, or null. On Windows only folders named in full in
++ * PATH count, never the current folder, and only the program itself with `.exe`. Elsewhere as before.
++ */
++export function installedProgram(name: string, { env = process.env, platform = process.platform, cwd, exists = isFile }: ProgramSearch = {}): string | null {
++  if (platform !== 'win32') return Bun.which(name) ?? null;
++  if (!/^[A-Za-z0-9][\w.-]*$/.test(name)) return null;
++  const file = name.toLowerCase().endsWith('.exe') ? name : `${name}.exe`;
++  const here = cwd ?? process.cwd();
++  const current = isDrivePath(here) ? folder(here).toLowerCase() : null;
++  for (const entry of (variable(env, 'PATH') ?? '').split(';')) {
++    const place = entry.trim().replace(/^"(.*)"$/, '$1').trim();
++    if (!isDrivePath(place)) continue;
++    const found = folder(place);
++    if (found.toLowerCase() === current) continue;
++    const path = win32.join(found, file);
++    if (exists(path)) return path;
++  }
++  return null;
++}

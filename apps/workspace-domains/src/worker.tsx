@@ -6,6 +6,7 @@ import {
   notFoundHtml,
   securityHeaders,
   TEXT_CONTENT_TYPE,
+  unavailableHtml,
 } from './html';
 import {
   type CacheLike,
@@ -51,6 +52,13 @@ function respond(
   return new Response(method === 'HEAD' ? null : body, { headers, status });
 }
 
+function respondUnavailable(method: string): Response {
+  return respond(unavailableHtml(), 503, HTML_CONTENT_TYPE, method, {
+    'Cache-Control': 'no-store',
+    'Retry-After': '30',
+  });
+}
+
 /**
  * Published site content from apps/web's edge-only site endpoint. Only
  * resolver-backed hosts have one; static bootstrap hosts get the landing page.
@@ -61,7 +69,7 @@ async function loadSite(
   env: Env,
   cache: CacheLike | null,
   waitUntil: (promise: Promise<unknown>) => void
-): Promise<DeliveryPayload | null> {
+): Promise<DeliveryPayload | 'unavailable' | null> {
   const secret = env.WORKSPACE_DOMAINS_EDGE_SECRET;
   if (!secret || workspace.source !== 'resolver' || !workspace.siteAvailable) {
     return null;
@@ -91,7 +99,9 @@ async function loadSite(
   } catch {
     return null;
   }
-  // Failures fall back to the landing page without caching.
+  // Web cannot tell what the site holds, so a landing page would be wrong.
+  if (response.status === 503) return 'unavailable';
+  // Other failures fall back to the landing page without caching.
   if (response.status !== 200 && response.status !== 404) return null;
   const body = response.ok ? await response.json().catch(() => null) : null;
   const payload = isDeliveryPayload(body) ? body : null;
@@ -145,6 +155,7 @@ export function createHandler(deps: HandlerDeps) {
 
     const cache = await Promise.resolve(deps.cache()).catch(() => null);
     const workspace = await resolveHost(host, env, cache, waitUntil);
+    if (workspace === 'unavailable') return respondUnavailable(method);
     if (!workspace) {
       return respond(notFoundHtml(), 404, HTML_CONTENT_TYPE, method, {
         'Cache-Control': 'no-store',
@@ -162,6 +173,7 @@ export function createHandler(deps: HandlerDeps) {
     }
 
     const payload = await loadSite(host, workspace, env, cache, waitUntil);
+    if (payload === 'unavailable') return respondUnavailable(method);
     if (!payload) {
       if (url.pathname !== '/') {
         return respond(notFoundHtml(), 404, HTML_CONTENT_TYPE, method, {

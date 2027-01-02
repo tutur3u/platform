@@ -12,6 +12,10 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_NAME_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import {
+  refuseSetupDeleteWithInvoices,
+  setupDeleteRefusedByDatabase,
+} from '@/lib/inventory-setup-usage';
 
 const UnitUpdateSchema = z.object({
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH).optional(),
@@ -134,6 +138,13 @@ export async function DELETE(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Unit not found' }, { status: 404 });
   }
 
+  const usedByInvoice = await refuseSetupDeleteWithInvoices(
+    sbAdmin,
+    'unit',
+    unitId
+  );
+  if (usedByInvoice) return usedByInvoice;
+
   const { data: linkedProducts, error: linkedProductsError } = await inventory
     .from('inventory_products')
     .select('product_id')
@@ -150,7 +161,10 @@ export async function DELETE(req: Request, { params }: Params) {
 
   if ((linkedProducts ?? []).length > 0) {
     return NextResponse.json(
-      { message: 'Cannot delete unit while products are assigned to it' },
+      {
+        code: 'UNIT_HAS_PRODUCTS',
+        message: 'Cannot delete unit while products are assigned to it',
+      },
       { status: 409 }
     );
   }
@@ -162,6 +176,8 @@ export async function DELETE(req: Request, { params }: Params) {
     .eq('ws_id', wsId);
 
   if (error) {
+    const refused = setupDeleteRefusedByDatabase('unit', error);
+    if (refused) return refused;
     console.error('Error deleting product unit', error);
     return NextResponse.json(
       { message: 'Error deleting product unit' },

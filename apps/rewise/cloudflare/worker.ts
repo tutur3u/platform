@@ -4,6 +4,7 @@ import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import { assertRequiredSecrets } from './required-secrets';
 import { configureRewiseAbuseGuard } from '../src/runtime/abuse-guard';
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
+import { isLocalDevServer } from '@tuturuuu/start-bridge/dev-server';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
 import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
@@ -77,7 +78,7 @@ export default {
     async (request: Request, env: RewiseEnvironment, ctx: WorkerContext) => {
       let response: Response;
       try {
-        assertRequiredSecrets(env);
+        if (!isLocalDevServer()) assertRequiredSecrets(env);
         configureRewiseAbuseGuard(env);
         response = await (await handler)(request, env, ctx);
       } catch (error) {

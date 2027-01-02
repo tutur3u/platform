@@ -14,6 +14,7 @@ import {
 } from '@/lib/external-projects/delivery-edge-cache';
 import {
   bindingFromDeliveryState,
+  DeliveryStateUnavailableError,
   isDeliveryStateMissing,
   readDeliveryState,
 } from '@/lib/external-projects/delivery-state';
@@ -28,6 +29,12 @@ const privateHeaders = {
   'Cache-Control': EXTERNAL_PROJECT_PRIVATE_CACHE_CONTROL,
   'Vercel-CDN-Cache-Control': 'no-store',
 };
+
+const deliveryUnavailable = () =>
+  NextResponse.json(
+    { error: 'External project delivery is temporarily unavailable' },
+    { headers: { ...privateHeaders, 'Retry-After': '30' }, status: 503 }
+  );
 
 const deliveryEdgeCache = createDeliveryEdgeCache({
   getCache: resolveDefaultEdgeCache,
@@ -103,7 +110,11 @@ export async function GET(
           )
         );
       } catch (error) {
-        if (!isDeliveryStateMissing(error)) throw error;
+        if (!(error instanceof DeliveryStateUnavailableError)) throw error;
+        if (!isDeliveryStateMissing(error)) {
+          console.error('Could not read an external project state', error);
+          return deliveryUnavailable();
+        }
       }
     }
 
@@ -111,7 +122,13 @@ export async function GET(
     const binding = await resolveWorkspaceExternalProjectBinding(
       resolvedWsId,
       admin
-    );
+    ).catch((error: unknown) => {
+      console.error('Could not read an external project binding', error);
+      return null;
+    });
+    if (!binding) {
+      return deliveryUnavailable();
+    }
 
     if (!binding.enabled || !binding.canonical_project) {
       return NextResponse.json(

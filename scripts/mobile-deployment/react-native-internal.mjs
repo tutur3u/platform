@@ -31,8 +31,8 @@ export function requireDispatch(env, mainHead) {
 
 /**
  * Lists every item or fails. A page without data, or another total than Apple
- * reports, could hide a group or a tester. Errors name no Apple ID, because the
- * log is public.
+ * reports, could hide a group. Errors name no Apple ID, because the log is
+ * public.
  */
 async function listComplete(apple, path) {
   let total;
@@ -66,8 +66,8 @@ async function listComplete(apple, path) {
  *
  * A group that receives every build gets it from the upload itself, so nothing
  * can be held back afterwards. Only `automatic` allows such a group: it names
- * the approved group and its approved number of testers. The result then also
- * holds the tester IDs, to compare two readings.
+ * the approved one. App Store Connect decides who belongs to a group, and lets
+ * only members of the team into an internal one.
  */
 export async function requireGroup(apple, appId, groupId, automatic) {
   assert.match(groupId ?? '', /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
@@ -115,25 +115,6 @@ export async function requireGroup(apple, appId, groupId, automatic) {
         group.id !== groupId && group.attributes.hasAccessToAllBuilds !== false
     ),
     'Another group could receive every upload'
-  );
-  if (automatic) {
-    // Counting needs no name or address, so none is requested.
-    const testers = await listComplete(
-      apple,
-      `/v1/betaGroups/${groupId}/betaTesters?fields[betaTesters]=inviteType&limit=200`
-    );
-    assert.equal(
-      testers.length,
-      automatic.testers,
-      'The approved TestFlight group has another number of testers'
-    );
-    return { ...selected, testers: testers.map(({ id }) => id).sort() };
-  }
-  const testers = await apple(`/v1/betaGroups/${groupId}/betaTesters?limit=1`);
-  assert.equal(
-    testers.data?.length,
-    1,
-    'No internal tester in the selected group'
   );
   return selected;
 }
@@ -184,7 +165,7 @@ export async function publishIos({
   // Only callers whose number belongs to one commit may do that.
   const uploaded = Boolean(await findBuild(apple, appId, number));
   assert(resume || !uploaded, 'Use a fresh TestFlight build number');
-  let testers;
+  const requireAudience = () => requireGroup(apple, appId, groupId, automatic);
   if (!uploaded) await requireAudience();
   recheck();
   // The last reading before the upload: an automatic group has the build from
@@ -201,16 +182,6 @@ export async function publishIos({
     );
   }
   return uploaded ? 'already-present' : 'uploaded';
-
-  async function requireAudience() {
-    const group = await requireGroup(apple, appId, groupId, automatic);
-    testers ??= group.testers;
-    assert(
-      String(group.testers) === String(testers),
-      'The testers of the approved TestFlight group changed during this run'
-    );
-    return group;
-  }
 
   async function confirmDelivery() {
     let assigned = false;

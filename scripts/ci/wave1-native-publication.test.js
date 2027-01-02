@@ -485,6 +485,7 @@ for (const publicServing of ['workers.dev', 'preview']) {
 test('Calendar publishes only the explicit custom staging host from its sealed profile', async (t) => {
   const p = await publisher(t, 'calendar');
   await p.run();
+  assert.deepEqual(p.state.settingsReadVersions, [oldId, newId]);
   assert.equal(p.state.writes, 1);
   assert.equal(p.getLedger().entries[0].state, 'activated');
   const receipt = JSON.parse(

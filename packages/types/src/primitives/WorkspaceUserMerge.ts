@@ -13,6 +13,8 @@ export interface DuplicateUser {
   isLinked: boolean;
   linkedPlatformUserId: string | null;
   createdAt: string;
+  /** How many people name this user as the person who referred them */
+  referralCount?: number;
 }
 
 /**

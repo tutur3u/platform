@@ -40,10 +40,28 @@ function describeObservability(actual) {
     : `enabled=${typeof enabled === 'boolean' ? enabled : 'missing or invalid'}, head_sampling_rate=${Number.isFinite(rate) ? rate : 'missing or invalid'}`;
 }
 
-function observabilityMatches(actual, expected) {
+function isEmptyList(value) {
+  return value == null || (Array.isArray(value) && value.length === 0);
+}
+
+function scriptSettingsMatch(settings, expected) {
+  const actual = settings?.observability;
   return (
     actual?.enabled === expected.enabled &&
-    actual?.head_sampling_rate === expected.head_sampling_rate
+    actual?.head_sampling_rate === expected.head_sampling_rate &&
+    (expected.redact_query_string === undefined ||
+      actual.redact_query_string === expected.redact_query_string) &&
+    (!expected.logs ||
+      (actual.logs?.enabled === expected.logs.enabled &&
+        actual.logs?.head_sampling_rate === expected.logs.head_sampling_rate &&
+        actual.logs?.invocation_logs === expected.logs.invocation_logs)) &&
+    (!expected.traces || actual.traces?.enabled === expected.traces.enabled) &&
+    (expected.redact_query_string !== true ||
+      (isEmptyList(actual.logs?.destinations) &&
+        isEmptyList(actual.traces?.destinations) &&
+        (settings.logpush == null || settings.logpush === false) &&
+        isEmptyList(settings.tail_consumers) &&
+        isEmptyList(settings.streaming_tail_consumers)))
   );
 }
 
@@ -55,8 +73,7 @@ export class ScriptObservabilityPreflightError extends Error {
   constructor(worker, detail) {
     super(
       `${worker} live script settings differ from the release profile before deploy (${detail}). Nothing was deployed.` +
-        ' Production publication never changes script settings, so the post-activation check would fail with the' +
-        ' new version already serving.' +
+        ' The release requires matching script settings before deployment.' +
         ' Apply a release-authority-ACKed settings PATCH, then dispatch the release again.'
     );
     this.name = 'ScriptObservabilityPreflightError';
@@ -68,7 +85,7 @@ export class ScriptObservabilityPreflightError extends Error {
 /**
  * Preflight check on one script-settings read (the provider result, already
  * success-checked). Refuses before any write when live observability differs
- * from the release profile: publication never writes script settings.
+ * from the release profile.
  */
 export function assertLiveObservabilityBeforeDeploy({
   worker,
@@ -76,10 +93,15 @@ export function assertLiveObservabilityBeforeDeploy({
   settings,
 }) {
   const actual = settings?.observability;
-  if (observabilityMatches(actual, expected)) return;
+  if (scriptSettingsMatch(settings, expected)) return;
   throw new ScriptObservabilityPreflightError(
     worker,
-    `expected enabled=${expected.enabled}, head_sampling_rate=${expected.head_sampling_rate}; observed ${describeObservability(actual)}`
+    `expected enabled=${expected.enabled}, head_sampling_rate=${expected.head_sampling_rate}; observed ${describeObservability(actual)}` +
+      (expected.logs &&
+      actual?.enabled === expected.enabled &&
+      actual?.head_sampling_rate === expected.head_sampling_rate
+        ? '; check invocation logs, query redaction, traces and log exports'
+        : '')
   );
 }
 
@@ -110,7 +132,7 @@ export async function waitForScriptObservability({
       if (response?.success === true) {
         const actual = response.result?.observability;
         lastObserved = describeObservability(actual);
-        if (observabilityMatches(actual, expected)) return;
+        if (scriptSettingsMatch(response.result, expected)) return;
       } else lastObserved = 'read returned success=false';
     } catch (error) {
       if (pollSignal.aborted) break;

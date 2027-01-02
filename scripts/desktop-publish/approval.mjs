@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
+import { OLDER, PUBLIC, RELEASE } from '../desktop-stable/contract.mjs';
 
 export const digest = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
@@ -21,7 +21,8 @@ assert.equal(
 );
 export const keys = [
   'current/latest.json',
-  ...['1.0.0', '1.0.3'].flatMap((v) =>
+  'native/releases.json',
+  ...Object.keys(OLDER).flatMap((v) =>
     ['dmg', 'zip'].map((ext) => 'fixed/' + v + '/Tuturuuu-macos-arm64.' + ext)
   ),
   ...sources.map((f) => 'fixed/1.1.0/' + f.name),
@@ -94,8 +95,8 @@ export function decision(text, request, now) {
     source_completed_at,
   } = value;
   const allowed = [
-    'fixed/1.1.0/Tuturuuu-macos-arm64.dmg',
-    'fixed/1.1.0/Tuturuuu-macos-arm64.zip',
+    `fixed/${RELEASE.version}/Tuturuuu-macos-arm64.dmg`,
+    `fixed/${RELEASE.version}/Tuturuuu-macos-arm64.zip`,
   ];
   assert.deepEqual(
     value.keys,
@@ -109,7 +110,7 @@ export function decision(text, request, now) {
     ...common,
     ...(request.checked_run && { checked_run: request.checked_run }),
     keys: value.keys,
-    previous_version: '1.0.0',
+    previous_version: '1.1.0',
     source_completed_at,
     dispatch_sha,
     signing_sha,

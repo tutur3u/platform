@@ -5,6 +5,11 @@ import {
   WORKSPACE_LAST_MANAGER,
 } from './team-member-removal';
 
+const seat = vi.hoisted(() => vi.fn());
+vi.mock('@tuturuuu/apis/members/member-seat', () => ({
+  revokeSeatFromMember: seat,
+}));
+
 const WS = 'workspace-1';
 const CREATOR = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '22222222-2222-4222-8222-222222222222';
@@ -144,6 +149,7 @@ describe('removing a CMS team member', () => {
 
   it('removes another member through the guarded function, then their invitation in this workspace only', async () => {
     for (const data of ['removed', 'not_found']) {
+      seat.mockClear();
       const { access, deletes, rpcCalls } = createAccess(undefined, {
         data,
         error: null,
@@ -156,6 +162,10 @@ describe('removing a CMS team member', () => {
         workspace_deleted: false,
       });
       expect(rpcCalls).toEqual([guardedCall(MEMBER)]);
+      // Only somebody who was a member can hold a seat.
+      expect(seat.mock.calls.map((args) => args.slice(2))).toEqual(
+        data === 'removed' ? [[WS, MEMBER]] : []
+      );
       expect(deletes()).toEqual([
         {
           filters: [

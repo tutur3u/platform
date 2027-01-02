@@ -93,7 +93,16 @@ function within(
 function shortOf({ at, value }: Snapshot): Snapshot | null {
   if (!('rows' in value)) return null;
   const rows = value.rows.map(({ fields, ...row }): Row => {
-    const { description: _long, ...short } = fields;
+    // A saved task may show its code. Ask again for owner and triage data.
+    const {
+      description: _long,
+      fleetOwner: _owner,
+      fleetBlocked: _blocked,
+      fleetNeeds: _needs,
+      fleetState: _state,
+      fleetUpdated: _updated,
+      ...short
+    } = fields;
     return { ...row, fields: short, seen: '' };
   });
   return { at, value: { rows, next: value.next } };
@@ -233,7 +242,11 @@ export class LastReads {
           this.clear(scope.person, scope.word);
         if (answer.is === 'gone' || answer.why === 'no-access')
           this.#changed(scope.person, true);
-      } else if (answer.is === 'here' && !visit.replaced) {
+      } else if (
+        answer.is === 'here' &&
+        !visit.replaced &&
+        remembers(scope.app, question)
+      ) {
         this.#put(visit, { at: Date.now(), value: answer.value });
         this.#changed(scope.person, false);
       }

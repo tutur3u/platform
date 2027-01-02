@@ -277,6 +277,32 @@ describe('BoardShareDialog', () => {
     expect(listWorkspaceTaskBoardViewableMembersMock).toHaveBeenCalledTimes(1);
   });
 
+  it('labels guests without a name or email', async () => {
+    listWorkspaceTaskBoardSharesMock.mockResolvedValue({
+      shares: [
+        {
+          id: 'share-1',
+          email: null,
+          permission: 'view',
+          user: null,
+          user_id: 'user-9',
+        },
+      ],
+    });
+
+    renderBoardShareDialog();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /ws-task-boards.share.guests.title/,
+      })
+    );
+
+    expect(
+      await screen.findByText('ws-task-boards.share.guest_name')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('user-9')).not.toBeInTheDocument();
+  });
+
   it('keeps direct board guests first-class for invite, update, and remove', async () => {
     listWorkspaceTaskBoardSharesMock.mockResolvedValue({
       shares: [

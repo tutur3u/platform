@@ -8,7 +8,7 @@ vi.mock('@tuturuuu/finance-core/route-auth', () => ({
   resolveFinanceRouteAuthContext: vi.fn(),
 }));
 
-import { DELETE } from './route';
+import { DELETE, POST } from './route';
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
@@ -66,7 +66,18 @@ function call(userId = 'user-a', promoId = 'promo-a') {
     { params: Promise.resolve({ wsId: 'personal', userId }) }
   );
 }
-describe('inventory promotion unlink workspace scoping', () => {
+function link(userId: string, promoId: string) {
+  return POST(
+    new Request('https://example.invalid/promotions', {
+      body: JSON.stringify({ promoId }),
+      method: 'POST',
+    }),
+    { params: Promise.resolve({ wsId: 'personal', userId }) }
+  );
+}
+const PROMO_A = '00000000-0000-4000-8000-00000000000a';
+const PROMO_B = '00000000-0000-4000-8000-00000000000b';
+describe('inventory promotion link workspace scoping', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     writes = [];
@@ -79,6 +90,8 @@ describe('inventory promotion unlink workspace scoping', () => {
       workspace_promotions: [
         { id: 'promo-a', ws_id: 'ws-a' },
         { id: 'promo-b', ws_id: 'ws-b' },
+        { id: PROMO_A, ws_id: 'ws-a' },
+        { id: PROMO_B, ws_id: 'ws-b' },
       ],
       user_linked_promotions: [
         { user_id: 'user-a', promo_id: 'promo-a' },
@@ -104,5 +117,18 @@ describe('inventory promotion unlink workspace scoping', () => {
   it('preserves authorized Finance forwarding with the normalized workspace', async () => {
     expect((await call()).status).toBe(200);
     expect(writes).toEqual(['user_linked_promotions:delete']);
+  });
+  it.each([
+    ['user-b', PROMO_A],
+    ['user-a', PROMO_B],
+  ])(
+    'links only a user and a promotion of this workspace',
+    async (user, promo) => {
+      expect((await link(user, promo)).status).toBe(404);
+      expect(writes).toEqual([]);
+    }
+  );
+  it('links a user and a promotion of this workspace', async () => {
+    expect((await link('user-a', PROMO_A)).status).toBe(200);
   });
 });

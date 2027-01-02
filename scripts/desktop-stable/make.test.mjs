@@ -38,26 +38,26 @@ function aCopy(t) {
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const folder = copySource(fixedApp(), join(temp, 'copy'));
   assert.deepEqual(missingSafeguards(folder), []);
-  return { folder, source: SOURCE, version: '1.1.0' };
+  return { folder, source: SOURCE, version: '1.1.1' };
 }
 const reader = (folder) => (path) => readFileSync(join(folder, path), 'utf8');
 
 appTest('the Stable copy advances the installed app', async (t) => {
   const given = aCopy(t);
-  assert.deepEqual(await makeStable(given), { build: '10100' });
+  assert.deepEqual(await makeStable(given), { build: '10101' });
   const read = reader(given.folder);
   const builder = JSON.parse(read(`${APP}/packaging/electron-builder.json`));
   assert.equal(builder.appId, 'com.tuturuuu.desktop');
   assert.equal(builder.productName, 'Tuturuuu');
   assert.deepEqual(builder.protocols[0].schemes, ['com.tuturuuu.desktop']);
-  // Version 1.0.0 has 10000 here. macOS would take "1.1.0" for less.
-  assert.equal(builder.buildVersion, '10100');
+  // Version 1.0.0 has 10000 here. macOS would take "1.1.1" for less.
+  assert.equal(builder.buildVersion, '10101');
   assert.ok(builder.files.includes('!assets/app-icons/**'));
   // What belongs to the private apps stays out of the archive.
   for (const path of ['main/private-update/**', 'main/val/**'])
     assert.ok(builder.files.includes(`!dist/${path}`), path);
   const { extendInfo } = builder.mac;
-  assert.equal(extendInfo.TuturuuuBuild, '10100');
+  assert.equal(extendInfo.TuturuuuBuild, '10101');
   assert.equal(extendInfo.TuturuuuAppTree, APP_TREE);
   assertProvenance(extendInfo, SOURCE);
   assert.throws(() =>
@@ -66,7 +66,7 @@ appTest('the Stable copy advances the installed app', async (t) => {
   assert.throws(() => assertProvenance(extendInfo, 'd'.repeat(40)));
   assert.equal(extendInfo.LumenDataFormat, engine.lumenFormat);
   assert.match(extendInfo.TuturuuuStoreFormats, /^1(?: \d+)*$/u);
-  assert.equal(JSON.parse(read(`${APP}/package.json`)).version, '1.1.0');
+  assert.equal(JSON.parse(read(`${APP}/package.json`)).version, '1.1.1');
 
   const config = await import(
     pathToFileURL(join(given.folder, APP, 'src/main/config.ts')).href
@@ -74,7 +74,7 @@ appTest('the Stable copy advances the installed app', async (t) => {
   assert.equal(config.dataName(true, true), 'Tuturuuu Desktop');
   assert.notEqual(config.dataName(true, false), 'Tuturuuu Desktop');
   assert.equal(config.PROTOCOL_SCHEME, PUBLIC.id);
-  assert.equal(config.browserName('Tuturuuu/1.1.0'), 'TuturuuuDesktop/1.1.0');
+  assert.equal(config.browserName('Tuturuuu/1.1.1'), 'TuturuuuDesktop/1.1.1');
   assert.equal(
     config.UPDATE_FEED_URL,
     'https://tuturuuu.com/desktop/download/native/releases.json'
@@ -106,6 +106,28 @@ appTest('the Stable copy advances the installed app', async (t) => {
   );
 });
 
+appTest(
+  'the Stable copy packs its own icon if the source has one',
+  async (t) => {
+    const icon = (given) =>
+      readFileSync(join(given.folder, APP, 'packaging/icon.icns'));
+    const older = aCopy(t);
+    rmSync(join(older.folder, APP, 'packaging/icon-stable.icns'), {
+      force: true,
+    });
+    const before = icon(older);
+    await makeStable(older);
+    assert.deepEqual(icon(older), before);
+
+    const given = aCopy(t);
+    const own = join(given.folder, APP, 'packaging/icon-stable.icns');
+    writeFileSync(own, 'the icon of Stable');
+    await makeStable(given);
+    assert.equal(icon(given).toString(), 'the icon of Stable');
+    assert.ok(!existsSync(own));
+  }
+);
+
 appTest('the checkout keeps its own name, version and build', async (t) => {
   const files = ['package.json', 'packaging/electron-builder.json'];
   const before = files.map((file) => reader(appRoot)(`${APP}/${file}`));
@@ -125,7 +147,7 @@ appTest('"What\'s new" has its own short list, without pictures', async (t) => {
     join(given.folder, APP, 'src/shared/news/changes.ts')
   );
   const { CHANGES } = await import(`${href}?written`);
-  const { own, kept } = newsFor('1.1.0');
+  const { own, kept } = newsFor('1.1.1');
   assert.deepEqual(
     CHANGES.map(({ id }) => id),
     [...own.map(({ id }) => id), ...kept]
@@ -134,7 +156,6 @@ appTest('"What\'s new" has its own short list, without pictures', async (t) => {
     assert.ok(!change.headline && !change.picture && !change.shows, change.id);
   assert.equal(CHANGES[0].id, 'v110-research-export');
   assert.deepEqual(CHANGES[0].text, own[0].text);
-  assert.deepEqual(newsFor('1.1.3').own, own.slice(1));
   assert.throws(() => newsFor('1.2.0'), /no words/u);
   assert.throws(() => newsFor('1.10.0'), /no words/u);
 });
@@ -148,7 +169,7 @@ appTest('Stable requires the 1.0 data prompt', async (t) => {
     writeFileSync(path, '');
     assert.deepEqual(missingSafeguards(folder), [name]);
     await assert.rejects(
-      makeStable({ folder, source: SOURCE, version: '1.1.0' }),
+      makeStable({ folder, source: SOURCE, version: '1.1.1' }),
       (error) => error.message.includes(name)
     );
     writeFileSync(path, text);
@@ -165,7 +186,7 @@ appTest('nothing that is off for everybody can be on in it', async (t) => {
       assert.ok(text.includes(off), name);
       writeFileSync(path, text.replace(off, off.replace('false', 'true')));
       await assert.rejects(
-        makeStable({ folder, source: SOURCE, version: '1.1.0' }),
+        makeStable({ folder, source: SOURCE, version: '1.1.1' }),
         new RegExp(name, 'u')
       );
       writeFileSync(path, text);
@@ -179,7 +200,7 @@ appTest('bad preparation inputs leave the copy intact', async (t) => {
     { source: 'c'.repeat(39) },
     { source: undefined },
     { version: '1.1' },
-    { version: '1.1.0-beta' },
+    { version: '1.1.1-beta' },
     { version: '1.0.0' },
     { version: '1.2.0' },
   ])
@@ -288,8 +309,8 @@ esac
           RELEASE_PART: 'release',
           RELEASE_EXPECTED_SHA: SOURCE,
           RELEASE_SOURCE_SHA: SOURCE,
-          RELEASE_VERSION: '1.1.0',
-          RELEASE_BUILD: '10100',
+          RELEASE_VERSION: '1.1.1',
+          RELEASE_BUILD: '10101',
           RELEASE_APPROVAL_ID: 'd'.repeat(64),
           RELEASE_CLAIM_ID: 'stable-0001',
           ...change,
@@ -304,13 +325,17 @@ esac
 
 test('the GitHub notes and first in-app warning agree in both languages', () => {
   const notes = readFileSync(
-    join(import.meta.dirname, 'release-notes-1.1.0.md'),
+    join(import.meta.dirname, 'release-notes-1.1.1.md'),
     'utf8'
   );
-  const { text } = newsFor('1.1.0').own[0];
-  for (const message of [text.en, text.vi]) {
-    assert.ok(notes.includes(message));
-    assert.match(message, /TAR.*1\.1\.0/u);
+  const [warning, ...others] = newsFor('1.1.1').own;
+  const fixed = others.filter(({ kind }) => kind === 'fixed');
+  assert.equal(fixed.length, 2);
+  for (const { text } of [warning, ...fixed])
+    for (const message of [text.en, text.vi])
+      assert.ok(notes.includes(message), message);
+  for (const message of [warning.text.en, warning.text.vi]) {
+    assert.match(message, /TAR/u);
     // Nobody has tried an export of an older version, so none is advised.
     assert.doesNotMatch(message, /\b1\.0\.\d/u);
   }

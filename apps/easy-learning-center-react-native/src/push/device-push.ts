@@ -9,6 +9,8 @@ type Notifications = typeof import('expo-notifications');
 
 /** Also named by the server, so Android files every alert under it. */
 const CHANNEL = 'updates';
+/** How long a new token waits for the old one to be given back. */
+const FORGET_MS = 2_000;
 
 /**
  * Alerts through the system's own service: APNs on iOS, Firebase on Android.
@@ -41,6 +43,7 @@ export function createPush(enabled: boolean, channelName: string): PushClient {
       lockscreenVisibility: api.AndroidNotificationVisibility.PUBLIC,
     });
   };
+  let forgetting: Promise<unknown> = Promise.resolve();
   const read = (status: {
     granted: boolean;
     canAskAgain: boolean;
@@ -58,6 +61,10 @@ export function createPush(enabled: boolean, channelName: string): PushClient {
       );
     },
     token: async () => {
+      // Until then the phone would hand out the token that is about to end.
+      const waitedFor = forgetting;
+      await waitedFor;
+      if (waitedFor !== forgetting) throw new Error('signed out meanwhile');
       await prepare();
       const { data } = await api.getDevicePushTokenAsync();
       return {
@@ -66,10 +73,15 @@ export function createPush(enabled: boolean, channelName: string): PushClient {
       };
     },
     forget: async () => {
-      await Promise.all([
+      const work = Promise.all([
         api.unregisterForNotificationsAsync(),
         api.dismissAllNotificationsAsync(),
       ]);
+      forgetting = Promise.race([
+        work.catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, FORGET_MS)),
+      ]);
+      await work;
     },
     onChange: (listener) => {
       const received = api.addNotificationReceivedListener(() => listener());

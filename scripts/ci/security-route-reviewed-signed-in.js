@@ -26,11 +26,13 @@ const BRIDGE_TO_NEXT_SPECIFIERS = new Map([
 const REVIEWED_SIGNED_IN_ROUTES = {
   ...require('./security-route-reviewed-signed-in-delegates'),
   ...require('./security-route-reviewed-signed-in-ai'),
+  ...require('./security-route-reviewed-signed-in-billing'),
   ...require('./security-route-reviewed-signed-in-office-wiki-meet'),
   ...require('./security-route-reviewed-signed-in-web-access'),
   ...require('./security-route-reviewed-signed-in-web-workspaces'),
   ...require('./security-route-reviewed-signed-in-cli-start'),
   ...require('./security-route-reviewed-signed-in-satellites'),
+  ...require('./security-route-reviewed-signed-in-habits'),
 };
 
 function skipSpacesAndComments(source, index) {

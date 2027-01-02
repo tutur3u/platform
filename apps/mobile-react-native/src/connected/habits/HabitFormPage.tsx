@@ -30,6 +30,8 @@ import { habitPartsText } from './habitParts';
 export interface HabitFormPageProps {
   readonly form: HabitFormController;
   readonly scopeKey: string;
+  /** True where other people have the habit too. */
+  readonly shared: boolean;
   readonly clock: () => HabitClock;
   readonly locale: Locale;
   /** Passes an outcome on, for the session that may have ended. */
@@ -43,6 +45,7 @@ export interface HabitFormPageProps {
 export function HabitFormPage({
   form,
   scopeKey,
+  shared,
   clock,
   locale,
   watch,
@@ -102,6 +105,7 @@ export function HabitFormPage({
         initialValues={values}
         defaultStartDate={today}
         editFields
+        shared={shared}
         fieldKeysWithEntries={loggedFields}
         onPickStartDate={pickDay}
         onSave={async (payload) => {

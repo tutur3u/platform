@@ -17,7 +17,7 @@ export function NoteList({
   current?: string;
   hint?: string;
   onOpen: (id: string) => void;
-  onRemove: (id: string) => void;
+  onRemove?: ((id: string) => void) | undefined;
 }) {
   const { t, language } = useI18n();
   const box = useRef<HTMLDivElement>(null);
@@ -68,7 +68,7 @@ export function NoteList({
       wanted.current = next;
       list.scrollToIndex(next);
       take();
-    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+    } else if (onRemove && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault();
       if (event.repeat) return;
       const { id } = rows[index]!;

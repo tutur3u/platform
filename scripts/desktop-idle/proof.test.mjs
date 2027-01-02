@@ -17,12 +17,12 @@ import {
 
 const env = {
   RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b',
-  UPDATE_FROM: '1.1.0',
+  UPDATE_FROM: '1.1.1',
 };
 const old = {
   CFBundleIdentifier: 'com.tuturuuu.desktop',
-  CFBundleShortVersionString: '1.1.0',
-  CFBundleVersion: '10100',
+  CFBundleShortVersionString: '1.1.1',
+  CFBundleVersion: '10101',
 };
 const next = {
   ...old,
@@ -69,7 +69,7 @@ test('a clean exit alone, an unfinished install or a wrong successor fails', () 
     assert.equal(restarted(41, pid, next, false), false);
   for (const installing of [true, undefined, null])
     assert.equal(restarted(41, 42, next, installing), false);
-  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10100' }])
+  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10101' }])
     assert.equal(restarted(41, 42, bad, false), false);
 });
 

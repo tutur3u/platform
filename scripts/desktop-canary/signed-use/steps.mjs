@@ -7,6 +7,11 @@
  * the tile has a dot behind the name.
  */
 export const tileWords = (name) => `^${name} (?!·)`;
+/**
+ * An empty day on Home. Private versions always show the app's own Home, which
+ * says it in other words than the older one.
+ */
+export const EMPTY_DAY = '^Nothing planned (?:for )?today';
 /** An entry in the sidebar, which has a second line only in some apps. */
 export const rowWords = (name) => `^${name}(?: |$)`;
 

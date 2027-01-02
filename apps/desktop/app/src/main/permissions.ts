@@ -2,8 +2,9 @@ import { APP_ORIGIN, MEET_ORIGIN } from './config.ts';
 import { isFirstPartyUrl } from './url-policy.ts';
 
 /**
- * Screen capture is left out. Electron reports the old `getUserMedia` capture
- * under the same name as `getDisplayMedia`, and it records without a picker.
+ * Screen capture is left out and never allowed by a permission alone. Electron
+ * reports the old `getUserMedia` capture under the same name as
+ * `getDisplayMedia`, and it records without a picker: see screen-share/share.ts.
  */
 const MEET_PERMISSIONS = new Set(['media', 'fullscreen']);
 /** Writing plain or sanitized content; reading the clipboard stays denied. */

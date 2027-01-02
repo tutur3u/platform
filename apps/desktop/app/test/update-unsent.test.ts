@@ -180,3 +180,40 @@ test('unsent text is named only when nothing else holds an update back', () => {
   for (const what of ['chooser', 'computer', 'engine'] satisfies UpdateBlock[])
     assert.equal(firstBlock({ ...none, draft: true, [what]: true }), what);
 });
+
+test('an update by the clock waits for unsent text and asks nobody', async (t) => {
+  const { opened } = await ready(t);
+  seen.idle = 3_600;
+  seen.button = LEAVES;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  assert.ok(opened.quitForUpdate);
+  // Also if the update itself didn't look at the text.
+  await opened.quitForUpdate(() => true);
+  assert.deepEqual(seen.boxes, []);
+  assert.equal(opened.window.isDestroyed(), false);
+  // Once it is sent, the same update goes on.
+  await type('');
+  await opened.quitForUpdate(() => true);
+  assert.deepEqual(seen.boxes, []);
+  assert.equal(opened.window.isDestroyed(), true);
+});
+
+test('a normal quit asks about unsent text each time', async (t) => {
+  const { opened } = await ready(t);
+  const quit = async () => {
+    app.emit('before-quit', { preventDefault() {} });
+    opened.window.close();
+    for (let turn = 0; turn < 5; turn++) await tick();
+  };
+  seen.button = STAYS;
+  await quit();
+  assert.equal(seen.boxes.length, 1);
+  assert.equal(opened.window.isDestroyed(), false);
+  assert.equal((await kept.read(PROJECT, null)).text, 'Not sent');
+  seen.button = LEAVES;
+  await quit();
+  assert.equal(seen.boxes.length, 2);
+  assert.equal(opened.window.isDestroyed(), true);
+});

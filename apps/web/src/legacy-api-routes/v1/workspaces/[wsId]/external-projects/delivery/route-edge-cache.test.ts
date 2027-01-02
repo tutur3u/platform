@@ -126,6 +126,21 @@ describe('external project delivery route edge cache', () => {
     expect(fake.calls.put).toHaveLength(0);
   });
 
+  it('asks to try again when the state cannot be read and stores nothing', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { DeliveryStateUnavailableError } =
+      await import('@/lib/external-projects/delivery-state');
+    mocks.readDeliveryState.mockRejectedValue(
+      new DeliveryStateUnavailableError('timeout', '57014')
+    );
+    const response = await get(WS);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('30');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(fake.calls.put).toHaveLength(0);
+    error.mockRestore();
+  });
+
   it('answers a build failure 500 with no-store and stores nothing', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.buildWorkspaceExternalProjectDeliveryPayload.mockRejectedValue(

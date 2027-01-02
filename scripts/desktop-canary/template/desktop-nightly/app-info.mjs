@@ -49,6 +49,8 @@ export function assertInfo(info, version = VERSION) {
     NSCameraUsageDescription: builder.mac.extendInfo.NSCameraUsageDescription,
     NSMicrophoneUsageDescription:
       builder.mac.extendInfo.NSMicrophoneUsageDescription,
+    NSAudioCaptureUsageDescription:
+      builder.mac.extendInfo.NSAudioCaptureUsageDescription,
   };
   for (const [key, value] of Object.entries(expected))
     if (value === undefined || info[key] !== value)

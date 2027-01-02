@@ -10,27 +10,29 @@ import {
   type View,
 } from './api.ts';
 import {
+  arrowsOf,
+  type CalendarView,
+  moved,
+  rangeOf,
+  titleOf,
+  VIEWS,
+} from './calview.ts';
+import {
   clock,
   DAY_MS,
   dayNames,
   dayOf,
   daysBetween,
   fromIso,
+  hourName,
   isoDate,
   monthOf,
-  monthTitle,
   weekOf,
-  weekTitle,
 } from './dates.ts';
 import { button, h, iconButton, redraw } from './dom.ts';
+import { hueOf } from './hue.ts';
 import { aheadOf, calendarSide } from './nextdays.ts';
-import {
-  type Draft,
-  eventPanel,
-  hueOf,
-  newDraft,
-  type Panel,
-} from './panel.ts';
+import { type Draft, eventPanel, newDraft, type Panel } from './panel.ts';
 import type { Undo } from './undo.ts';
 
 /** The height of a quarter of an hour in the drawing. */
@@ -39,18 +41,50 @@ const QUARTER_PX = 13;
 const MOST_A_DAY = 2;
 const DRAFT = 'draft';
 /** An event in the drawing: saved, or still being written. */
-type Shown = Omit<Draft, 'description'> & { id: string };
+type Shown = Omit<Draft, 'description'> & { id: string; origin?: string };
+
+export type CalendarPeriod = {
+  from: number;
+  to: number;
+  ahead: ReturnType<typeof aheadOf>;
+  background: boolean;
+  current(): boolean;
+  grid(events: ListedEvent[], missing?: Set<number>, failed?: boolean): void;
+  side(events: ListedEvent[] | null, problem?: string): void;
+};
+
+export type CalendarReader = {
+  period(request: CalendarPeriod): Promise<void>;
+  open(id: string): void;
+  /** It comes from a calendar that is no longer synced. */
+  isOld?(event: { origin?: string }): boolean;
+  status(
+    state:
+      | 'loading'
+      | 'moving'
+      | 'empty'
+      | 'ready'
+      | { error?: string; at?: number }
+  ): void;
+};
 
 export class Calendar implements View {
-  #view: 'week' | 'month' = 'week';
-  /** A day of the week or month that is showing. */
+  #view: CalendarView = 'week';
+  /** With which one it opens, as Settings said last. */
+  #opens: CalendarView = 'week';
+  /** The day that is showing, or one of the week or month. */
   #day: Date;
+  /** That day is today, so Day goes on to the new one after midnight. */
+  #isToday = true;
   #events: ListedEvent[] = [];
   #panel: Panel | null = null;
   #draft: Draft | null = null;
-  /** Open the week at a sensible hour, once for each week. */
+  /** Open the day or week at a sensible hour, once for each. */
   #scrollTo = true;
   #round = 0;
+  #shownRange = '';
+  #missing?: Set<number>;
+  #failed = false;
   #opening = 0;
   #aheadDay = '';
   #ahead: ListedEvent[] = [];
@@ -63,7 +97,10 @@ export class Calendar implements View {
   readonly #month = h('div', { class: 'month' });
   readonly #work: HTMLElement;
 
-  constructor(page: Page, undo: Undo) {
+  readonly #reader?: CalendarReader;
+
+  constructor(page: Page, undo: Undo, reader?: CalendarReader) {
+    this.#reader = reader;
     this.#page = page;
     this.#undo = undo;
     this.#day = dayOf(page.now());
@@ -96,6 +133,7 @@ export class Calendar implements View {
 
   /** Also from Home, and from the search, for an event of any day. */
   async open(id: string): Promise<void> {
+    if (this.#reader) return this.#reader.open(id);
     const turn = ++this.#opening;
     if (this.#panel?.id === id) return this.#panel.focus();
     if (!(await this.#leave())) return;
@@ -113,7 +151,7 @@ export class Calendar implements View {
     // The person may have left the page at another week.
     if (!this.#events.some((one) => one.id === id)) {
       const { first, start } = event;
-      this.#day = first === null ? new Date(Number(start)) : fromIso(first);
+      this.#dayIs(first === null ? new Date(Number(start)) : fromIso(first));
       this.#scrollTo = true;
     }
     this.#show(event, event);
@@ -121,6 +159,7 @@ export class Calendar implements View {
   }
 
   async addNew(start?: Date): Promise<void> {
+    if (this.#reader) return;
     const turn = ++this.#opening;
     if (!(await this.#leave()) || turn !== this.#opening) return;
     this.#draft = newDraft(start ?? this.#freeHour());
@@ -145,6 +184,18 @@ export class Calendar implements View {
       void this.open(event.id);
   }
 
+  /** Somebody who chose another day, or has an event open, stays there. */
+  #goOnTo(today: Date): void {
+    if (daysBetween(this.#day, today) === 0) return;
+    this.#day = today;
+    this.#scrollTo = true;
+  }
+
+  #dayIs(day: Date): void {
+    this.#day = day;
+    this.#isToday = daysBetween(day, this.#page.now()) === 0;
+  }
+
   /** Read the next seven days again after midnight, even on a different week. */
   tick(): void {
     if (isoDate(this.#page.now()) !== this.#aheadDay) {
@@ -154,12 +205,45 @@ export class Calendar implements View {
     this.#draw();
   }
 
-  async refresh(): Promise<void> {
+  /** At the start, and at once when it is chosen in Settings. */
+  #openAsChosen(): void {
+    const opens = this.#page.choices()['calendar.view'];
+    if (opens === this.#opens) return;
+    this.#opens = opens;
+    this.#view = opens;
+    this.#scrollTo = true;
+  }
+
+  async refresh(background = false): Promise<void> {
     const round = ++this.#round;
+    this.#openAsChosen();
+    const now = this.#page.now();
+    if (this.#view === 'day' && this.#isToday && !this.#panel)
+      this.#goOnTo(dayOf(now));
     const { first, days } = this.#range();
     const to = dayOf(first, days);
-    const now = this.#page.now();
     const ahead = aheadOf(now);
+    const reader = this.#reader;
+    if (reader) {
+      const range = first.getTime() + '/' + to.getTime();
+      const moving = !!this.#shownRange && this.#shownRange !== range;
+      if (!background) reader.status(moving ? 'moving' : 'loading');
+      return reader.period({
+        from: first.getTime(),
+        to: to.getTime(),
+        ahead,
+        background: background && !moving,
+        current: () => round === this.#round,
+        grid: (events, missing, failed) => {
+          this.#shownRange = range;
+          this.#events = events;
+          this.#missing = missing;
+          this.#failed = !!failed;
+          this.#draw();
+        },
+        side: (events, problem) => this.#upcoming(now, events, problem),
+      });
+    }
     const future = read<ListedEvent[] | null>('events', ahead, null);
     const events = await read<ListedEvent[]>(
       'events',
@@ -171,33 +255,48 @@ export class Calendar implements View {
       },
       []
     );
-    const upcoming = await future;
+    const next = await future;
     if (round !== this.#round) return;
-    this.#aheadDay = ahead.first;
-    this.#ahead = upcoming ?? [];
-    const { t, language } = this.#page;
-    const side = calendarSide(
-      { events: this.#ahead, open: this.#panel?.id ?? null },
-      { t, language, now }
-    );
-    if (!upcoming)
-      side.message = {
-        text: t.eventsUnavailable,
-        isFault: true,
-        action: { id: 'retry', text: t.tryAgain },
-      };
-    this.#page.side(side);
+    const error = next ? undefined : this.#page.t.eventsUnavailable;
+    this.#upcoming(now, next, error);
     this.#events = events;
     this.#draw();
   }
 
-  /** The next full hour today; in another week, nine o'clock on its Monday. */
+  #upcoming(now: Date, upcoming: ListedEvent[] | null, problem?: string) {
+    this.#aheadDay = isoDate(now);
+    this.#ahead = upcoming ?? [];
+    const { t, language } = this.#page;
+    const side = calendarSide(
+      { events: upcoming, open: this.#panel?.id ?? null },
+      { t, language, now }
+    );
+    if (problem) {
+      side.isLoading = false;
+      side.message = {
+        text: problem,
+        isFault: true,
+        action: { id: 'retry', text: t.tryAgain },
+      };
+    }
+    if (this.#reader) delete side.create;
+    this.#page.side(side);
+  }
+
+  #waiting(day: Date) {
+    if (!this.#missing?.has(day.getTime())) return null;
+    const { t } = this.#page;
+    const label = this.#failed ? t.eventsUnavailable : t.calendarReading;
+    return h('span', { class: 'waiting' }, label);
+  }
+
+  /** The next full hour today; elsewhere, nine o'clock on the first day. */
   #freeHour(): Date {
     const now = this.#page.now();
     const { first, days } = this.#range();
     const ahead = daysBetween(first, now);
     if (ahead < 0 || ahead >= days) {
-      const day = this.#view === 'week' ? first : monthOf(this.#day);
+      const day = this.#view === 'month' ? monthOf(this.#day) : first;
       return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
     }
     const today = [now.getFullYear(), now.getMonth(), now.getDate()] as const;
@@ -205,10 +304,8 @@ export class Calendar implements View {
   }
 
   #range(): { first: Date; days: number } {
-    if (this.#view === 'week') return { first: weekOf(this.#day), days: 7 };
-    const first = weekOf(monthOf(this.#day));
-    const days = daysBetween(first, monthOf(this.#day, 1));
-    return { first, days: Math.ceil(days / 7) * 7 };
+    const begins = this.#page.choices()['calendar.firstDay'];
+    return rangeOf(this.#view, this.#day, begins);
   }
 
   #show(event: EventRow | null, draft: Draft): void {
@@ -289,16 +386,15 @@ export class Calendar implements View {
   }
 
   #go(day: Date, view = this.#view): void {
-    this.#day = day;
+    // Between Day, Week and Month the day stays what it was.
+    if (day !== this.#day) this.#dayIs(day);
     this.#view = view;
     this.#scrollTo = true;
     void this.refresh();
   }
 
   #move(by: number): void {
-    this.#go(
-      this.#view === 'week' ? dayOf(this.#day, 7 * by) : monthOf(this.#day, by)
-    );
+    this.#go(moved(this.#view, this.#day, by));
   }
 
   #draw(): void {
@@ -314,12 +410,12 @@ export class Calendar implements View {
           },
         ]
       : this.#events;
-    const parts =
-      this.#view === 'week' ? [this.#head, this.#days] : [this.#month];
+    const isMonth = this.#view === 'month';
+    const parts = isMonth ? [this.#month] : [this.#head, this.#days];
     if (this.#main.firstChild !== parts[0])
       this.#main.replaceChildren(...parts, this.#undoRow());
-    if (this.#view === 'week') this.#drawWeek(events);
-    else this.#drawMonth(events);
+    if (isMonth) this.#drawMonth(events);
+    else this.#drawDays(events);
   }
 
   #undoPlace: HTMLElement | null = null;
@@ -329,9 +425,10 @@ export class Calendar implements View {
   }
 
   #drawTop(): void {
-    const { t, language } = this.#page;
-    const week = this.#view === 'week';
-    const views = (['week', 'month'] as const).map((view) =>
+    const { t, language, choices } = this.#page;
+    const [before, after] = arrowsOf(this.#view, t);
+    const begins = choices()['calendar.firstDay'];
+    const views = VIEWS.map((view) =>
       h(
         'button',
         {
@@ -346,28 +443,14 @@ export class Calendar implements View {
     redraw(
       this.#top,
       h('strong', null, t.calendar),
-      iconButton(
-        week ? t.weekBefore : t.monthBefore,
-        'back',
-        () => this.#move(-1),
-        { 'data-key': 'before' }
-      ),
+      iconButton(before, 'back', () => this.#move(-1), {
+        'data-key': 'before',
+      }),
       button(t.today, () => this.#go(dayOf(this.#page.now())), {
         'data-key': 'today',
       }),
-      iconButton(
-        week ? t.weekAfter : t.monthAfter,
-        'next',
-        () => this.#move(1),
-        { 'data-key': 'after' }
-      ),
-      h(
-        'h1',
-        null,
-        week
-          ? weekTitle(weekOf(this.#day), language)
-          : monthTitle(this.#day, language)
-      ),
+      iconButton(after, 'next', () => this.#move(1), { 'data-key': 'after' }),
+      h('h1', null, titleOf(this.#view, this.#day, begins, language)),
       h(
         'div',
         { class: 'right' },
@@ -376,14 +459,16 @@ export class Calendar implements View {
           { class: 'choice', role: 'group', 'aria-label': t.view },
           ...views
         ),
-        iconButton(t.trash, 'trash', () => this.#page.showTrash(), {
-          'data-key': 'trash',
-        }),
-        button(t.addNewEvent, () => void this.addNew(), {
-          kind: 'main',
-          name: 'plus',
-          'data-key': 'new',
-        })
+        !this.#reader &&
+          iconButton(t.trash, 'trash', () => this.#page.showTrash(), {
+            'data-key': 'trash',
+          }),
+        !this.#reader &&
+          button(t.addNewEvent, () => void this.addNew(), {
+            kind: 'main',
+            name: 'plus',
+            'data-key': 'new',
+          })
       )
     );
   }
@@ -398,11 +483,13 @@ export class Calendar implements View {
     ...inside: (Node | string)[]
   ): HTMLElement {
     const chosen = this.#isChosen(event.id) ? ' chosen' : '';
+    const isOld = this.#reader?.isOld?.(event) === true;
     return h(
       'button',
       {
         type: 'button',
-        class: `event c-${hueOf(event.colour)}${chosen}`,
+        class: `event c-${hueOf(event.colour)}${chosen}${isOld ? ' old' : ''}`,
+        ...(isOld && { title: this.#page.t.syncOldEvent }),
         'data-key': event.id,
         click: (click: Event) => {
           click.stopPropagation();
@@ -433,47 +520,66 @@ export class Calendar implements View {
     );
   }
 
-  #drawWeek(events: Shown[]): void {
+  #dayNames(): string[] {
+    const { choices, language } = this.#page;
+    return dayNames(language, choices()['calendar.firstDay']);
+  }
+
+  /** The hours of one day, or of the seven days of a week. */
+  #drawDays(events: Shown[]): void {
     const { t, language } = this.#page;
     const now = this.#page.now();
-    const monday = weekOf(this.#day);
-    const days = Array.from({ length: 7 }, (_, at) => dayOf(monday, at));
+    const { first, days: length } = this.#range();
+    const days = Array.from({ length }, (_, at) => dayOf(first, at));
+    const names = dayNames(language, 'sunday');
+    const isAlone = length === 1;
+    this.#head.setAttribute('class', isAlone ? 'days-head one' : 'days-head');
+    this.#days.setAttribute('aria-label', isAlone ? t.day : t.week);
     const plans = days.map((day) => planOf(events, day));
     const isToday = (day: Date) => daysBetween(day, now) === 0;
     redraw(
       this.#head,
       h('span', null),
-      ...dayNames(language).map((name, at) => {
+      ...days.map((day) =>
+        h(
+          'div',
+          isToday(day) ? { class: 'today', 'aria-current': 'date' } : null,
+          names[day.getDay()] ?? '',
+          h('b', null, String(day.getDate()))
+        )
+      ),
+      h('div', { class: 'whole-name' }, t.allDay),
+      ...plans.map(({ whole }, at) => {
+        const shown = whole.slice(0, 5);
+        const event = (one: Shown) =>
+          this.#event(one, {}, one.title || t.noTitle);
         const day = days[at] as Date;
         return h(
           'div',
-          isToday(day) ? { class: 'today', 'aria-current': 'date' } : null,
-          name,
-          h('b', null, String(day.getDate()))
-        );
-      }),
-      h('div', { class: 'whole-name' }, t.allDay),
-      ...plans.map(({ whole }) =>
-        h(
-          'div',
           { class: 'whole' },
-          ...whole.map((event) =>
-            this.#event(event, {}, event.title || t.noTitle)
-          )
-        )
-      )
+          ...shown.map(event),
+          whole.length > 5 &&
+            h(
+              'details',
+              null,
+              h('summary', null, `+${whole.length - 5} ${t.moreEvents}`),
+              ...whole.slice(5).map(event)
+            ),
+          this.#waiting(day)
+        );
+      })
     );
     const minutes = now.getHours() * 60 + now.getMinutes();
     redraw(
       this.#days,
       h(
         'div',
-        { class: 'days-grid' },
+        { class: isAlone ? 'days-grid one' : 'days-grid' },
         h(
           'div',
           { class: 'hours' },
           ...Array.from({ length: 24 }, (_, hour) =>
-            h('span', null, `${String(hour).padStart(2, '0')}:00`)
+            h('span', null, hourName(hour))
           )
         ),
         ...plans.map(({ blocks }, at) => {
@@ -482,7 +588,9 @@ export class Calendar implements View {
             'div',
             {
               class: isToday(day) ? 'day today' : 'day',
-              click: (click: MouseEvent) => this.#clickedAt(day, click),
+              click: this.#reader
+                ? undefined
+                : (click: MouseEvent) => this.#clickedAt(day, click),
             },
             ...blocks.map((block) => this.#block(block)),
             isToday(day) &&
@@ -507,7 +615,7 @@ export class Calendar implements View {
     this.#days.scrollTop = Math.max(0, above);
   }
 
-  /** An empty place in the week: a new event at that half hour. */
+  /** An empty place among the hours: a new event at that half hour. */
   #clickedAt(day: Date, click: MouseEvent): void {
     const box = (click.currentTarget as HTMLElement).getBoundingClientRect();
     const half = Math.floor((click.clientY - box.top) / (2 * QUARTER_PX));
@@ -516,7 +624,7 @@ export class Calendar implements View {
   }
 
   #drawMonth(events: Shown[]): void {
-    const { t, language } = this.#page;
+    const { t } = this.#page;
     const now = this.#page.now();
     const { first, days } = this.#range();
     const cells = Array.from({ length: days }, (_, at) => {
@@ -547,6 +655,7 @@ export class Calendar implements View {
           },
           String(day.getDate())
         ),
+        this.#waiting(day),
         ...here.slice(0, MOST_A_DAY).map((event) => {
           // Only on the day it starts; later it goes on from midnight.
           const timed = !isWhole(event) && Number(event.start) >= day.getTime();
@@ -570,7 +679,7 @@ export class Calendar implements View {
     });
     redraw(
       this.#month,
-      ...dayNames(language).map((name) => h('div', { class: 'name' }, name)),
+      ...this.#dayNames().map((name) => h('div', { class: 'name' }, name)),
       ...cells
     );
   }
@@ -579,7 +688,7 @@ export class Calendar implements View {
 /** "1 hour 30 minutes", or nothing for a day and more. */
 export function lengthText(event: ListedEvent, { t }: Page): string {
   const length = Number(event.end) - Number(event.start);
-  if (event.first !== null || length >= DAY_MS) return '';
+  if (event.first !== null || length === 0 || length >= DAY_MS) return '';
   const minutes = Math.max(1, Math.round(length / 60_000));
   const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
   return [hours > 0 && t.hours(hours), rest > 0 && t.minutes(rest)]

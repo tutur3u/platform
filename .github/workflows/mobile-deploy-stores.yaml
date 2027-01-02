@@ -529,6 +529,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 120
     environment: mobile-store-beta
+    outputs:
+      vi_notes: ${{ steps.vi-notes.outputs.vi_notes }}
     env:
       # manual: vault distribution identity + App Store profile. cloud: Xcode
       # manages signing with the vault App Store Connect API key (Admin role).
@@ -825,6 +827,7 @@ jobs:
         run: echo "External TestFlight review was deferred; the review queue will retry it."
 
       - name: Add Vietnamese TestFlight notes
+        id: vi-notes
         if: inputs.mode != 'release_ios_internal'
         continue-on-error: true
         run: node ../../scripts/mobile-deployment/testflight-vi-notes.mjs "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
@@ -1184,6 +1187,7 @@ jobs:
           RESULT_PREFLIGHT: ${{ needs.mobile-credentials-preflight.result }}
           RESULT_ANDROID: ${{ needs.publish-android-internal.result }}
           RESULT_IOS: ${{ needs.publish-ios-testflight.result }}
+          TESTFLIGHT_VI_NOTES: ${{ needs.publish-ios-testflight.outputs.vi_notes }}
         run: node scripts/mobile-deployment/store-receipt.mjs write "$RUNNER_TEMP/mobile-store-receipt.json"
 
       - name: Upload the mobile store receipt

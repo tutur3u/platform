@@ -114,7 +114,7 @@ select is(pg_temp.publish('metric', 75), 1, 'share the mark');
 select is(pg_temp.publish('attempt', 72, pg_temp.fam3()), 1, 'share the test with the other parent too');
 select is(pg_temp.parent_feedback(), '[null, null]'::jsonb, 'sharing a test does not share its comment');
 
-select throws_ok($$select pg_temp.share('attempt', 72, 'Something else')$$, '40001', null,
+select throws_ok($$select pg_temp.share('attempt', 72, 'Something else')$$, 'PT409', null,
   'only the saved comment can be shared');
 select is(pg_temp.share('attempt', 72, 'Check your spelling'), 'Check your spelling', 'share the comment');
 select is(pg_temp.parent_feedback(), '["Check your spelling", null]'::jsonb, 'this parent reads it');
@@ -152,8 +152,39 @@ select throws_ok($$select pg_temp.comment('attempt', 72, repeat('x', 2001))$$, '
 select throws_ok($$select pg_temp.comment('attempt', 72, 'x', 4)$$, '42501', null, 'a student cannot comment on themself');
 select throws_ok($$select pg_temp.comment('attempt', 72, 'x', 2)$$, '42501', null, 'nor can the guardian');
 
--- Homework columns: shape limits, and a changed item is a new review revision.
+-- Comments on marks also work for a student without an account.
 reset role;
+update public.tulearn_parent_student_links set student_platform_user_id = null
+where id = (select link_id from private.parent_portal_verifications where id = pg_temp.fam());
+update private.parent_portal_verifications set student_id = null where id = pg_temp.fam();
+select isnt(pg_temp.staff_feedback(75), null, 'staff see the comment on the mark');
+select lives_ok($$select pg_temp.share('metric', 75, pg_temp.staff_feedback(75))$$, 'and share it');
+select is(pg_temp.parent_feedback() -> 0 #>> '{}', pg_temp.staff_feedback(75), 'the parent reads it');
+
+-- A contact-only link also checks every current account when staff write.
+delete from public.workspace_user_linked_users
+where ws_id = pg_temp.pid(10) and platform_user_id = pg_temp.pid(4);
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.pid(10), pg_temp.pid(1), pg_temp.pid(11))
+on conflict (platform_user_id, ws_id) do update set virtual_user_id = excluded.virtual_user_id;
+select throws_ok($$select pg_temp.comment('metric', 75, 'edit')$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot edit its mark');
+select throws_ok($$select pg_temp.share('metric', 75, null)$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot share its comment');
+select throws_ok($$select private.parent_portal_publish_reviewed('easy', pg_temp.pid(10),
+  pg_temp.fam(), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(75))))$$,
+  '42501', 'parent_portal_self_publication', 'a newly linked staff account cannot publish its mark');
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id)
+values (pg_temp.pid(10), pg_temp.pid(4), pg_temp.pid(11));
+select throws_ok($$select pg_temp.comment('metric', 75, 'edit')$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow editing');
+select throws_ok($$select pg_temp.share('metric', 75, null)$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow sharing');
+select throws_ok($$select private.parent_portal_publish_reviewed('easy', pg_temp.pid(10),
+  pg_temp.fam(), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(75))))$$,
+  '42501', 'parent_portal_self_publication', 'a second account does not allow publishing');
+
+-- Homework columns: shape limits, and a changed item is a new review revision.
 insert into private.user_group_posts (id, group_id, title) values (pg_temp.pid(80), pg_temp.pid(50), 'Lesson');
 select throws_ok($$update private.user_group_posts set homework_content = '{}' where id = pg_temp.pid(80)$$,
   '23514', null, 'homework is a list');

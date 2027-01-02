@@ -1,4 +1,3 @@
-import { LocalSection } from './engine-page';
 import { useQuery } from '@tanstack/react-query';
 import {
   SettingsRow,
@@ -10,19 +9,10 @@ import { memoryQuery } from './local-queries';
 import { NotLoaded } from './not-loaded';
 
 export default function MemorySettings() {
-  return (
-    <SettingsColumn>
-      <LocalSection kind="memory">
-        <Values />
-      </LocalSection>
-    </SettingsColumn>
-  );
-}
-function Values() {
   const { t } = useI18n();
   const read = useQuery(memoryQuery);
   return (
-    <>
+    <SettingsColumn>
       {read.data && !read.error && (
         <SettingsSection title={t('memory.chats')}>
           <SettingsRow label={t('memory.use')} hint={t('memory.useHint')}>
@@ -36,6 +26,6 @@ function Values() {
       <NotLoaded isAsking={read.isFetching} again={() => void read.refetch()}>
         {read.isError && t('frame.failed')}
       </NotLoaded>
-    </>
+    </SettingsColumn>
   );
 }

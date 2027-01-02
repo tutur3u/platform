@@ -20,7 +20,10 @@ import {
   type SmartSuggestion,
   SmartSuggestions,
 } from './smart-suggestions';
-import { createDefaultStorefrontSections } from './storefront-form-options';
+import {
+  createDefaultStorefrontSections,
+  getStorefrontCurrencyErrorKey,
+} from './storefront-form-options';
 import {
   StorefrontBrandFields,
   StorefrontBuilderFields,
@@ -85,7 +88,10 @@ export function StorefrontForm({
         themePreset: form.themePreset,
         visibility: form.visibility,
       }),
-    onError: () => toast.error(t('createStorefrontError')),
+    onError: (error) =>
+      toast.error(
+        t(getStorefrontCurrencyErrorKey(error) ?? 'createStorefrontError')
+      ),
     onSuccess: () => {
       setForm({ ...initialForm, currency: wsCurrency });
       setOpen(false);

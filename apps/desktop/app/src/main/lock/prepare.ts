@@ -62,7 +62,7 @@ export function prepareLock(host: LockHost): PreparedLock | null {
       // Resolves after Touch ID or the password, and rejects otherwise.
       await systemPreferences.promptTouchID(
         // Without words Electron refuses, so nothing is proven then.
-        what === 'later' ? (t.later[after] ?? '') : t.reasons[what]
+        what === 'later' ? t.later(after) : t.reasons[what]
       );
       return true;
     },

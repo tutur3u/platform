@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.38.0](https://github.com/tutur3u/platform/compare/sdk-v0.37.0...sdk-v0.38.0) (2026-12-31)
+
+
+### Features
+
+* **calendar:** use one lookup for events and connections ([#8763](https://github.com/tutur3u/platform/pull/8763))
+* **ci:** verify routine fast-forward landings in the Git guard ([#8656](https://github.com/tutur3u/platform/pull/8656))
+* **sdk:** wait for disk space before running heavy jobs ([#8551](https://github.com/tutur3u/platform/pull/8551))
+* **tasks:** move deleted boards to the trash and add `--permanent` to delete them for good ([#8728](https://github.com/tutur3u/platform/pull/8728))
+
+
+### Bug Fixes
+
+* **sdk:** check macOS available capacity and physical headroom for jobs ([#8785](https://github.com/tutur3u/platform/pull/8785))
+
 ## [0.37.0](https://github.com/tutur3u/platform/compare/sdk-v0.36.0...sdk-v0.37.0) (2026-12-28)
 
 

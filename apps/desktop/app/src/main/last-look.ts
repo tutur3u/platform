@@ -1,5 +1,5 @@
 import {
-  type BaseWindow,
+  type Rectangle,
   ImageView,
   type NativeImage,
   type View,
@@ -8,12 +8,10 @@ import type { Picture } from './kept-apps.ts';
 
 /** The last look of the app that is loading, over the app being left. */
 export class LastLook {
-  readonly #window: BaseWindow;
   readonly #stage: View;
   #view: ImageView | null = null;
 
-  constructor(window: BaseWindow, stage: View) {
-    this.#window = window;
+  constructor(stage: View) {
     this.#stage = stage;
   }
 
@@ -22,11 +20,10 @@ export class LastLook {
   }
 
   /** False if the window has another size now, so it would not fit. */
-  show(last: Picture, barWidth: number): boolean {
+  show(last: Picture, area: Rectangle): boolean {
     const image = last as NativeImage;
     const { width, height } = image.getSize();
-    const area = this.#window.getContentBounds();
-    if (width !== area.width - barWidth || height !== area.height) return false;
+    if (width !== area.width || height !== area.height) return false;
     this.remove();
     this.#view = new ImageView();
     this.#view.setImage(image);

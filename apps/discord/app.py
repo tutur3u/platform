@@ -17,16 +17,8 @@ logger = logging.getLogger(__name__)
 
 image = (
     modal.Image.debian_slim(python_version="3.13")
-    .pip_install(
-        "fastapi[standard]",
-        "pynacl",
-        "requests",
-        "supabase",
-        "nanoid",
-        "pytz",
-        "aiohttp",
-        "markitdown[all]",
-    )
+    # Exactly the versions in uv.lock, which CI tests and audits.
+    .uv_sync(extra_options="--no-dev", uv_version="0.13.5")
     .add_local_python_source(
         "auth",
         "commands",

@@ -20,6 +20,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { SyncNote } from './SyncNote';
 import { resolveCalendarHue } from './scheduleLayout';
 import { eventTimingLabel } from './eventTiming';
@@ -30,7 +34,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarMonthScreenProps {
+export interface CalendarMonthScreenProps extends CalendarHeaderToolsProps {
   scopeKey: string;
   status: ScreenStatus;
   offline?: boolean;
@@ -48,6 +52,8 @@ export interface CalendarMonthScreenProps {
   refreshing?: boolean;
   /** When the events of connected calendars were copied, in words. */
   syncNote?: string | null;
+  /** What the person has to know about an event they added. */
+  notice?: React.ReactNode;
   /** Reads the calendar again when the person pulls down. */
   onRefresh?: () => void;
   onViewModeChange?: (mode: CalendarViewMode) => void;
@@ -78,12 +84,15 @@ export function CalendarMonthScreen({
   viewModes = ALL_VIEW_MODES,
   refreshing = false,
   syncNote,
+  notice,
   onRefresh,
   onViewModeChange,
   onPreviousMonth,
   onNextMonth,
   onPressToday,
   onSelectDay,
+  onChooseCalendars,
+  onSearch,
   onOpenEvent,
   onCreateEvent,
   onBack,
@@ -139,6 +148,11 @@ export function CalendarMonthScreen({
       headerRight={
         isNoPermission ? undefined : (
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+            <CalendarHeaderTools
+              onChooseCalendars={onChooseCalendars}
+              onSearch={onSearch}
+              locale={locale}
+            />
             {onPressToday ? (
               <Button
                 testID="calendar-month-today"
@@ -205,6 +219,7 @@ export function CalendarMonthScreen({
               items={modeTabs}
             />
           ) : null}
+          {notice}
           <SyncNote text={syncNote} />
 
           <View style={[styles.navBar, { gap: theme.space['2'] }]}>

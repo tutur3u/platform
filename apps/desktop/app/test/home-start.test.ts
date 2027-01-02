@@ -1,135 +1,21 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
-import type { AppWindow } from '../src/main/app-window.ts';
-import type { Libraries } from '../src/main/libraries/libraries.ts';
-import type { Library } from '../src/main/libraries/list.ts';
-import type { Page } from '../src/main/pages/bridge.ts';
-import type { OwnPages } from '../src/main/pages/own-pages.ts';
 import type { HomeState } from '../src/shared/home.ts';
-import { session } from './fake-electron.ts';
-
-const fake = new URL('./fake-electron.ts', import.meta.url).href;
-registerHooks({
-  resolve: (specifier, context, next) =>
-    specifier === 'electron'
-      ? { url: fake, format: 'module-typescript', shortCircuit: true }
-      : next(specifier, context),
-});
-const { startHome } = await import('../src/main/home/start.ts');
-const { setLocked } = await import('../src/main/lock/state.ts');
-const { SESSION_PARTITION } = await import('../src/main/config.ts');
-
-const MINE: Library = {
-  ...{ id: '11111111-1111-4111-8111-111111111111', name: 'Mine' },
-  personal: true,
-};
-const TEAM: Library = {
-  ...{ id: '22222222-2222-4222-8222-222222222222', name: 'Team' },
-  personal: false,
-};
-const EVENT = '33333333-3333-4333-8333-333333333333';
-const website = session.fromPartition(SESSION_PARTITION) as unknown as {
-  fetch: (url: string, init?: RequestInit) => Promise<Response>;
-  cookies: {
-    value: string;
-    emit(name: string, event: object, cookie: object): void;
-    listenerCount(name: string): number;
-  };
-};
-const settled = (ms = 160) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** The cookie of somebody whose sign-in lasts for an hour, or this long. */
-function be(person: string | null, seconds = 3600): void {
-  const part = (value: object) =>
-    Buffer.from(JSON.stringify(value)).toString('base64url');
-  const exp = Date.now() / 1000 + seconds;
-  const claims = { sub: person, session_id: person, aal: 'aal1', exp };
-  website.cookies.value = person
-    ? `base64-${part({ access_token: `x.${part(claims)}.x` })}`
-    : '';
-}
-function signIn(person: string | null, seconds?: number): void {
-  be(person, seconds);
-  website.cookies.emit('changed', {}, { name: 'sb-test-auth-token' });
-}
-
-async function start(t: test.TestContext, on = true) {
-  const now = { on, here: false, sure: true, anew: 0, window: true };
-  const asked: string[] = [];
-  const opened: [string, boolean][] = [];
-  const listeners = new Set<() => void>();
-  website.fetch = async (url) => {
-    asked.push(url.replace('https://tuturuuu.com', ''));
-    if (url.includes('/ai/chats')) return Response.json([]);
-    if (url.includes('/users/me/tasks')) {
-      const none = { overdue: [], today: [], upcoming: [] };
-      return Response.json({ ...none, totalActiveTasks: 0 });
-    }
-    const team = url.includes(TEAM.id);
-    const row = {
-      ...{ id: EVENT, title: team ? 'Team event' : 'My event', color: 'red' },
-      start_at: new Date().toISOString(),
-      end_at: new Date().toISOString(),
-    };
-    return Response.json({ data: [row] });
-  };
-  be('anna');
-  const libraries = {
-    at: (word: string) => (word === 'personal' ? MINE : TEAM),
-    hold: (library: Library) => () => (now.sure ? library : null),
-    onChange(run: () => void) {
-      listeners.add(run);
-      return () => listeners.delete(run);
-    },
-  } as unknown as Libraries;
-  const window = {
-    apps: { isHere: () => now.here, isOffline: () => false },
-    openAt: (address: string, isExact: boolean) =>
-      opened.push([address, isExact]),
-  } as unknown as AppWindow;
-  const pages = {
-    item: 'home',
-    changed() {},
-    loadAnew: () => void (now.anew += 1),
-  } as unknown as OwnPages;
-  let starts = 0;
-  const home = startHome(
-    { isOn: () => now.on },
-    () => {
-      starts += 1;
-      return libraries;
-    },
-    () => ({ window: now.window ? window : null, pages })
-  );
-  t.after(() => {
-    now.on = false;
-    home.turned();
-    setLocked(false);
-  });
-  home.at('personal', true);
-  await settled(50);
-  const call = (name: string, value: object = {}) =>
-    home.table.run(name, value, () => true, {} as Page) as {
-      ok: boolean;
-      value?: unknown;
-    };
-  const title = () => {
-    const state = call('home.state').value as HomeState | null | undefined;
-    const part = state?.agenda;
-    return part?.status === 'known' ? part.rows[0]?.title : null;
-  };
-  const tell = () => {
-    for (const run of listeners) run();
-  };
-  return {
-    ...{ asked, call, home, listeners, now, opened, tell, title },
-    starts: () => starts,
-  };
-}
+import { event } from './this-mac-help.ts';
+import {
+  account,
+  setLocked,
+  TEAM,
+  website,
+  followers,
+  settled,
+  be,
+  signIn,
+  start,
+} from './home-start-help.ts';
 
 test('with the switch off it asks nothing, follows nobody and answers nothing', async (t) => {
-  const before = website.cookies.listenerCount('changed');
+  const before = followers.count();
   const { asked, call, home, listeners, starts } = await start(t, false);
   home.at('personal', true);
   signIn('ben');
@@ -138,26 +24,33 @@ test('with the switch off it asks nothing, follows nobody and answers nothing', 
   assert.deepEqual(asked, []);
   assert.equal(starts(), 0);
   assert.equal(listeners.size, 0);
-  assert.equal(website.cookies.listenerCount('changed'), before);
+  assert.equal(followers.count(), before);
   for (const name of home.table.names) assert.equal(call(name).ok, false, name);
+});
+
+test('in Dev, Home needs no switch', async (t) => {
+  const { home, title } = await start(t, false, undefined, true);
+  assert.equal(home.isOn(), true);
+  home.turned();
+  assert.equal(title(), 'My event');
 });
 
 test('the switch turns it on, and off again without anything left', async (t) => {
   const { asked, call, home, listeners, now, title } = await start(t, false);
-  const before = website.cookies.listenerCount('changed');
+  const before = followers.count();
   now.on = true;
   home.turned();
   home.turned();
   await settled(50);
   assert.equal(title(), 'My event');
-  assert.equal(website.cookies.listenerCount('changed'), before + 1);
+  assert.equal(followers.count(), before + 1);
   const count = asked.length;
   assert.equal(count, 3);
   now.on = false;
   home.turned();
   assert.equal(now.anew, 1);
   assert.equal(listeners.size, 0);
-  assert.equal(website.cookies.listenerCount('changed'), before);
+  assert.equal(followers.count(), before);
   assert.equal(call('home.state').ok, false);
   signIn('ben');
   home.at('team', true);

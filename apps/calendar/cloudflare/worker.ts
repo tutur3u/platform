@@ -1,15 +1,5 @@
-import { handleCalendarRequest } from '#calendar-handler';
-import type {
-  CalendarExecutionContext,
-  CalendarWorkerEnvironment,
-} from '../src/runtime/worker-contract';
+import { fetchCalendarRequest } from '#calendar-handler';
 
 export default {
-  fetch(
-    request: Request,
-    env: CalendarWorkerEnvironment,
-    ctx: CalendarExecutionContext
-  ) {
-    return handleCalendarRequest(request, env, ctx);
-  },
+  fetch: fetchCalendarRequest,
 } satisfies ExportedHandler<CloudflareEnv>;

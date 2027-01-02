@@ -206,6 +206,27 @@ export function changeItem<T>(
   );
 }
 
+/** The months that both kinds of events were read for, as ranges in order. */
+export function loadedMonths(
+  events: CalendarPages<unknown>,
+  series: CalendarPages<unknown>
+): MonthRange[] {
+  const isLoaded = (pages: CalendarPages<unknown>, month: number) =>
+    (pages.get(month)?.loadedAt ?? null) !== null;
+  const months = [...events.keys()]
+    .filter((month) => isLoaded(events, month) && isLoaded(series, month))
+    .sort((a, b) => a - b);
+  return groupMonths(months, Number.POSITIVE_INFINITY);
+}
+
+/** Every month that anything was read for. */
+export function allMonths(pages: CalendarPages<unknown>): MonthRange {
+  const months = [...pages.keys()];
+  return months.length > 0
+    ? [Math.min(...months), Math.max(...months)]
+    : [0, -1];
+}
+
 export interface PagesStatus {
   /** Every month was answered at least once. */
   readonly loaded: boolean;

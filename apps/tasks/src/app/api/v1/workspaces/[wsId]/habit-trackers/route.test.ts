@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HabitTrackerError } from '@/lib/habit-trackers/service';
 
 const mocks = vi.hoisted(() => ({
   createHabitTracker: vi.fn(),
@@ -32,13 +31,13 @@ vi.mock('@/lib/habit-trackers/route-utils', async () => {
 
 describe('habit trackers route', () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.clearAllMocks();
 
     mocks.createHabitTrackerRouteContext.mockResolvedValue({
       user: { id: 'user-1' },
       sbAdmin: {},
       wsId: 'ws-1',
+      access: { isPersonal: true, takesPrivate: false },
     });
   });
 
@@ -56,7 +55,7 @@ describe('habit trackers route', () => {
 
     const response = await GET(
       new NextRequest(
-        'http://localhost/api/v1/workspaces/ws-1/habit-trackers?scope=member&userId=11111111-1111-4111-8111-111111111111'
+        'http://localhost/api/v1/workspaces/ws-1/habit-trackers?scope=member&userId=11111111-1111-4111-8111-111111111111&private=include'
       ),
       {
         params: Promise.resolve({ wsId: 'ws-1' }),
@@ -69,7 +68,8 @@ describe('habit trackers route', () => {
       'ws-1',
       'user-1',
       'member',
-      '11111111-1111-4111-8111-111111111111'
+      '11111111-1111-4111-8111-111111111111',
+      { archived: false, private: true, today: undefined }
     );
   });
 
@@ -82,9 +82,10 @@ describe('habit trackers route', () => {
     const { POST } =
       await import('@/app/api/v1/workspaces/[wsId]/habit-trackers/route');
 
+    const today = new Date().toISOString().slice(0, 10);
     const response = await POST(
       new NextRequest(
-        'http://localhost/api/v1/workspaces/ws-1/habit-trackers',
+        `http://localhost/api/v1/workspaces/ws-1/habit-trackers?today=${today}`,
         {
           method: 'POST',
           headers: {
@@ -134,7 +135,8 @@ describe('habit trackers route', () => {
       expect.objectContaining({
         name: 'Hydration',
         primary_metric_key: 'glasses',
-      })
+      }),
+      today
     );
   });
 
@@ -178,11 +180,13 @@ describe('habit trackers route', () => {
       {},
       'ws-1',
       'user-1',
-      expect.objectContaining({ creation_key: 'mira:body_weight' })
+      expect.objectContaining({ creation_key: 'mira:body_weight' }),
+      undefined
     );
   });
 
-  it('returns not found when habits access is disabled', async () => {
+  it('returns not found when the context refuses', async () => {
+    const { HabitTrackerError } = await import('@/lib/habit-trackers/errors');
     mocks.createHabitTrackerRouteContext.mockRejectedValue(
       new HabitTrackerError('Not found', 404)
     );

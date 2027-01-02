@@ -1,7 +1,7 @@
 ---
 title: 'Inventory'
 description: 'How inventory.tuturuuu.com is wired as the inventory satellite app, operator console, public storefront, checkout reservation, and audit operations surface.'
-updatedAt: '2026-11-08'
+updatedAt: '2026-12-31'
 audience: users
 ---
 
@@ -570,6 +570,34 @@ package/product manufacturer text should upsert the trimmed name into
 `private.inventory_manufacturers`, assign the resulting `manufacturer_id`, and
 avoid writing manufacturer text back to `workspace_products`.
 
+Stock prices are in the workspace's currency. A storefront that sells in another
+currency never uses them: imports from stock are refused, no listing is created
+automatically, and bundles that use stock prices are neither listed nor sold
+there. These are bundles that add up the stock prices of set items, and bundles
+whose choices come from all stock, even at a fixed price, because each choice
+shows its stock price. All other bundles stay available, including those with
+choices from published listings. Nothing is converted.
+
+Listing and variant prices are in the smallest unit of the storefront's currency,
+such as cents. Stock prices are in major units of the workspace's currency, such as
+12.50. In a currency with decimals, the server refuses a new price or compare-at price that is
+at least 98% below the stock price (409, `listing_price_unit_mismatch`), before it
+saves anything. This also means that a real discount of 98% or more can't be set
+as a price. Zero stays allowed, for free products.
+
+A price already stored for the same stock isn't checked again, so a listing can
+always be paused or archived. Nothing is checked when storefront and workspace use
+different currencies, in currencies without decimals, when the product has no
+stock price, or for a bundle's own price.
+
+A listing or variant is saved with a price, or a variant removed, only while its
+stored prices, product, unit and warehouse are those that were checked. Otherwise
+the answer is 409, `listing_changed`, and the person reloads and tries again. A
+variant changed by somebody else then keeps its data and options. The stock price itself can still
+change between check and save. Changing only the status, title or order never waits for this. An app
+that saves offline must show both answers as a conflict to solve, not repeat them.
+`listing-price-unit.test.ts` covers these rules.
+
 Bundle components are a workspace-scoped stock contract. When creating or
 updating a bundle, every component's product, unit, warehouse, and stock row
 must belong to the same workspace as the bundle. The database trigger on
@@ -660,6 +688,28 @@ review. A missing RPC function/schema remains HTTP 503
 `OFFLINE_CONTRACT_UNAVAILABLE`. These distinguish a server receipt defect from
 contract availability; the client must not blindly resend a new create identity.
 `offline-create-route.test.ts` covers malformed receipts and resource mismatches.
+
+## Delete units and warehouses
+
+Deleting a unit or warehouse needs inventory deletion or setup access. The server
+refuses with `409` while an invoice line names the record, because the line would
+otherwise lose it. Products that use a unit, and stock or batches in a warehouse,
+refuse it as well. This is the same for everyone and has no exception.
+
+| `code` | Reason |
+| --- | --- |
+| `UNIT_HAS_INVOICES`, `WAREHOUSE_HAS_INVOICES` | An invoice line uses the record. |
+| `UNIT_HAS_PRODUCTS` | A product is stocked in this unit. |
+| `WAREHOUSE_HAS_STOCK` | The warehouse has stock rows or batches. |
+| `UNIT_IN_USE`, `WAREHOUSE_IN_USE` | The database still needs the record elsewhere. |
+
+The website explains each code in English and Vietnamese. Mobile apps show the
+English `message` of the answer. `DELETE …/product-warehouses/:warehouseId`, which
+installed apps call, runs the same handler as `DELETE …/inventory/warehouses/:warehouseId`.
+A record from another workspace is answered as not found before its use is checked.
+To retire a warehouse that appears in invoices, merge it into another one.
+Regression coverage: `inventory-setup-delete.test.ts` and
+`setup-resource-recovery.test.tsx`.
 
 ## Merge products and warehouses
 

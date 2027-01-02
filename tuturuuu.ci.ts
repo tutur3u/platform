@@ -10,12 +10,9 @@ export const ci = {
   'employee-schema-contract.yaml': true,
   'actions-storage-report.yaml': true,
   'oxc-check.yaml': true,
-  'calendar-generation-contract.yaml': true,
+  'database-contracts.yaml': true,
   'periodic-report-delivery-contract.yaml': true,
   'security-egress-contract.yaml': true,
-  'creator-identity-contract.yaml': true,
-  'task-board-database-contract.yaml': true,
-  'fee-lock-database-contract.yaml': true,
   'external-project-page-versions-contract.yaml': true,
   'connected-mail-accounts-contract.yaml': true,
   'public-schema-guard.yaml': true,
@@ -76,6 +73,9 @@ export const ci = {
   'mobile-golden-refresh.yaml': false,
   'mobile-e2e-framework-report-only.yaml': false,
   'mobile-store-release-trigger.yaml': false,
+  // Internal delivery of the React Native app, by hand or by its timer. The
+  // timer has its own switch as well, the variable MOBILE_RN_INTERNAL_TIMER.
+  'mobile-rn-internal-delivery.yaml': false,
   'release-ai-package.yaml': true,
   'release-apis-package.yaml': true,
   'release-devbox-package.yaml': true,
@@ -108,6 +108,7 @@ export const ci = {
   'mobile-build-windows.yaml': false,
   'mobile-build-macos.yaml': false,
   'mobile-deploy-stores.yaml': false,
+  'easy-android-internal.yaml': true,
   'easy-parent-app-build.yaml': true,
   'mobile-testflight-review-queue.yaml': false,
   'desktop-beta.yaml': false,
@@ -584,19 +585,6 @@ export const productionPublicationExemptions = {
   workspace: untilChangesApproved(),
   // The apps below are admitted or selected but have no automatic production
   // publisher yet.
-  git: {
-    reason:
-      'Planner target without a planner job; serving-workers-production.yaml publishes it from exact main dispatches',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
-  external: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
   playground: {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',

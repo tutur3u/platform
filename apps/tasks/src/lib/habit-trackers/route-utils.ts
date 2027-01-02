@@ -6,8 +6,18 @@ import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { isHabitsEnabled } from '@/lib/habits/access';
-import { HabitTrackerError, verifyWorkspaceMembership } from './service';
+import { ZodError } from 'zod';
+import { maySee, readHabitTrackerAccess } from './access';
+import { HabitTrackerError } from './errors';
+import {
+  habitTrackerExpectedQuerySchema,
+  habitTrackerListQuerySchema,
+} from './schemas';
+import {
+  getTrackerOrThrow,
+  type HabitTrackerReadOptions,
+  verifyWorkspaceMembership,
+} from './service';
 
 export function assertValidTrackerId(trackerId: string) {
   if (!validate(trackerId)) {
@@ -21,9 +31,30 @@ export function assertValidEntryId(entryId: string) {
   }
 }
 
+/** What a request for habits asks to see. */
+export function readQuery(request: Request) {
+  const query = habitTrackerListQuerySchema.parse(
+    Object.fromEntries(new URL(request.url).searchParams)
+  );
+  const options: HabitTrackerReadOptions = {
+    archived: query.archived === 'include',
+    private: query.private === 'include',
+    today: query.today,
+  };
+  return { scope: query.scope ?? 'self', userId: query.userId, options };
+}
+
+/** The `updated_at` a delete, an archive or a restore goes by, if it says so. */
+export const readExpected = (request: Request) =>
+  habitTrackerExpectedQuerySchema.parse(
+    Object.fromEntries(new URL(request.url).searchParams)
+  ).expected_updated_at;
+
+/** Who asks, and where. With a habit: only if this person may see it. */
 export async function createHabitTrackerRouteContext(
   request: Request,
-  wsId: string
+  wsId: string,
+  trackerId?: string
 ) {
   const supabase = await createClient(request);
   const sbAdmin = await createAdminClient();
@@ -40,11 +71,21 @@ export async function createHabitTrackerRouteContext(
 
   await verifyWorkspaceMembership(supabase, normalizedWsId, user.id);
 
-  if (!(await isHabitsEnabled(normalizedWsId))) {
-    throw new HabitTrackerError('Not found', 404);
+  const access = await readHabitTrackerAccess(sbAdmin, normalizedWsId);
+
+  if (trackerId) {
+    const tracker = await getTrackerOrThrow(
+      sbAdmin,
+      normalizedWsId,
+      trackerId,
+      { archived: true }
+    );
+    // Nobody learns that somebody else has a private one.
+    if (!maySee(tracker, user.id))
+      throw new HabitTrackerError('Habit tracker not found', 404);
   }
 
-  return { supabase, sbAdmin, user, wsId: normalizedWsId };
+  return { supabase, sbAdmin, user, wsId: normalizedWsId, access };
 }
 
 export function habitTrackerErrorResponse(error: unknown) {
@@ -53,6 +94,11 @@ export function habitTrackerErrorResponse(error: unknown) {
       { error: error.message },
       { status: error.status }
     );
+  }
+
+  // An app that saves later must know that trying again cannot help.
+  if (error instanceof ZodError) {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
 
   console.error('[habit-tracker]', error);

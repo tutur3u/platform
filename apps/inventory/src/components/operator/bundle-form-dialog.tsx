@@ -16,6 +16,7 @@ import {
   type DraftBundleCategoryComponent,
   type DraftBundleComponent,
 } from './bundle-component-picker';
+import { isBundleCurrencyError } from './bundle-currency-error';
 import { InventoryImageUploadField } from './inventory-image-upload';
 import {
   OperatorDialogContent,
@@ -107,7 +108,14 @@ export function BundleForm({
         slug: form.slug,
         status: 'draft',
       }),
-    onError: () => toast.error(t('createBundleError')),
+    onError: (error) =>
+      toast.error(
+        t(
+          isBundleCurrencyError(error)
+            ? 'bundleCurrencyError'
+            : 'createBundleError'
+        )
+      ),
     onSuccess: () => {
       setForm(initialForm);
       setCategoryComponents([]);

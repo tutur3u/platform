@@ -353,36 +353,41 @@ test('a switched-off build workflow holds the app it builds', () => {
   );
 });
 
-test('Admin accepts only its own release tag for the selected source', () => {
+test('Admin and Git accept only their own release tag for the selected source', () => {
   const policy = {
     productionPublicationHold: () => undefined,
     switchboardHold: () => undefined,
   };
-  const ref = 'refs/tags/release/admin/' + SHA.slice(0, 12);
-  assert.equal(
-    servingPublicationHold('admin', policy, { ref, source: SHA }),
-    undefined
-  );
-  for (const options of [
-    { ref },
-    { ref, source: LIVE },
-    { ref: ref + '0', source: SHA },
-    { ref: ref.replace('/admin/', '/track/'), source: SHA },
+  const tag = (app) => `refs/tags/release/${app}/${SHA.slice(0, 12)}`;
+  for (const [app, other] of [
+    ['admin', 'git'],
+    ['git', 'admin'],
   ]) {
-    assert.match(servingPublicationHold('admin', policy, options), /held:/);
+    const ref = tag(app);
+    assert.equal(
+      servingPublicationHold(app, policy, { ref, source: SHA }),
+      undefined,
+      app
+    );
+    for (const options of [
+      { ref },
+      { ref, source: LIVE },
+      { ref: ref + '0', source: SHA },
+      { ref: tag(other), source: SHA },
+      { ref: tag('track'), source: SHA },
+      { ref: 'refs/heads/production', source: SHA },
+    ])
+      assert.match(
+        servingPublicationHold(app, policy, options),
+        /held:/,
+        `${app} ${options.ref}`
+      );
   }
-  assert.match(
-    servingPublicationHold('git', policy, {
-      ref: ref.replace('/admin/', '/git/'),
-      source: SHA,
-    }),
-    /held:/
-  );
   assert.equal(
     servingPublicationHold(
       'admin',
       { ...policy, switchboardHold: () => 'disabled' },
-      { ref, source: SHA }
+      { ref: tag('admin'), source: SHA }
     ),
     'disabled'
   );

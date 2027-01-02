@@ -25,6 +25,7 @@ export const BRIDGE = {
   pageRoute: `${BRIDGE_PACKAGE}/start/page-route`,
   pageRender: `${BRIDGE_PACKAGE}/start/page-render`,
   pageLocation: `${BRIDGE_PACKAGE}/start/page-location`,
+  viteDevServer: `${BRIDGE_PACKAGE}/vite/dev-server`,
   viteRsc: `${BRIDGE_PACKAGE}/vite/rsc`,
   serverActions: `${BRIDGE_PACKAGE}/start/server-actions`,
 };
@@ -99,8 +100,8 @@ export const DEPENDENCIES = {
     '@tailwindcss/vite': '4.3.3',
     '@vitejs/plugin-react': '6.1.2',
     '@vitejs/plugin-rsc': '0.5.39',
-    vite: 'npm:@voidzero-dev/vite-plus-core@1.5.1',
-    'vite-plus': '1.5.1',
+    vite: 'npm:@voidzero-dev/vite-plus-core@8.4.5000',
+    'vite-plus': '1.12.0',
     void: '1.1.12',
     wrangler: '4.151.2',
   },

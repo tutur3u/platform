@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { CHECKS, RELEASE } from '../desktop-stable/contract.mjs';
+import {
+  CHECKS,
+  OLDER,
+  RELEASE,
+  WITHDRAWN,
+} from '../desktop-stable/contract.mjs';
 import { receiptFrom } from '../desktop-stable/receipt.mjs';
 import { SEALED } from '../desktop-stable/transport.mjs';
 import { verifyFindings } from '../desktop-idle/visibility.mjs';
@@ -88,6 +93,11 @@ export async function readBuild(value, read) {
 
 export function checkBuild(run, report, value, repeat) {
   const { licence, signing_claim } = value;
+  assert.notEqual(
+    String(licence.run_id),
+    WITHDRAWN.signing,
+    'These files are withdrawn'
+  );
   if (value.checked_run) {
     const { deadline } = assertSigned(run, report, {
       id: licence.run_id,
@@ -163,7 +173,7 @@ export function checkBuild(run, report, value, repeat) {
     'Confirm the approval before the checks',
     'Write the receipt',
     'Delete the private files',
-    ...['1.0.0', '1.0.3', '1.1.0'].map(
+    ...[...Object.keys(OLDER), RELEASE.version].map(
       (v) => 'From ' + v + ' to the next version'
     ),
     ...['draft', 'answer', 'clean'].map((s) => 'Idle update with ' + s),

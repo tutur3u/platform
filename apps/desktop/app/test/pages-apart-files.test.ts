@@ -108,7 +108,7 @@ test('of the pages that stand alone, only Docs saves a file, and only Markdown',
 });
 
 test('the other pages still save every kind of file', async () => {
-  for (const place of ['/tools/qr', '/contacts', '/notes', '/chat']) {
+  for (const place of ['/tools/qr', '/apps', '/chat']) {
     const { save } = await at(place);
     for (const kind of FILES)
       assert.deepEqual(await save({ kind }), saved, `${place} ${kind}`);

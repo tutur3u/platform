@@ -1,18 +1,34 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  AudioLines,
   Check,
   ChevronDown,
   CircleHelp,
   Cloud,
+  Download,
+  FileType,
+  ImageIcon,
+  KeyRound,
   Laptop,
   Network,
+  Video,
 } from '@tuturuuu/icons/lucide';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@tuturuuu/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { ValChoices } from './val';
+import { useRouter } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { modelsQuery } from './calls';
-import { makerOf, nameOf, PLACES, shortName } from './choose';
-import type { Chosen, Model } from './types';
+import { type Takes, takesQuery } from './calls';
+import { isSame, makerOf, nameOf, PLACES, shortName } from './choose';
+import type { Chat, Chosen, Model, Models } from './types';
+import { VAL } from './val-models';
 
 const ICONS = {
   device: Laptop,
@@ -21,149 +37,225 @@ const ICONS = {
   cloud: Cloud,
 } as const;
 
-/** Which model answers and where it runs, and the models to choose from. It says who gets the text before anything goes there. */
+const keyOf = ({ provider, model, place }: Chosen) =>
+  `${place} ${provider} ${model}`;
+
+/** One list for each place and service, in the order that keeps this Mac first. */
+export const groupsOf = (models: readonly Model[]) =>
+  PLACES.flatMap((place) => {
+    const here = models.filter((item) => item.place === place);
+    return [...new Set(here.map(({ provider }) => provider))].map(
+      (provider) => ({
+        place,
+        provider,
+        models: here.filter((item) => item.provider === provider),
+      })
+    );
+  });
+
+/** A short list needs no other one above it. */
+const MANY = 8;
+/** The last ones that answered in a chat, newest first. */
+export const recentModels = (
+  chats: readonly Pick<Chat, 'provider' | 'model' | 'updatedAt'>[],
+  models: readonly Model[]
+): Model[] => {
+  if (models.length <= MANY) return [];
+  const used = [...chats]
+    .sort((one, other) => other.updatedAt - one.updatedAt)
+    .flatMap(({ provider, model }) =>
+      provider && model
+        ? (models.find((item) => isSame(item, { provider, model })) ?? [])
+        : []
+    );
+  return [...new Set(used)].slice(0, 3);
+};
+
+const TAKES = {
+  picture: ImageIcon,
+  pdf: FileType,
+  audio: AudioLines,
+  video: Video,
+} as const;
+/** What a model takes as it is. Nothing stands there when nobody knows. */
+function TakesMarks({ takes }: { takes?: Takes | null }) {
+  const { t } = useI18n();
+  if (!takes?.length) return null;
+  const names = takes.map((one) => t(`chat.app.takes.${one}`)).join(', ');
+  return (
+    <span className="chat-model-takes" role="img" aria-label={names} title={names}>
+      {takes.map((one) => {
+        const Mark = TAKES[one];
+        return <Mark key={one} aria-hidden="true" />;
+      })}
+    </span>
+  );
+}
+
+/** Which model answers and where it runs, and all the others to choose from. */
 export function ModelMenu({
+  models,
+  recent = [],
+  more = [],
+  isLoading,
   model,
   gone,
   open,
-  onOpen: setOpen,
+  onOpen,
   onChoose,
-  onVal,
 }: {
+  models: readonly Model[];
+  /** Used lately. They stand above the others as well. */
+  recent?: readonly Model[];
+  /** Services that need something first. */
+  more?: Models['more'];
+  isLoading: boolean;
   model: Model | undefined;
   /** The name of the one that was used before and isn't there now. */
   gone?: string;
   open: boolean;
   onOpen: (open: boolean) => void;
-  onVal?: (model: string, round: number) => void;
   onChoose: (model: Chosen) => void;
 }) {
   const { t } = useI18n();
-  const { data: list, refetch } = useQuery(modelsQuery);
+  const { history } = useRouter();
   const name = model ? shortName(model) : (gone ?? t('chat.app.choose'));
   const maker = model && makerOf(model);
   const place = model && t(`chat.app.${model.place}`);
+  const Icon = model && ICONS[model.place];
+  // Services answer one after another, and the list grows. The model in use stays marked.
+  const [at, setAt] = useState('');
+  const used = model && keyOf(model);
+  useEffect(() => {
+    if (open) setAt(used ?? '');
+  }, [open, used, models.length]);
+  const asked = models
+    .filter(({ provider }) => provider !== VAL)
+    .slice(0, 60)
+    .map(({ provider, model }) => ({ provider, model }));
+  const takes = useQuery({
+    ...takesQuery(asked),
+    enabled: open && !isLoading && asked.length > 0,
+  });
+  const takesOf = (item: Model) =>
+    takes.data?.[asked.findIndex((one) => isSame(one, item))];
+  const row = (item: Model, where: string, who: string, start = '') => {
+    const on = Boolean(model && isSame(item, model));
+    return (
+      <CommandItem
+        key={start + keyOf(item)}
+        value={start + keyOf(item)}
+        keywords={[nameOf(item), who, where]}
+        aria-current={on || undefined}
+        title={item.model}
+        onSelect={() => {
+          onChoose({
+            provider: item.provider,
+            model: item.model,
+            place: item.place,
+          });
+          onOpen(false);
+        }}
+      >
+        <span className="min-w-0 flex-1 truncate">{nameOf(item)}</span>
+        {start && <span className="chat-model-who">{who}</span>}
+        <TakesMarks takes={takesOf(item)} />
+        {on && <Check aria-hidden="true" />}
+      </CommandItem>
+    );
+  };
+  const go = (to: string) => {
+    onOpen(false);
+    history.push(to);
+  };
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) void refetch();
-      }}
-    >
+    <Popover open={open} onOpenChange={onOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           className="chat-model"
-          title={model?.model ?? gone}
+          title={[model?.model ?? gone, place].filter(Boolean).join(' · ')}
           aria-label={
             place
               ? `${t('chat.app.models')}: ${[name, maker, place].filter(Boolean).join(', ')}`
               : name
           }
         >
+          {Icon && <Icon aria-hidden="true" />}
           <b>{name}</b>
-          {maker && <i>{maker}</i>}
-          {place && <span>{maker ? `· ${place}` : place}</span>}
+          {place && <span>{maker ?? place}</span>}
           <ChevronDown aria-hidden="true" />
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="max-h-[min(28rem,70vh)] w-80 overflow-y-auto p-2"
-      >
-        {list && !list.models.length && (
-          <p className="p-2 text-muted-foreground text-sm">
-            {t('chat.app.noModels')}
-          </p>
-        )}
-        {PLACES.map((place) => {
-          const models =
-            list?.models.filter((item) => item.place === place) ?? [];
-          const PlaceIcon = ICONS[place];
-          // Each service by itself, as each one is told apart by who gets the text.
-          return [...new Set(models.map(({ provider }) => provider))].map(
-            (provider) => {
-              const own = models.filter((item) => item.provider === provider);
-              const who = own[0]!.label;
-              const id = `chat-models-${place}-${provider}`;
-              return (
-                <div
-                  key={id}
-                  role="group"
-                  aria-labelledby={id}
-                  className="py-1"
-                >
-                  <div className="flex items-start gap-2 px-2 py-1.5">
-                    <PlaceIcon
-                      className="mt-0.5 size-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <div id={id} className="font-bold text-sm">
-                        {t(`chat.app.${place}`)} · {who}
-                      </div>
-                      <p className="text-muted-foreground text-xs">
-                        {t(`chat.app.${place}Text`, { who })}
-                      </p>
-                    </div>
-                  </div>
-                  {own.map((item) => {
-                    const on =
-                      item.provider === model?.provider &&
-                      item.model === model.model;
-                    return (
-                      <button
-                        key={item.model}
-                        type="button"
-                        aria-pressed={on}
-                        className="flex min-h-9 w-full items-center gap-2 rounded-[0.625rem] px-2 py-1.5 text-left text-sm hover:bg-accent aria-pressed:bg-accent"
-                        onClick={() => {
-                          onChoose({
-                            provider: item.provider,
-                            model: item.model,
-                            place: item.place,
-                          });
-                          setOpen(false);
-                        }}
-                      >
-                        <span
-                          className="min-w-0 flex-1 truncate"
-                          title={item.model}
-                        >
-                          {nameOf(item)}
-                        </span>
-                        {on && (
-                          <Check
-                            className="size-4 shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              );
-            }
-          );
-        })}
-        {onVal && <ValChoices choose={onVal} />}
-        {list?.more.length ? (
-          <ul className="grid gap-1 border-t px-2 pt-2 pb-1 text-muted-foreground text-xs">
-            {list.more.map(({ provider, label: who, need }) => (
-              <li key={provider}>
-                {t(
-                  need === 'key'
-                    ? 'chat.app.needKey'
-                    : need === 'setup'
-                      ? 'chat.app.needSetup'
-                      : 'chat.app.needWait',
-                  { who }
+      <PopoverContent align="start" collisionPadding={8} className="w-80 max-w-[90vw] p-0">
+        <Command value={at} onValueChange={setAt}>
+          {models.length > 0 && (
+            <CommandInput placeholder={t('chat.app.findModel')} />
+          )}
+          <CommandList className="chat-models p-1">
+            {!models.length && (
+              <p role="status" className="p-3 text-sm">
+                {t(isLoading ? 'chat.app.modelsLoading' : 'chat.app.noModelYet')}
+              </p>
+            )}
+            {models.length > 0 && (
+              <CommandEmpty>{t('chat.app.noModelFound')}</CommandEmpty>
+            )}
+            {recent.length > 0 && (
+              <CommandGroup heading={t('chat.app.modelsRecent')}>
+                {recent.map((item) =>
+                  row(item, t(`chat.app.${item.place}`), item.label, 'recent ')
                 )}
-              </li>
+              </CommandGroup>
+            )}
+            {groupsOf(models).map((group) => {
+              const where = t(`chat.app.${group.place}`);
+              const who = group.models[0]!.label;
+              const PlaceIcon = ICONS[group.place];
+              return (
+                <CommandGroup
+                  key={`${group.place} ${group.provider}`}
+                  heading={
+                    <span className="chat-models-of">
+                      <PlaceIcon aria-hidden="true" />
+                      {group.place === 'cloud'
+                        ? `${who} · ${where}`
+                        : `${where} · ${who}`}
+                    </span>
+                  }
+                >
+                  {group.models.map((item) => row(item, where, who))}
+                </CommandGroup>
+              );
+            })}
+          </CommandList>
+        </Command>
+        <div className="chat-models-end">
+          {more
+            .filter(({ need }) => need !== 'key')
+            .map(({ provider, label: who, need }) => (
+              <p key={provider}>
+                {t(need === 'setup' ? 'chat.app.needSetup' : 'chat.app.needWait', {
+                  who,
+                })}
+              </p>
             ))}
-          </ul>
-        ) : null}
+          {models.some(({ place }) => place === 'cloud') && (
+            <p>
+              {t(model?.provider === VAL ? 'chat.app.valGets' : 'chat.app.cloudGets')}
+            </p>
+          )}
+          <div>
+            <button type="button" onClick={() => go('/settings/models')}>
+              <Download aria-hidden="true" />
+              {t('chat.app.getModel')}
+            </button>
+            <button type="button" onClick={() => go('/settings/api-keys')}>
+              <KeyRound aria-hidden="true" />
+              {t('chat.app.addKey')}
+            </button>
+          </div>
+        </div>
       </PopoverContent>
     </Popover>
   );

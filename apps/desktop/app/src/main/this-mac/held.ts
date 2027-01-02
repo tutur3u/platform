@@ -24,3 +24,13 @@ export function holdsAny(store: Store, app: AppId): boolean {
         .get() !== undefined
   );
 }
+
+/** Null without a planner, or if a damaged file can't say it. */
+export function mayHold(store: Store | null, app: AppId): boolean | null {
+  try {
+    return store && holdsAny(store, app);
+  } catch {
+    // It may hold some. The rest of the Apps page still opens.
+    return null;
+  }
+}

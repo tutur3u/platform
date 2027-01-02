@@ -7,7 +7,7 @@ import {
   Terminal,
 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getTranslations } from 'next-intl/server';
 import type { AiStudioOverview } from '@/lib/studio-data';
 import { SectionCard } from '../studio/section-card';

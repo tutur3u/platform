@@ -20,6 +20,7 @@ import type { AppearanceStore } from '../state/appearance-store';
 import { PictureHosts, ThemeProvider, useTheme } from '../ui';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
+import { DraftsProvider } from './shell/DraftsContext';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
 import { Shell } from './shell/Shell';
 import { SignInHoldContext } from './shell/signInHold';
@@ -32,7 +33,6 @@ export interface ConnectedServices {
   readonly providers: ProviderAvailability;
   readonly pictureHosts: readonly string[];
   readonly missingConfig: readonly string[];
-  readonly keptData: boolean;
   readonly appearance: AppearanceStore;
   /** The language of the phone, as far as the app has it. */
   readonly locale: Locale;
@@ -100,7 +100,7 @@ function Root({
   }
   if (user && controller) {
     return (
-      <>
+      <DraftsProvider value={session.drafts}>
         <SignInHoldContext value={signInHold}>
           <Shell
             key={user.id}
@@ -109,7 +109,6 @@ function Root({
             server={services.server}
             appearance={services.appearance}
             features={features}
-            keptData={services.keptData}
             version={services.version}
             locale={locale}
             onSessionEnded={session.expire}
@@ -124,7 +123,7 @@ function Root({
             body={getMessages(locale).taskCheckBody}
           />
         ) : null}
-      </>
+      </DraftsProvider>
     );
   }
   return (
@@ -134,7 +133,6 @@ function Root({
       providers={services.providers}
       missingConfig={services.missingConfig}
       notice={notice}
-      keptData={services.keptData}
       locale={locale}
     />
   );

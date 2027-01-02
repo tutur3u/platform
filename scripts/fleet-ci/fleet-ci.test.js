@@ -91,6 +91,8 @@ test('shard catalog covers the CI check set and setups exist', () => {
     'type-check',
     'unit-0',
     'unit-3',
+    'unit-4',
+    'unit-5',
     'root-scripts-2',
     'oxlint',
     'oxfmt',

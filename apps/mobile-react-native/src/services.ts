@@ -1,4 +1,4 @@
-import { AuthClient } from '@supabase/auth-js';
+import { AuthClient, type SupportedStorage } from '@supabase/auth-js';
 import Constants from 'expo-constants';
 import { getLocales } from 'expo-localization';
 import { AppState, Platform, Settings } from 'react-native';
@@ -25,24 +25,39 @@ import {
 import type { ConnectedServices } from './connected/ConnectedApp';
 import { AccountApi } from './data/account-api';
 import { appearanceFile } from './data/appearance-file';
+import { KeptAdds } from './data/kept-adds';
+import {
+  HABIT_ENTRIES_KEY,
+  keptAddsEntry,
+  keptAddsStorage,
+} from './data/kept-adds-storage';
+import { KeptEntries } from './data/kept-entries';
 import { boundedFetch, type Fetch } from './data/request';
+import { smallFile } from './data/small-file';
 import { TaskApi } from './data/task-api';
+import { homePreferences } from './features/dashboard/homePreferences';
 import type { ServerAccess } from './data/workspace-access';
-import { hasKeptFlutterData } from './flutter-upgrade/kept-data';
 import type { Locale } from './l10n';
+import { hideAmountsInBackground } from './state/amounts-visibility';
 import { AppSession } from './state/app-session';
 import { AppearanceStore } from './state/appearance-store';
+import { LastWorkspace } from './state/last-workspace';
 
 /** Its own entry; the Flutter app's sessions are neither read nor removed. */
 const STORAGE_KEY = 'tuturuuu-rn-session';
-const INSTALLED = 'tuturuuuRnInstalled';
 
 /** iOS deletes these settings with the app, unlike the keychain. */
-const installed: InstallMarker = {
-  isSet: () => Boolean(Settings.get(INSTALLED)),
-  set: () => Settings.set({ [INSTALLED]: 1 }),
-  clear: () => Settings.set({ [INSTALLED]: 0 }),
-};
+const installed = (name: string): InstallMarker => ({
+  isSet: () => Boolean(Settings.get(name)),
+  set: () => Settings.set({ [name]: 1 }),
+  clear: () => Settings.set({ [name]: 0 }),
+});
+
+/** Nothing that an earlier installation left in the keychain is ever read. */
+const ofThisInstall = (device: SupportedStorage, name: string) =>
+  Platform.OS === 'ios'
+    ? forgetEarlierInstall(device, installed(name))
+    : device;
 
 const platformFetch: Fetch = (url, init) => fetch(url, init);
 
@@ -54,9 +69,7 @@ export function createServices(): ConnectedServices {
   const locale: Locale = getLocales()[0]?.languageCode === 'vi' ? 'vi' : 'en';
 
   const storage = new SessionStorage(
-    Platform.OS === 'ios'
-      ? forgetEarlierInstall(secureSessionStorage, installed)
-      : secureSessionStorage
+    ofThisInstall(secureSessionStorage, 'tuturuuuRnInstalled')
   );
   const authUrl = `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`;
   const client = new AuthClient({
@@ -86,6 +99,7 @@ export function createServices(): ConnectedServices {
       providers.resume();
     } else void client.stopAutoRefresh();
   });
+  hideAmountsInBackground();
 
   const auth = new TuturuuuAuthService({
     session: new SupabaseSessionBackend(client, storage, STORAGE_KEY),
@@ -102,20 +116,34 @@ export function createServices(): ConnectedServices {
       })
     : disabledSecurityChallenge;
   const server: ServerAccess = {
+    homeLayout: homePreferences,
     apiBase: env.apiBaseUrl,
     tasksBase: env.tasksBaseUrl,
+    financeBase: env.financeBaseUrl,
     calendarBase: env.calendarBaseUrl,
     token: () => auth.accessToken(),
     fetch: platformFetch,
     challenge,
     newId: () => globalThis.expo.uuidv4(),
+    keptAdds: new KeptAdds(
+      keptAddsEntry(ofThisInstall(keptAddsStorage, 'tuturuuuRnKeptAdds'))
+    ),
+    keptEntries: new KeptEntries(
+      keptAddsEntry(
+        ofThisInstall(keptAddsStorage, 'tuturuuuRnKeptEntries'),
+        HABIT_ENTRIES_KEY
+      )
+    ),
   };
   const session = new AppSession(
     auth,
     new AccountApi(server),
-    new TaskApi(server)
+    new TaskApi(server),
+    [server.keptAdds, server.keptEntries],
+    new LastWorkspace(smallFile('tuturuuu-rn-last-workspace'))
   );
   void session.start();
+  void server.keptAdds.tidy();
 
   return {
     auth,
@@ -125,7 +153,6 @@ export function createServices(): ConnectedServices {
     challenge,
     pictureHosts: pictureHosts(env),
     missingConfig: isRelease ? missingForRelease(env) : [],
-    keptData: hasKeptFlutterData(),
     appearance: new AppearanceStore(appearanceFile),
     locale,
     version: {

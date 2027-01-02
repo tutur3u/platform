@@ -103,7 +103,7 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'type-check.yaml publish-snapshots':
     'e2dc99c4ceaea0f31e9e385565d38a7c6ff8e194a019ad70469872dafd44ab04',
   'type-check.yaml stop-shared-cache':
-    'a15617cdc3506fa39140a666241997493070952bb87b31e44afb2f5589e7bfd9',
+    '670dd1e198b9392cc93f538960cd701ddb713f317556b40d7d51473bd5c2368d',
   'type-check.yaml write-shared-cache':
     '6fa5b9de2c7a0a89d52a6775e4d5e9fdf6e6146911eb2387504dce43e5587c95',
 };

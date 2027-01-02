@@ -5,8 +5,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { Empty } from '@tuturuuu/ui/empty';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
-import dynamic from 'next/dynamic';
-import Image from 'next/image';
+import dynamic from '@tuturuuu/start-bridge/next/dynamic';
+import Image from '@tuturuuu/start-bridge/next/image';
 import { useTranslations } from 'next-intl';
 import type { DrivePreviewFileType } from './file-preview-utils';
 

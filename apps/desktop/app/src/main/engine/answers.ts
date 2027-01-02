@@ -57,6 +57,24 @@ export function beginAnswer(engine: object, project: string) {
   };
 }
 
+/** Answers that the app itself is writing. The engine knows nothing of them. */
+let own = 0;
+export const isWritingOwn = () => own > 0;
+
+/** Registers one of them. Calling the result says that it ended. */
+export function beginOwnAnswer(engine: object, project: string) {
+  const answer = beginAnswer(engine, project);
+  answer?.accepted();
+  own++;
+  let hasEnded = false;
+  return () => {
+    if (hasEnded) return;
+    hasEnded = true;
+    own--;
+    answer?.finished();
+  };
+}
+
 /** A different workspace must never supply the all-clear. */
 export function answerProjects(engine: object): (string | null)[] {
   const projects = sessions.get(engine)?.projects;

@@ -35,14 +35,13 @@ export const viConnected = {
   connectedCheckCancelled: 'Đã hủy kiểm tra bảo mật. Chưa gửi thông tin nào.',
   connectedCheckRejected: 'Kiểm tra bảo mật không được chấp nhận. Hãy thử lại.',
   connectedConfigMissing: 'Phiên bản này chưa được thiết lập. Thiếu: {names}.',
-  connectedKeptTitle: 'Đừng gỡ cài đặt ứng dụng',
-  connectedKeptBody:
-    'Dữ liệu từ phiên bản trước vẫn được giữ trên điện thoại này. Một số mục có thể chưa được gửi và phiên bản này chưa hiển thị được. Gỡ cài đặt sẽ xóa dữ liệu đó.',
   connectedAccount: 'Tài khoản',
   connectedSwitchWorkspace: 'Đổi không gian làm việc',
   connectedSignOutTitle: 'Đăng xuất?',
   connectedSignOutBody:
     'Phiên đăng nhập trên điện thoại này sẽ kết thúc. Dữ liệu từ phiên bản trước vẫn được giữ lại.',
+  connectedSignOutLoses:
+    'Điện thoại này vẫn đang giữ {items}. Đăng xuất sẽ xóa khỏi điện thoại này.',
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên điện thoại này, nhưng chưa kết nối được máy chủ để xác nhận.',
   signOutIncomplete:

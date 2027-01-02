@@ -8,8 +8,8 @@ import {
 import {
   type IconId,
   isIconId,
+  FIRST_ICON,
   packedIcon,
-  USUAL_ICON,
 } from '../../shared/theme/icons.ts';
 import type { FromLumen } from '../../shared/theme/from-lumen.ts';
 import {
@@ -57,12 +57,13 @@ export class LookFile {
     const { icon, badge, appRows, broughtOver, signInDismissed } = given;
     const iconChosen = given.iconChosen === true;
     const badgeChosen = given.badgeChosen === true;
-    // Dev and the Sandbox once came with the icon of Nightly, and Canary with
+    // Stable, Dev and the Sandbox once came with the icon of Nightly, and Canary with
     // its sign too.
     const isOldIcon =
       !iconChosen &&
-      icon === USUAL_ICON &&
-      (edition === 'plain' ||
+      icon === FIRST_ICON &&
+      (edition === 'standard' ||
+        edition === 'plain' ||
         edition === 'sandbox' ||
         (edition === 'canary' && badge === true && !badgeChosen));
     this.#saved = {

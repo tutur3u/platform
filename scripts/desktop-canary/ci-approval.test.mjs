@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
+import { FORMATS } from '../../apps/desktop/app/src/main/this-mac/formats.ts';
 import {
   ID,
   PRODUCT,
@@ -28,7 +29,8 @@ import {
   snapshotArchive,
 } from './ci-approval.mjs';
 import { admit, recheckSource } from './ci-main.mjs';
-import { greenFixture } from './green-fixture.mjs';
+import { greenFixture, registerFixture } from './green-fixture.mjs';
+import { storeFormats } from './ci-pin.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
@@ -130,13 +132,17 @@ test('reject offline return and signer recipients, including commented copies', 
   );
 });
 
+test('the checks expect every format that the app opens', () => {
+  assert.equal(storeFormats, FORMATS.join(' '));
+});
+
 test('finished app must have its native pin, identity and compatible formats', (t) => {
   const { event } = release(t);
   const info = {
     CFBundleIdentifier: ID,
     CFBundleExecutable: PRODUCT,
     TuturuuuBuild: '48',
-    TuturuuuStoreFormats: '1 2 3 4 5 6 7 8 9',
+    TuturuuuStoreFormats: storeFormats,
     LumenDataFormat: '23',
   };
   assert.deepEqual(signedApp(info, event.pin, '48'), event.pin);
@@ -485,6 +491,8 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       Object.assign(run, { status: 'queued', conclusion: null });
   });
   const read = async (path) => {
+    const register = registerFixture(path, event.source);
+    if (register) return register;
     if (path === 'branches/main')
       return { name: 'main', protected: true, commit: { sha: current } };
     if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
@@ -514,6 +522,15 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     current = (job === 'canary-sign' ? '1' : '2').repeat(40);
     const stage = { ...clock, GITHUB_JOB: job, CANARY_SOURCE: selected.source };
     await recheckSource(stage, read);
+    await assert.rejects(
+      recheckSource(
+        stage,
+        (path) =>
+          registerFixture(path, selected.source, Date.now(), 'failure') ??
+          read(path)
+      ),
+      /security-hold: register-failed/u
+    );
     if (job === 'canary-sign')
       authorizeSeal(stage, hash('policy'), hash('age'));
     else {

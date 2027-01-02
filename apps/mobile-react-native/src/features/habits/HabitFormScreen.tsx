@@ -52,6 +52,8 @@ export interface HabitFormScreenProps {
   canManage?: boolean;
   /** Lets the person change the habit's fields. */
   editFields?: boolean;
+  /** True where other people have the habit too. */
+  shared?: boolean;
   /** Keys of the fields that entries have values for. */
   fieldKeysWithEntries?: readonly string[];
   onSave?: (payload: HabitFormSavePayload) => void | Promise<void>;
@@ -73,6 +75,7 @@ export function HabitFormScreen({
   defaultStartDate,
   canManage = true,
   editFields = false,
+  shared = false,
   fieldKeysWithEntries,
   onSave,
   onPickStartDate,
@@ -307,6 +310,11 @@ export function HabitFormScreen({
             gap: theme.space['3'],
           }}
         >
+          {shared ? (
+            <Banner
+              title={isEditing ? m.habitsEditForEveryone : m.habitsSharedHabit}
+            />
+          ) : null}
           <TextField
             testID="habit-form-name"
             label={m.habitsNameLabel}

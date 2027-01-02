@@ -51,7 +51,6 @@ import { TutoringPayroll } from './tutoring-payroll';
 import { TutoringPolicyCard } from './tutoring-policy-card';
 import { TutoringQueueCard } from './tutoring-queue-card';
 import { TutoringSessionsCard } from './tutoring-sessions-card';
-import { supportGroupHint } from './tutoring-support-group-hint';
 import { TutoringSupportPanel } from './tutoring-support-panel';
 import { DEFAULT_FORM, type TutoringFormValues } from './tutoring-types';
 import { useTutoringCreate } from './use-tutoring-create';
@@ -262,13 +261,11 @@ export function TutoringClient({
     queryFn: () => listAllWorkspaceUserGroups(wsId, { status: 'archived' }),
     staleTime: 5 * 60_000,
   });
-  // Explains an empty needs-tutoring setup once policy and groups are known.
-  const queueSupportHint = supportGroupHint(
-    policy.supportGroupIds,
+  // Null until both are loaded, and when either failed.
+  const activeGroupIds =
     policyQuery.isSuccess && groupsQuery.isSuccess
       ? groupsQuery.data.map((group) => group.id)
-      : null
-  );
+      : null;
 
   // Tag exclusion rules read class tags; load them only when such a rule
   // exists, so the class picker and queue filter match what the server refuses.
@@ -624,6 +621,7 @@ export function TutoringClient({
                 void setQueuePage(1);
               },
             }}
+            activeGroupIds={activeGroupIds}
             canManage={canManage}
             enabled={tab === 'queue'}
             schedulingKey={schedulingKey}
@@ -637,7 +635,6 @@ export function TutoringClient({
             groupTags={groupTags}
             pagination={{ page: queuePage, pageSize: queuePageSize }}
             policy={policy}
-            supportGroupHint={queueSupportHint}
             wsId={wsId}
           />
         </TabsContent>

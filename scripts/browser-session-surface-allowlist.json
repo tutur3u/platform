@@ -42,7 +42,6 @@
     "apps/web/src/app/api/v1/workspaces/[wsId]/settings/permissions/route.ts",
     "apps/web/src/components/mira-soul-scope.tsx",
     "apps/web/src/components/settings/account/passkeys-settings.tsx",
-    "apps/web/src/legacy-api-routes/v1/users/me/delete/route.ts",
     "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/encryption/utils.ts",
     "apps/web/src/lib/api-auth.ts",
     "apps/web/src/lib/notes-voice/access.ts",
@@ -121,10 +120,6 @@
       "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
     },
     {
-      "file": "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts",
-      "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
-    },
-    {
       "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",
       "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
     },
@@ -134,10 +129,6 @@
     },
     {
       "file": "apps/calendar/src/app/api/v1/calendar/auth/list-calendars/route.ts",
-      "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
-    },
-    {
-      "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
       "reason": "Calendar provider (Google/Microsoft) OAuth tokens, stored and used server-side; not a Tuturuuu session"
     },
     {
@@ -235,6 +226,10 @@
     {
       "file": "apps/web/src/lib/auth/external-app-exchange-response.ts",
       "reason": "App-coordination bearer pair for registered external apps (server-to-server exchange)"
+    },
+    {
+      "file": "apps/web/src/lib/auth/mobile-provider-login.ts",
+      "reason": "Native Google or Apple sign-in returns a bearer pair with no-store. Browser requests are refused before provider exchange (MOBILE_SESSION_BROWSER_REFUSED)."
     },
     {
       "file": "apps/web/src/lib/auth/otp.ts",

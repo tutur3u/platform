@@ -12,6 +12,15 @@ import {
 } from './web-vinext-hosted-candidate.mjs';
 import { versionModuleDigests } from './web-vinext-hosted-accept.mjs';
 
+/**
+ * Names a secret write may add on one family's Worker only, never remove.
+ * api-core answers the customer-domain Worker, which proves itself with
+ * WORKSPACE_DOMAINS_EDGE_SECRET.
+ */
+const FAMILY_ADDED_SECRET_NAMES = Object.freeze({
+  'api-core': Object.freeze(['WORKSPACE_DOMAINS_EDGE_SECRET']),
+});
+
 /** A version this family's pipeline uploaded: its three annotations only. */
 function pipelineUpload(target, version) {
   const annotations = version.annotations ?? {};
@@ -47,6 +56,9 @@ export async function baselineSha(target, current, reads) {
     isRelease: (version) => pipelineUpload(target, version),
     moduleDigests: async (id) =>
       versionModuleDigests(await reads.readModules(id), id),
+    addedNames: Object.hasOwn(FAMILY_ADDED_SECRET_NAMES, target.family)
+      ? FAMILY_ADDED_SECRET_NAMES[target.family]
+      : [],
   });
   return previousSha(target, release);
 }

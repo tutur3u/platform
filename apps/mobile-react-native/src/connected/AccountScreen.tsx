@@ -1,7 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView } from 'react-native';
 import type { AccountUser } from '../auth/auth-service';
-import { formatMessage, getMessages, type Locale } from '../l10n';
+import {
+  formatMessage,
+  getMessages,
+  type Locale,
+  type MessageKey,
+} from '../l10n';
 import type { Profile } from '../data/account-settings-api';
 import {
   Avatar,
@@ -12,11 +17,9 @@ import {
   Text,
   useTheme,
 } from '../ui';
-import { KeptDataNotice } from './KeptDataNotice';
 
 export interface AccountScreenProps {
   readonly user: AccountUser;
-  readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   /** Null until it was read. */
@@ -24,24 +27,40 @@ export interface AccountScreenProps {
   readonly onOpenProfile: () => void;
   readonly onOpenSettings: () => void;
   readonly onBack: () => void;
+  /** What signing out deletes although no server has it for certain. */
+  readonly unsaved: (userId: string) => Promise<readonly MessageKey[]>;
   readonly onSignOut: () => void;
 }
 
 export function AccountScreen({
   user,
-  keptData,
   version,
   locale,
   profile,
   onOpenProfile,
   onOpenSettings,
   onBack,
+  unsaved,
   onSignOut,
 }: AccountScreenProps) {
   const theme = useTheme();
   const m = getMessages(locale);
   const name = profile?.displayName || profile?.fullName;
   const [asking, setAsking] = useState(false);
+  const [lost, setLost] = useState<readonly MessageKey[]>([]);
+  useEffect(() => {
+    let open = true;
+    unsaved(user.id).then(
+      (items) => {
+        if (open) setLost(items);
+      },
+      // The phone cannot say what it keeps; signing out still works.
+      () => {}
+    );
+    return () => {
+      open = false;
+    };
+  }, [unsaved, user.id]);
   return (
     <Screen
       testID="accountScreen"
@@ -55,7 +74,6 @@ export function AccountScreen({
           gap: theme.space['4'],
         }}
       >
-        {keptData ? <KeptDataNotice locale={locale} /> : null}
         <Section>
           <ListRow
             testID="openProfile"
@@ -97,7 +115,13 @@ export function AccountScreen({
       <Dialog
         visible={asking}
         title={m.connectedSignOutTitle}
-        description={m.connectedSignOutBody}
+        description={
+          lost.length > 0
+            ? `${formatMessage(m.connectedSignOutLoses, {
+                items: lost.map((key) => m[key]).join(', '),
+              })} ${m.connectedSignOutBody}`
+            : m.connectedSignOutBody
+        }
         confirmLabel={m.settingsSignOut}
         cancelLabel={m.commonCancel}
         destructive

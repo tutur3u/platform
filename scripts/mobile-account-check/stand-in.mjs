@@ -89,12 +89,14 @@ async function bodyOf(request) {
  * `mixUp` gives the second person the first one's lists. `holdMs` delays the
  * second person's lists: whatever the app still shows meanwhile stays on
  * screen long enough to be read. `onStep` handles what the UI test reports.
+ * `answerFirst` can answer in place of this server; `drop` ends a connection.
  */
 export async function startStandIn({
   port = PORT,
   mixUp = false,
   holdMs = 5000,
   onStep = async () => {},
+  answerFirst = () => null,
 } = {}) {
   const log = [];
   const refreshTokens = new Map();
@@ -138,6 +140,14 @@ export async function startStandIn({
         return {};
       }
     };
+    const special = answerFirst({
+      request,
+      url,
+      sent: sent(),
+      person,
+      json,
+    });
+    if (special) return special;
     if (route === 'GET /turnstile/v0/api.js')
       return { status: 200, type: 'text/javascript', body: SECURITY_CHECK };
     if (route === 'POST /api/v1/auth/password-login') {
@@ -175,7 +185,8 @@ export async function startStandIn({
         console.error(error);
         return { status: 500 };
       })
-      .then(({ status, type, body = '', cache = 'no-store' }) => {
+      .then(({ drop, status, type, body = '', cache = 'no-store' }) => {
+        if (drop) return void request.socket.destroy();
         if (response.destroyed) return;
         response.writeHead(status, {
           'Cache-Control': cache,
@@ -192,6 +203,7 @@ export async function startStandIn({
   });
   return {
     log,
+    open,
     port: server.address().port,
     async stop() {
       server.closeAllConnections();

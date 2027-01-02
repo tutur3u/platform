@@ -1,3 +1,4 @@
+import { compatible } from '../engine/contract.ts';
 import { Failed, LIMIT_MS, send } from '../engine/calls.ts';
 import type { ReadHost } from '../engine/reads.ts';
 import { exactly } from '../pages/check.ts';
@@ -42,15 +43,11 @@ export function lumenSettings(host: ReadHost): OwnTable {
         // Opening Settings must not start Lumen.
         const engine = host.engine();
         if (!engine) return no('not_running');
-        if (engine.version !== '0.7.0') return no('other_version');
+        if (!compatible(engine.contract)) return no('other_version');
         const still = () => {
           stay();
           const now = host.engine();
-          if (
-            now?.origin !== engine.origin ||
-            now.secret !== engine.secret ||
-            now.version !== engine.version
-          )
+          if (now !== engine || !compatible(now.contract))
             throw new Failed('offline');
         };
         const ask = async (

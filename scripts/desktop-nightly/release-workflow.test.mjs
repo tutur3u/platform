@@ -46,7 +46,7 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
   assert.equal(workflow.match(/permissions:/gu).length, 5);
   assert.match(
     workflow,
-    /canary-admission:\n    if: [^\n]+\n    permissions:\n      contents: read\n      actions: read\n    outputs:/u
+    /canary-admission:\n    if: [^\n]+\n    permissions:\n      contents: read\n      actions: read\n      deployments: read\n    outputs:/u
   );
   assert.doesNotMatch(workflow, /: write\b/u);
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/mu);

@@ -88,6 +88,17 @@ export const REVIEWED_EXCEPTIONS = Object.freeze([
     reason:
       'No DELETE runs during the migration. They are in functions that remove single rows by key: the saved copy that is being replaced or withdrawn, a comment staff clear or stop sharing, and notices of one family that no longer contain any item, where the new notice is written in the same transaction. Apart from the comment functions that follow the renamed tables, the statements match the applied versions.',
   },
+  {
+    path: 'apps/database/supabase/migrations/20261229100040_task_notification_names.sql',
+    sha256: '3645b9482f5d4681a97add2630faf9ad5974fe97ff8009628495dd63ce14e9b2',
+    context: '80fee6a4d8fe057a14b7f927b30cdef9ec981cbfcdaa937b0e9c09046aca7509',
+    refusals: [
+      'apps/database/supabase/migrations/20261229100040_task_notification_names.sql:99: unknown (EXECUTE of a computed string)',
+      'apps/database/supabase/migrations/20261229100040_task_notification_names.sql:125: unknown (EXECUTE of a computed string)',
+    ],
+    reason:
+      'Each EXECUTE replaces one of five named functions with its own definition from the catalog after fixed substitutions. The migration stops unless every substitution matches exactly as often as expected. No statement changes rows during the migration.',
+  },
 ]);
 
 // Definitions of applied routines that pending migrations may run although

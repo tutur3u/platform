@@ -33,4 +33,10 @@ export type OwnSide = {
   onSave(run: () => Promise<boolean>): () => void;
   /** The menu or the bar asks for a place, such as `/settings`. */
   onGo(run: (place: string) => void): () => void;
+  microphone: {
+    /** Nobody may listen any more: close it at once, and say so. */
+    onEnd(run: () => void): () => void;
+    /** The page has closed it. */
+    closed(): void;
+  };
 };

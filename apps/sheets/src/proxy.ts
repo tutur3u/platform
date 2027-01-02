@@ -13,7 +13,10 @@ import {
   permanentLocaleRedirect,
 } from '@tuturuuu/satellite/locale-redirect';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
-import { type NextRequest, NextResponse } from 'next/server';
+import {
+  type NextRequest,
+  NextResponse,
+} from '@tuturuuu/start-bridge/next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, TTR_URL } from './constants/common';
 import { routing, supportedLocales } from './i18n/routing';
@@ -44,6 +47,15 @@ async function handleApi(request: NextRequest, path: string) {
       : NextResponse.next();
   }
   if (path === '/api/build-info') return NextResponse.next();
+  // Signing out on the mount must work whatever state the session is in. The
+  // bridge forwards it to the website, which ends the shared session.
+  if (mounted && path === '/api/auth/logout') {
+    return (
+      (await guardApiProxyRequest(request, {
+        prefixBase: 'proxy:sheets:api',
+      })) ?? NextResponse.next()
+    );
+  }
   const session = mounted
     ? await mountedAuth.resolveSession(request)
     : await refreshAppSessionForRequest(request, appSession);

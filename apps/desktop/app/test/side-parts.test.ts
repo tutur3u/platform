@@ -46,19 +46,19 @@ test('a hint is one short line of text', () => {
 
 test('a hint stands beside the sidebar and never leaves the window', () => {
   const size = { width: 90, height: 28 };
-  const button = { x: 36, y: 100, width: 48, height: 40 };
-  const at = { button, beside: 120 };
+  const button = { x: 12, y: 100, width: 48, height: 40 };
+  const at = { button, beside: 72 };
   const space = { width: 1280, height: 860 };
-  assert.deepEqual(hintPlace(at, size, space), { x: 128, y: 106, ...size });
+  assert.deepEqual(hintPlace(at, size, space), { x: 80, y: 106, ...size });
   // An open sidebar that leaves no room beside it: under the button, or over it.
   const wide = { button, beside: 420 };
   const narrow = { width: 480, height: 480 };
-  assert.deepEqual(hintPlace(wide, size, narrow), { x: 36, y: 144, ...size });
+  assert.deepEqual(hintPlace(wide, size, narrow), { x: 12, y: 144, ...size });
   const last = { button: { ...button, y: 436 }, beside: 420 };
-  assert.deepEqual(hintPlace(last, size, narrow), { x: 36, y: 404, ...size });
+  assert.deepEqual(hintPlace(last, size, narrow), { x: 12, y: 404, ...size });
   for (const width of [200, 480, 620, 1280])
     for (const y of [-500, 0, 300, 5_000])
-      for (const beside of [null, 120, 420]) {
+      for (const beside of [null, 72, 420]) {
         const room = { width, height: 480 };
         const there = { button: { ...button, y }, beside };
         const most = hintRoom(there, room);
@@ -73,7 +73,7 @@ test('the sidebar shows a hint over the page, and only the last one', async (t) 
   t.after(() => setLocked(false));
   folded(t);
   const { app, bar, stage } = await openWindow(t);
-  const at = { x: 36, y: 100, width: 48, height: 40 };
+  const at = { x: 12, y: 100, width: 48, height: 40 };
   const show = (text: unknown, place: unknown = at) =>
     bar.ipc.emit('bar:hint', {}, text, place, true);
   // Nothing is made before the first one, nor for what is none.
@@ -99,7 +99,7 @@ test('the sidebar shows a hint over the page, and only the last one', async (t) 
   assert.equal(isShown(), true);
   assert.equal(stage().children.at(-1), viewOf(stage(), hint));
   assert.deepEqual(viewOf(stage(), hint)?.bounds, {
-    ...{ x: 128, y: 106, width: 60, height: 28 },
+    ...{ x: 80, y: 106, width: 60, height: 28 },
   });
   assert.equal(hint.focused, 0);
   assert.equal(hint.preferences.sandbox, true);
@@ -135,25 +135,43 @@ test('a hint for the pointer waits, and one that has gone does not come', async 
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const hint = new HintView(app.window, stage() as never);
   t.after(() => hint.close());
-  const button = { x: 36, y: 100, width: 48, height: 40 };
-  hint.show('Home', { button, beside: 120 }, false);
-  t.mock.timers.tick(299);
+  const button = { x: 12, y: 100, width: 48, height: 40 };
+  hint.show('Home', { button, beside: 72 }, false);
+  t.mock.timers.tick(149);
   hint.hide();
   t.mock.timers.tick(1_000);
   assert.equal(part('app-bar-hint'), undefined);
-  hint.show('Home', { button, beside: 120 }, false);
-  t.mock.timers.tick(300);
-  assert.ok(part('app-bar-hint'));
+  hint.show('Home', { button, beside: 72 }, false);
+  t.mock.timers.tick(150);
+  const view = part('app-bar-hint');
+  assert.ok(view);
+  view.emit('dom-ready');
+  const turn = () => view.last.get('hint:show')?.[0];
+  view.ipc.emit('hint:size', {}, turn(), 60, 28);
+  hint.hide();
+  for (let i = 0; i < 20; i++) {
+    const old = turn();
+    hint.show('Next ' + i, { button, beside: 72 }, false);
+    assert.notEqual(turn(), old);
+    view.ipc.emit('hint:size', {}, old, 60, 28);
+    assert.equal(viewOf(stage(), view), undefined);
+    view.ipc.emit('hint:size', {}, turn(), 60, 28);
+    assert.equal(viewOf(stage(), view)?.shown, true);
+    hint.hide();
+  }
 });
 
 test('folded, the top bar of an own page has the button that opens the sidebar', async (t) => {
   t.after(() => setLocked(false));
   folded(t);
-  const { app, bar, marked, pages, press, stage } = await withBoth(t);
+  const { app, bar, marked, page, pages, press, stage } = await withBoth(t);
   const isOutside = () => (marked() as { outside?: boolean }).outside;
-  // A website draws its own bar, so the sidebar keeps the button.
-  assert.equal(part('app-bar-expand'), undefined);
-  assert.equal(isOutside(), false);
+  // Website controls start below a separate, draggable title row.
+  const row = viewOf(stage(), part('app-bar-expand'));
+  assert.equal(viewOf(stage(), page(0))?.bounds.y, 52);
+  assert.equal(row?.bounds.x, 72);
+  assert.equal(row?.bounds.height, 52);
+  assert.equal(isOutside(), true);
   assert.equal(pagesTitleRoom(), '');
   press('apps');
   await tick();
@@ -161,7 +179,7 @@ test('folded, the top bar of an own page has the button that opens the sidebar',
   const expand = part('app-bar-expand');
   assert.ok(expand);
   const view = () => viewOf(stage(), expand);
-  assert.deepEqual(view()?.bounds, { x: 128, y: 10, width: 32, height: 32 });
+  assert.deepEqual(view()?.bounds, { x: 80, y: 10, width: 32, height: 32 });
   assert.equal(view()?.shown, false);
   expand.emit('dom-ready');
   assert.equal(view()?.shown, true);
@@ -203,14 +221,57 @@ test('folded, the top bar of an own page has the button that opens the sidebar',
   press('lumen');
   await tick();
   app.coverChanged();
-  assert.equal(view(), undefined);
-  assert.equal(isOutside(), false);
+  assert.equal(view()?.bounds.height, 52);
+  assert.equal(isOutside(), true);
+});
+
+test('a folded website regains the whole page when its title view fails', async (t) => {
+  folded(t);
+  const { stage, page, marked } = await withBoth(t);
+  const expand = part('app-bar-expand');
+  assert.ok(expand);
+  const web = viewOf(stage(), page(0));
+  assert.ok(web);
+  const { height, width } = web.bounds;
+  assert.equal(web.radius, 0);
+  assert.equal(web.bounds.x, 72);
+  assert.deepEqual(viewOf(stage(), expand)?.bounds, {
+    x: 72,
+    y: 0,
+    width,
+    height: 52,
+  });
+  expand.emit('render-process-gone');
+  assert.equal(viewOf(stage(), expand), undefined);
+  assert.equal(marked().folded, true);
+  assert.deepEqual(web.bounds, { x: 72, y: 0, width, height: height + 52 });
+});
+
+test('a lost expand button immediately returns to the sidebar', async (t) => {
+  folded(t);
+  const { app, bar, marked, press, stage } = await withBoth(t);
+  press('apps');
+  await tick();
+  app.coverChanged();
+  const expand = part('app-bar-expand');
+  assert.ok(expand);
+  expand.emit('dom-ready');
+  const outside = () => (marked() as { outside?: boolean }).outside;
+  assert.equal(outside(), true);
+  expand.emit('render-process-gone');
+  assert.equal(viewOf(stage(), expand), undefined);
+  assert.equal(outside(), false);
+  assert.equal(pagesTitleRoom(), '');
+  app.coverChanged();
+  assert.equal(part('app-bar-expand'), undefined);
+  bar.ipc.emit('bar:press', {}, 'fold');
+  assert.equal(marked().folded, false);
 });
 
 test('This Mac has the button in its top bar too', async (t) => {
   folded(t);
   const { choose, stage } = await openWindow(t);
-  assert.equal(part('app-bar-expand'), undefined);
+  assert.equal(viewOf(stage(), part('app-bar-expand'))?.bounds.height, 52);
   choose('Only on this Mac');
   await tick();
   await tick();

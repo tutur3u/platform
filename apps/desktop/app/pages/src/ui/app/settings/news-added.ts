@@ -128,7 +128,7 @@ export const withAdded = (
     changes: build.changes.map((change) => {
       const added = ADDED.find(
         (it) =>
-          it.channel === channel &&
+          it.channel === (build.channel ?? channel) &&
           it.build === build.number &&
           it.change === change.id
       );

@@ -1,3 +1,4 @@
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   currentCycleLink,
   isWorkspaceCycle,
@@ -12,6 +13,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { isSprintSchemaUnavailable } from '../../task-boards/[boardId]/sprints/_lib';
+import { requireCycleManager } from '../_access';
 
 type CycleTaskWithLinks = {
   task_id: string;
@@ -102,6 +104,9 @@ export async function PUT(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
+
     const body = await request.json();
     const parsed = updateCycleSchema.safeParse(body);
     if (!parsed.success) {
@@ -112,11 +117,13 @@ export async function PUT(
     }
     const { name, description, status, start_date, end_date } = parsed.data;
 
+    const sbAdmin = await createAdminClient();
+
     // Board sprints change only through the sprint routes, which check board
     // access and keep start/end consistent. Before the sprint migration lands
     // there is no board_id column and every cycle is a workspace cycle.
     const updateCycle = (scopedToWorkspaceCycles: boolean) => {
-      const query = supabase
+      const query = sbAdmin
         .from('task_cycles')
         .update({
           name,
@@ -226,9 +233,14 @@ export async function DELETE(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    const permissionError = await requireCycleManager(wsId, user);
+    if (permissionError) return permissionError;
+
+    const sbAdmin = await createAdminClient();
+
     // Board sprints are never deleted here; see the sprint routes and PUT.
     const deleteCycle = (scopedToWorkspaceCycles: boolean) => {
-      const query = supabase
+      const query = sbAdmin
         .from('task_cycles')
         .delete()
         .eq('id', cycleId)

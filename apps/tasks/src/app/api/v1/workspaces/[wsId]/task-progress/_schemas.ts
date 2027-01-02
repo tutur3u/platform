@@ -1,3 +1,4 @@
+import { partialUpdate } from '@tuturuuu/utils/partial-update';
 import { z } from 'zod';
 
 export const taskProgressMetricKindSchema = z.enum([
@@ -44,8 +45,8 @@ export const dateStringSchema = z
 export const tagListSchema = z
   .array(z.string().trim().min(1).max(40))
   .max(20)
-  .default([])
-  .transform((tags) => Array.from(new Set(tags)));
+  .transform((tags) => Array.from(new Set(tags)))
+  .default([]);
 
 export const metricCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -56,7 +57,7 @@ export const metricCreateSchema = z.object({
   is_default: z.boolean().default(false),
 });
 
-export const metricUpdateSchema = metricCreateSchema.partial();
+export const metricUpdateSchema = partialUpdate(metricCreateSchema);
 
 export const entryCreateSchema = z.object({
   metric_id: z.guid(),
@@ -73,7 +74,7 @@ export const entryCreateSchema = z.object({
   source_id: z.string().trim().max(200).nullable().optional(),
 });
 
-export const entryUpdateSchema = entryCreateSchema.partial();
+export const entryUpdateSchema = partialUpdate(entryCreateSchema);
 
 export const goalCreateSchema = z.object({
   metric_id: z.guid(),
@@ -100,7 +101,7 @@ export const goalCreateSchema = z.object({
   habit_threshold: z.number().finite().nonnegative().nullable().optional(),
 });
 
-export const goalUpdateSchema = goalCreateSchema.partial();
+export const goalUpdateSchema = partialUpdate(goalCreateSchema);
 
 export const leaderboardCreateSchema = z.object({
   metric_id: z.guid(),
@@ -112,7 +113,7 @@ export const leaderboardCreateSchema = z.object({
   starred: z.boolean().default(false),
 });
 
-export const leaderboardUpdateSchema = leaderboardCreateSchema.partial();
+export const leaderboardUpdateSchema = partialUpdate(leaderboardCreateSchema);
 
 export const leaderboardTeamCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),

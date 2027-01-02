@@ -1,0 +1,26 @@
+{
+  "version": "1.0.1",
+  "number": 52,
+  "at": "2026-12-28T20:21:00Z",
+  "changes": [
+    {
+      "id": "canary-updates-menu",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "“Canary Updates” in the app menu lets an enrolled Mac check for, download and install signed Canary updates by itself.",
+        "vi": "“Cập nhật Canary” trong menu ứng dụng cho phép máy Mac đã đăng ký tự kiểm tra, tải và cài các bản cập nhật Canary đã ký."
+      }
+    },
+    {
+      "id": "val-without-account",
+      "about": "chat",
+      "kind": "better",
+      "text": {
+        "en": "RMIT Val works without signing in to Tuturuuu.",
+        "vi": "Bạn có thể dùng RMIT Val mà không cần đăng nhập Tuturuuu."
+      },
+      "open": "/settings/labs"
+    }
+  ]
+}

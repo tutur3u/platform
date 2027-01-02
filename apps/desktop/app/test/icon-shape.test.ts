@@ -59,7 +59,7 @@ test('packed icons and those to choose from have the same size and margin', () =
     readFileSync(new URL(`../${path}`, import.meta.url));
   const pictures = {
     ...Object.fromEntries(
-      ['icon', 'icon-dev', 'icon-sandbox'].map((name) => [
+      ['icon', 'icon-stable', 'icon-dev', 'icon-sandbox'].map((name) => [
         `packed ${name}`,
         largest(read(`packaging/${name}.icns`)),
       ])

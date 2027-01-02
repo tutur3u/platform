@@ -11,6 +11,8 @@ on:
     paths:
       - "apps/mobile-react-native/**"
       - "packages/ui/src/sorbet-tokens.json"
+      - "packages/habits-core/**"
+      - "apps/desktop/app/src/shared/apps/logos.ts"
       - "bun.lock"
       - "package.json"
       - "bunfig.toml"
@@ -29,6 +31,8 @@ on:
     paths:
       - "apps/mobile-react-native/**"
       - "packages/ui/src/sorbet-tokens.json"
+      - "packages/habits-core/**"
+      - "apps/desktop/app/src/shared/apps/logos.ts"
       - "bun.lock"
       - "package.json"
       - "bunfig.toml"

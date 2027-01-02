@@ -1,16 +1,30 @@
 import {
+  isRecordApp,
+  type RecordApp,
+} from '../../shared/app-records/changes.ts';
+import {
   type ApartApp,
   isApart,
   isApartApp,
   type Named,
+  needsNewDocument,
   SHARED_APPS,
 } from '../../shared/apps/apart.ts';
+import { modeOf, PLACE_MODES } from '../../shared/places/modes.ts';
+import { PLACE_ASKS, placeCall } from '../../shared/places/contract.ts';
 import { STAGE_CALLS, STAGE_CHECK } from '../../shared/mira-stage.ts';
 import { TEAM_SCREENS } from '../../shared/team/screens.ts';
+import { VISION_CALLS } from '../../shared/vision/calls.ts';
 import type { Kind } from './view.ts';
 
 /** Every page draws with the person's colours and text size. It only reads. */
 const LOOK = 'look.state';
+
+/** What Settings and Chat both ask about the model that writes down speech. */
+const DICTATION_MODELS: readonly string[] = [
+  ...['dictation.state', 'dictation.download'],
+  ...['dictation.cancel', 'dictation.remove'],
+];
 
 /**
  * Everything that Settings reaches, name by name. The apps reach none of it,
@@ -32,6 +46,8 @@ export const SETTINGS: readonly string[] = [
   'lumenData.addFiles',
   'memoryPreferences.learning',
   'memoryPreferences.use',
+  'skills.list',
+  'skills.set',
   'settings.chatDisplay',
   'settings.expandActivity',
   ...['look.icons', 'look.mode', 'look.theme', 'look.textSize', 'look.icon'],
@@ -48,12 +64,16 @@ export const SETTINGS: readonly string[] = [
     'look.export',
   ],
   'settings.profile',
+  'settings.publicProfile',
+  ...['settings.factors', 'settings.sessions'],
+  ...['settings.plan', 'settings.credits'],
   'settings.startEngine',
   ...['settings.facts', 'settings.close', 'settings.go', 'settings.check'],
+  ...['settings.fold', 'settings.keep', 'settings.offline'],
   ...['settings.updateAuto', 'settings.updateWhen', 'settings.install'],
   ...['settings.channel', 'settings.export'],
   ...['settings.retry', 'settings.accept'],
-  ...['choices.state', 'choices.load', 'choices.set'],
+  ...['choices.state', 'choices.load', 'choices.set', 'choices.setHere'],
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
@@ -62,7 +82,21 @@ export const SETTINGS: readonly string[] = [
   STAGE_CHECK,
   // A key is typed in a window of the app itself, and no answer holds one.
   ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
-  ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
+  ...['keys.add', 'keys.replace', 'keys.use', 'keys.rename', 'keys.remove'],
+  // Models on this Mac. They name a service and a model, and never a place.
+  ...['localModels.state', 'localModels.jobs', 'localModels.load'],
+  ...['localModels.unload', 'localModels.download', 'localModels.pause'],
+  ...['localModels.forget', 'localModels.delete', 'localModels.start'],
+  ...['localModels.openService', 'localModels.assign'],
+  'localModels.background',
+  // The model that writes down speech. Only Chat may listen.
+  ...DICTATION_MODELS,
+];
+
+/** The microphone, and the sound that it recorded. Only the page of Chat. */
+const DICTATION_IN_CHAT: readonly string[] = [
+  ...DICTATION_MODELS,
+  ...['dictation.open', 'dictation.write'],
 ];
 
 /**
@@ -92,18 +126,30 @@ export const NOTIFICATIONS: readonly string[] = [
 
 /**
  * Everything that Home reaches, besides how to draw. Its answers come from the
- * account, so no page of an app may reach one of them, and neither may Settings
+ * account or from this Mac, whichever is chosen, and one document never gets
+ * those of both. So no page of an app may reach one of them, and neither may Settings
  * or the box. A new name needs a security review.
  */
 export const HOME: readonly string[] = [
   ...[
     'home.state',
     'home.refresh',
+    'home.again',
     'home.open',
     'home.cards',
     'home.layout',
     'home.customize',
     'home.log',
+    'home.tasks',
+    'home.events',
+    'home.find',
+    'home.want',
+    'home.add',
+    'home.done',
+    'home.below',
+    'home.finish',
+    'home.reopen',
+    'home.note',
   ],
 ];
 
@@ -160,6 +206,8 @@ type Own = {
 };
 
 const ENTRIES = ['read', 'add', 'changeSeen', 'remove', 'bringBack'];
+/** Older than `changeSeen`: their pages change an entry without it. */
+const PLAIN = ['read', 'add', 'change', 'remove', 'bringBack'];
 const office = (list: string, kind: string): Own => ({
   calls: [list],
   entries: [...ENTRIES, 'find'],
@@ -172,6 +220,7 @@ const office = (list: string, kind: string): Own => ({
  * security review.
  */
 export const APART: Readonly<Record<ApartApp, Own>> = {
+  calendar: { calls: ['calendar.display'], entries: [], kinds: [] },
   docs: { ...office('docs', 'doc'), files: ['md'] },
   sheets: office('sheets', 'sheet'),
   slides: office('presentations', 'slides'),
@@ -182,17 +231,62 @@ export const APART: Readonly<Record<ApartApp, Own>> = {
     kinds: ['cms-collection', 'cms-entry'],
   },
   forms: { calls: ['forms'], entries: ENTRIES, kinds: ['form'] },
+  notes: { calls: ['notes'], entries: [...PLAIN, 'find'], kinds: ['note'] },
+  contacts: {
+    calls: ['contacts', 'findContacts'],
+    entries: PLAIN,
+    kinds: ['contact'],
+  },
   // Only the public list of booths. It reaches nothing that is kept on this Mac.
   worlds: { calls: ['worlds.booths'], entries: [], kinds: [] },
-  habits: { calls: ['habits.read', 'habits.change'], entries: [], kinds: [] },
+  habits: {
+    calls: ['habits.read', 'habits.change', 'habits.place'],
+    entries: [],
+    kinds: [],
+  },
+  // Its boards have a file of their own, and no other page asks for them.
+  vision: { calls: VISION_CALLS, entries: [], kinds: [] },
+  track: {
+    calls: ['timer.read', 'timer.change', 'apps.onlineTrack'],
+    entries: [],
+    kinds: [],
+  },
+  // `change` and not `changeSeen`: two people never write one task here at a time.
+  tasks: {
+    calls: [
+      ...['lists', 'counts', 'tasks', 'done'],
+      ...['subtasks', 'openBelow', 'finishAll', 'openAgain', 'hasSubtasks'],
+      ...['tasksFor', 'putBelow'],
+      ...['taskTrash', 'taskChoices', 'apps.onlineTasks'],
+    ],
+    entries: ['read', 'add', 'change', 'remove', 'bringBack'],
+    kinds: ['task', 'list'],
+  },
   lms: { calls: [], entries: [], kinds: [] },
   // It sends a name that somebody typed to the website, so it alone may ask that.
   storefront: { calls: ['apps.openShop'], entries: [], kinds: [] },
 };
 
+/**
+ * What the page of an app with records of its own may ask. It is about that app
+ * alone, so the app belongs into `APART_APPS`.
+ */
+export function recordCalls(app: RecordApp): Own {
+  // A function, so that `APART` above can use it while this file loads.
+  const plain = ['state', 'read', 'save'];
+  const calls = [...plain, 'emptyTrash', 'deleteAll', 'goBack'];
+  return {
+    calls: calls.map((ask) => `${app}.${ask}`),
+    ...{ entries: [], kinds: [] },
+  };
+}
+/** Also a name that no list has yet. */
+const isRecords = (name: string): boolean =>
+  isRecordApp(name.split('.', 1)[0]?.toLowerCase());
+
 /** AI models and keys. Also a name that no list has yet. */
 const isModels = (name: string): boolean =>
-  /^(?:models|keys)(?:\.|$)/i.test(name);
+  /^(?:models|keys|localmodels)(?:\.|$)/i.test(name);
 
 const kindOf = (value: unknown): unknown =>
   typeof value === 'object' && value !== null && 'kind' in value
@@ -208,6 +302,21 @@ const appOf = (value: unknown): unknown =>
     : undefined;
 
 /**
+ * Entries of a workspace are for the page of that app alone, while its address
+ * is open, and only if the app is there for workspaces at all.
+ */
+export const mayAskPlace = (
+  app: Named | null,
+  at: Named | null,
+  name: string,
+  modes = PLACE_MODES
+): boolean =>
+  at !== null &&
+  !needsNewDocument(app, at) &&
+  modeOf(at, modes) !== 'off' &&
+  PLACE_ASKS.some((ask) => name === placeCall(at, ask));
+
+/**
  * Whether a document in this view, loaded for this app, may ask this. Both
  * rules hold: Settings, the box and the apps reach nothing of each other, and no
  * app that stands alone shares anything with another one.
@@ -221,6 +330,8 @@ export function mayAsk(
   at: Named | null = app
 ): boolean {
   if (typeof name !== 'string' || app === null) return false;
+  if (/^at(?:\.|$)/i.test(name))
+    return view === 'apps' && mayAskPlace(app, at, name);
   if (name.startsWith('val.')) {
     if (view === 'settings' && app === 'settings')
       return SETTINGS.includes(name);
@@ -228,19 +339,21 @@ export function mayAsk(
       view === 'apps' &&
       at === 'chat' &&
       SHARED_APPS.some((one) => one === app) &&
-      [
-        'val.catalogue',
-        'val.review',
-        'val.cancel',
-        'val.progress',
-        'val.forget',
-      ].includes(name)
+      name === 'val.catalogue'
     );
   }
+  if (/^dictation(?:\.|$)/i.test(name))
+    return view === 'settings'
+      ? app === 'settings' && DICTATION_MODELS.includes(name)
+      : view === 'apps' &&
+          at === 'chat' &&
+          SHARED_APPS.some((one) => one === app) &&
+          DICTATION_IN_CHAT.includes(name);
   if (isTeams(name))
     return view === 'apps' && app === 'team' && TEAM.includes(name);
   // Only Settings asks about them, and only by the names in its list.
   if (name.startsWith('lumenSettings.') && view !== 'settings') return false;
+  if (name.startsWith('skills.') && view !== 'settings') return false;
   if (/^projects(?:\.|$)/i.test(name) && view !== 'settings') return false;
   if (name.startsWith('lumenData.') && view !== 'settings') return false;
   if (name.startsWith('memoryPreferences.') && view !== 'settings')
@@ -258,7 +371,8 @@ export function mayAsk(
   const others = [SETTINGS, SEARCH, HOME, NOTIFICATIONS];
   if (others.some((list) => list.includes(name))) return false;
   if (TO_TEAM.includes(name)) return at === 'apps' && !isApart(app);
-  if (name === 'chat.display') return at === 'chat' && !isApart(app);
+  if (name === 'chat.display' || name === 'chat.skills')
+    return at === 'chat' && !isApart(app);
   if (/^mirastage(?:\.|$)/i.test(name))
     return (
       at === 'chat' && !isApart(app) && STAGE_CALLS.some((one) => one === name)
@@ -274,7 +388,7 @@ export function mayAsk(
     );
   }
   // An app that is in no list has no page yet, so it reaches nothing.
-  if (isApart(app)) return false;
+  if (isApart(app) || isRecords(name)) return false;
   // The other pages keep their list, without what belongs to these.
   return !Object.values(APART).some(
     ({ calls, kinds }) =>

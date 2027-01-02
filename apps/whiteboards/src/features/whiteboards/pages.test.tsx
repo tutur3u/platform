@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The pages opt into request-time rendering via `connection()` (required under
 // cacheComponents). Unit tests invoke them outside a request scope, so stub it.
-vi.mock('next/server', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('next/server')>()),
+vi.mock('@tuturuuu/start-bridge/next/server', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/start-bridge/next/server')
+  >()),
   connection: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -20,7 +22,7 @@ vi.mock('@/lib/workspace', () => ({
   ) => mocks.getWhiteboardsWorkspace(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@tuturuuu/start-bridge/next/navigation', () => ({
   notFound: (...args: Parameters<typeof mocks.notFound>) =>
     mocks.notFound(...args),
 }));

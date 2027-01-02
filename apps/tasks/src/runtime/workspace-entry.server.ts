@@ -32,6 +32,8 @@ export async function entrypointRedirect(
       kind: 'board-empty' as const,
       wsId: scope.workspace.id,
       ...(isLoadedAhead(requestHeaders) && { loadedAhead: true }),
+      // The same permission lets somebody create boards.
+      ...(!scope.canManageCycles && { mayCreate: false }),
     };
   const localePrefix = localePrefixed ? `/${locale}` : '';
   redirect(`${localePrefix}/${scope.slug}/boards/${boardId}${search}`);

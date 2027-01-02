@@ -28,7 +28,6 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
     ...Object.keys(productionAppExclusions),
     'meet',
     'whiteboards',
-    'wiki',
     'research',
     'web',
     'deploy-coordinator',
@@ -43,6 +42,9 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
     if (Object.hasOwn(productionPublicationPolicy, app)) {
       assert.equal(productionPublicationPolicy[app].state, 'admitted', app);
     }
+  }
+  for (const app of ['ai', 'external', 'git', 'wiki']) {
+    assert.ok(MAIN_FOLLOW_ADMITTED_APPS.includes(app), app);
   }
   const targetsSrc = readFileSync(
     path.join(REPO_ROOT, 'apps/deploy-coordinator/src/main-follow-targets.ts'),

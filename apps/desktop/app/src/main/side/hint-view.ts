@@ -1,11 +1,12 @@
 import type { BaseWindow, View, WebContentsView } from 'electron';
 import { isLocked, onLockNews } from '../lock/state.ts';
-import { partLook } from '../theme/theme.ts';
+import { onColours, partLook } from '../theme/theme.ts';
 import { type HintAt, hintPlace, hintRoom, hintText } from './hint-place.ts';
 import { createPartView, partPage } from './part-view.ts';
 
 /** The pointer rests this long before a hint comes. The keyboard waits for none. */
-const REST_MS = 300;
+const REST_MS = 150;
+const NEIGHBOUR_MS = 400;
 
 // The button has the same name for a screen reader, so this says it to no one.
 const PAGE = partPage(
@@ -25,16 +26,24 @@ export class HintView {
   #timer: NodeJS.Timeout | undefined;
   /** What the page measured for an earlier hint no longer counts. */
   #turn = 0;
+  #visible = false;
+  #quickUntil = 0;
 
   constructor(window: BaseWindow, stage: View) {
     this.#window = window;
     this.#stage = stage;
-    const hide = () => this.hide();
+    const hide = () => {
+      this.hide();
+      this.#quickUntil = 0;
+    };
     window.on('resize', hide);
     window.on('blur', hide);
     this.#stops.push(
       () => window.removeListener('resize', hide),
       () => window.removeListener('blur', hide),
+      onColours(() => {
+        if (this.#visible) this.#send();
+      }),
       onLockNews(hide)
     );
   }
@@ -44,12 +53,18 @@ export class HintView {
     const text = hintText(value);
     if (!text || isLocked()) return;
     this.#wanted = { text, at };
-    if (byKey) return this.#send();
-    this.#timer = setTimeout(() => this.#send(), REST_MS);
+    if (byKey || performance.now() < this.#quickUntil) return this.#send();
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      this.#send();
+    }, REST_MS);
   }
 
   hide(): void {
     clearTimeout(this.#timer);
+    this.#timer = undefined;
+    if (this.#visible) this.#quickUntil = performance.now() + NEIGHBOUR_MS;
+    this.#visible = false;
     if (!this.#wanted) return;
     this.#wanted = null;
     this.#turn += 1;
@@ -77,7 +92,7 @@ export class HintView {
       ready: () => {
         if (this.#view !== view) return;
         this.#isReady = true;
-        this.#send();
+        if (!this.#timer) this.#send();
       },
     });
     const { webContents: contents } = view;
@@ -120,5 +135,6 @@ export class HintView {
     view.setBounds(hintPlace(this.#wanted.at, { width, height }, space));
     this.#stage.addChildView(view);
     view.setVisible(true);
+    this.#visible = true;
   }
 }

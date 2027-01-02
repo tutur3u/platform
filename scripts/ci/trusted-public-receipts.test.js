@@ -53,7 +53,8 @@ function build(root) {
 function shards(root) {
   const receipts = [];
   for (const kind of ['unit', 'root', 'types', 'lint']) {
-    for (let shard = 0; shard < (kind === 'lint' ? 1 : 4); shard++) {
+    const count = { unit: 6, root: 4, types: 4, lint: 1 }[kind];
+    for (let shard = 0; shard < count; shard++) {
       const child = path.join(
         root,
         `public-tests-${expected.sourceSHA}-${kind}-${shard}-2`
@@ -186,14 +187,14 @@ test('receipt bytes are bounded, JSON only, and regular files', (t) => {
   assert.throws(() => verifyBuild(root, expected, 'web'));
 });
 
-test('all thirteen shards must qualify once with executed test counts', (t) => {
+test('all fifteen shards must qualify once with executed test counts', (t) => {
   const root = fixture(t);
   const entries = shards(root);
   assert.deepEqual(verifyTests(root, expected), {
     qualified: true,
     kind: 'public-tests',
-    receipts: 13,
-    tests: 39,
+    receipts: 15,
+    tests: 45,
   });
   entries[0].receipt.commands[0].counts = null;
   write(entries[0].child, entries[0].receipt);

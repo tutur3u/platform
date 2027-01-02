@@ -1,8 +1,12 @@
 import type { AccountUser, AuthService } from '../auth/auth-service';
 import type { AccountReads } from '../data/account-api';
+import type { KeptAdds } from '../data/kept-adds';
 import type { TaskService } from '../data/task-api';
+import { hideAmounts } from './amounts-visibility';
+import type { LastWorkspace } from './last-workspace';
 import { Store } from './store';
 import { TasksController } from './tasks-controller';
+import { UnsavedDrafts } from './unsaved-drafts';
 
 /** What a sign-out could not finish; also the text that tells the person. */
 export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
@@ -38,11 +42,19 @@ export function signOutProblemOf(
 export class AppSession extends Store<AppSessionState> {
   /** One for each open page with unsaved text. */
   private readonly holders = new Set<object>();
+  /** They outlive an ended session, not a sign-out. */
+  readonly drafts = new UnsavedDrafts();
 
   constructor(
     private readonly auth: AuthService,
     private readonly api: AccountReads,
-    private readonly tasks: TaskService
+    private readonly tasks: TaskService,
+    /** What this phone keeps for one account while the app is closed. */
+    private readonly kept: readonly Pick<
+      KeptAdds,
+      'forget' | 'keepOnlyFor'
+    >[] = [],
+    private readonly lastWorkspace?: LastWorkspace
   ) {
     super({
       ready: false,
@@ -67,7 +79,13 @@ export class AppSession extends Store<AppSessionState> {
     });
   }
 
-  readonly signOut = (): Promise<void> => this.end(null);
+  readonly signOut = (): Promise<void> => {
+    const ended = this.end(null);
+    // Nothing can be kept any more, now that the account is closed.
+    for (const kept of this.kept) void kept.forget();
+    void this.lastWorkspace?.forget();
+    return ended;
+  };
 
   /** The server no longer accepts the session. */
   readonly expire = (): void => {
@@ -119,8 +137,10 @@ export class AppSession extends Store<AppSessionState> {
 
   private async end(reason: SignInNotice | null): Promise<void> {
     // Two requests can both learn that the session ended.
-    if (!this.getSnapshot().user) return;
+    const { user } = this.getSnapshot();
+    if (!user) return;
     this.close(reason);
+    if (!reason) this.drafts.forget(user.id);
     const problem = await signOutProblemOf(this.auth.signOut());
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow. An ended
@@ -150,9 +170,18 @@ export class AppSession extends Store<AppSessionState> {
 
   private open(user: AccountUser | null) {
     if (!user) return { user: null, controller: null };
+    for (const kept of this.kept) void kept.keepOnlyFor(user.id);
+    const last = this.lastWorkspace;
+    void last?.keepOnlyFor(user.id);
     const controller = new TasksController(this.api, this.expire, {
       userId: user.id,
       service: this.tasks,
+      ...(last && {
+        last: {
+          read: () => last.read(user.id),
+          keep: (id: string) => last.keep(user.id, id),
+        },
+      }),
     });
     void controller.refresh();
     return { user, controller, notice: null };
@@ -166,6 +195,7 @@ export class AppSession extends Store<AppSessionState> {
       state.controller?.unfinished === 'maybeCreated'
         ? 'connectedSessionEndedTask'
         : notice;
+    hideAmounts();
     this.holders.clear();
     this.set({
       ...state,

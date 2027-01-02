@@ -189,6 +189,7 @@ export async function POST(
 
     const referenceError = await validateRequestReferences({
       client: sbAdmin,
+      breakTypeId: parsed.breakTypeId,
       categoryId: parsed.categoryId,
       taskId: parsed.taskId,
       wsId: normalizedWsId,

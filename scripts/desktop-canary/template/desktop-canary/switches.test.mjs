@@ -79,7 +79,6 @@ test('only Canary has the new window and no app saves AI keys, has the team tool
       sha256: createHash('sha256').update(engine).digest('hex'),
       certificate: 'developer-id',
       lumenFormat: '1',
-      name: '0.7.0',
       commit: 'b'.repeat(40),
     });
     // A trial may stop at a text that has changed. It has no switch then either.
@@ -129,4 +128,11 @@ test('the distribution copy binds the engine without shipping its bytes', async 
   );
   assert.equal(info.sha256['lumen-darwin-arm64'], pin.sha256);
   assert.equal(info.commit, pin.commit);
+  assert.equal(Object.hasOwn(info, 'version'), false);
+  const launch = readFileSync(
+    join(folder, APP, 'src/main/engine/verified-launch.ts'),
+    'utf8'
+  );
+  assert.match(launch, /spawn\(first, \[\.\.\.before, program, \.\.\.how\]/u);
+  assert.ok(launch.includes('!IS_TRIAL && !options.offline'));
 });

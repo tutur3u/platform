@@ -1,7 +1,7 @@
 ---
 title: "Finance cutover packet"
-description: "Worker, route, bindings, build, smoke and Vercel rollback for the native Finance app."
-updatedAt: "2026-11-09"
+description: "Worker, route, bindings, build, smoke and rollback for the native Finance app."
+updatedAt: "2027-01-01"
 audience: developers
 ---
 
@@ -22,7 +22,7 @@ values the release owner needs.
 | Build | `bun turbo:local run build --filter=@tuturuuu/finance^...`, then `VITE_FINANCE_NATIVE_PROFILE=production bun run --cwd apps/finance build:cloudflare`. `finance-cloudflare.yaml` builds the same profile and uploads the sealed `finance-cutover-production-<sha>` artifact; it never publishes |
 | Routing | Capture the active Finance and Gateway versions and the legacy host's attachment. Stage `/finance` and `/finance/*` at 0% before promoting them. A GET or HEAD to `/vi/finance` redirects to `/finance/vi` with its query intact. |
 | Web login | Add `finance` to Web's comma-separated `NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS` and capture the prior Web build and list. Coordinate the Web build with gateway activation so the mounted callback uses a direct same-origin return. |
-| Prior Vercel deployment | Not recorded in the repository. Capture the production deployment id, source SHA and the DNS record id, content, proxy state and TTL before the flip |
+| Previous Worker version | Not recorded in the repository. Capture the serving `tuturuuu-finance` version ID, deployment ID and source SHA before each release |
 
 ## Legacy hostname
 
@@ -37,10 +37,22 @@ attachment first if rolling back the cutover after enabling the 301.
 
 ## Rollback
 
-Remove only the `finance.tuturuuu.com/*` Worker route and restore the captured DNS
-payload; assign only the Finance hostname to the captured immutable Vercel
-deployment if needed. Assign only the affected hostname. The Worker holds
-no state and the rollback touches no data.
+Set the recorded previous version of `tuturuuu-finance` to 100% in one step; do not
+rebuild during rollback. Restore it only when the
+[rollback floor guard](/build/devops/serving-workers-publication#stop-retry-and-roll-back)
+allows that version, or after an independent review for this Worker. Otherwise fix
+forward.
+
+Check first that the previous version works with the database changes applied since
+its release. Then run:
+
+```bash
+cf workers deployments create --worker tuturuuu-finance --strategy percentage \
+  --versions '[{"version_id":"<previous>","percentage":100}]'
+```
+
+Then check `https://finance.tuturuuu.com/api/build-info` and repeat the smoke checks.
+The Worker holds no state and the rollback touches no data.
 
 For apex rollback, restore the captured `tuturuuu-gateway` version at 100%
 traffic using the [gateway rollback procedure](/build/devops/gateway-worker#one-action-rollback-for-a-gateway-mount).

@@ -3983,6 +3983,8 @@
       "calendar_paused": "Đã tạm dừng đồng bộ lịch này. Các sự kiện đã lưu vẫn hiển thị.",
       "calendar_switched_off": "Đã tắt lịch này. Các sự kiện đã lưu bị ẩn và chỉ chủ sở hữu lịch mới có thể bật lại.",
       "calendar_unavailable": "Lịch này không còn khả dụng hoặc quyền truy cập đã bị thu hồi. Khôi phục quyền truy cập tại nhà cung cấp hoặc tạm dừng đồng bộ.",
+      "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "pause_calendar": "Tạm dừng đồng bộ lịch này",
       "pause_failed": "Không thể tạm dừng lịch này. Vui lòng thử lại.",
       "pause_switches_off": "Tạm dừng sẽ tắt lịch này đối với mọi người và ẩn các sự kiện đã lưu. Chỉ chủ sở hữu lịch mới có thể bật lại.",
@@ -21019,6 +21021,10 @@
     "lacks_permission": "Thiếu quyền",
     "last_manager_leave_refused": "Bạn là người duy nhất có quyền quản lý thành viên trong không gian làm việc này. Hãy cấp quyền đó cho một thành viên khác trước.",
     "last_manager_removal_refused": "Phải có ít nhất một thành viên có quyền quản lý thành viên. Hãy cấp quyền đó cho một thành viên khác trước.",
+    "last_member_billing_open": "Không gian làm việc này còn khoản thanh toán chưa xử lý xong nên thành viên cuối cùng chưa thể rời đi. Vui lòng liên hệ support@tuturuuu.com.",
+    "last_member_open_billing": "Mở phần Thanh toán",
+    "last_member_plan_active": "Không gian làm việc này vẫn còn gói trả phí hoặc tên miền trả phí. Hãy kết thúc trong phần Thanh toán trước khi thành viên cuối cùng rời đi.",
+    "removal_unconfirmed": "Chưa xác nhận được việc xóa. Hãy tải lại danh sách để xem người này còn là thành viên không, rồi thử lại.",
     "leave": "Rời khỏi",
     "leave_workspace": "Rời khỏi không gian làm việc",
     "manage-billing": "Quản lý thanh toán",
@@ -23141,6 +23147,7 @@
       "description": "Mời người khác bằng email mà không thêm họ làm thành viên không gian làm việc.",
       "email_placeholder": "khach@example.com",
       "empty": "Bảng này chưa được chia sẻ trực tiếp với ai.",
+      "guest_name": "Khách",
       "guest_scope": "Khách của bảng chỉ có thể mở các bảng được chia sẻ trực tiếp với họ. Khách quyền xem có thể đọc nhiệm vụ trong bảng. Khách quyền sửa có thể tạo và cập nhật nhiệm vụ, danh sách trong bảng này, nhưng không thể quản lý cài đặt không gian làm việc, thành viên, vai trò, nhãn, dự án, mẫu, lưu trữ/xóa bảng hoặc các bảng khác.",
       "guests": {
         "description": "Mời người cụ thể bằng email vào bảng này mà không thêm họ làm thành viên không gian làm việc.",
@@ -25541,6 +25548,7 @@
       "stale_since": "Dữ liệu cũ, đọc lần cuối: {time}",
       "more_packages": "Thêm {count} gói",
       "last_run": "Lần chạy gần nhất",
+      "last_signed": "Ký gần nhất lúc {time}",
       "evidence": "Nguồn",
       "sources_label": "Nguồn dữ liệu",
       "filters": {
@@ -25561,6 +25569,7 @@
       },
       "rhythm": {
         "hourly": "Mỗi giờ, vào phút {minute}",
+        "every_minutes": "Mỗi {minutes} phút",
         "every_hours": "Mỗi {hours} giờ",
         "per_day": "{count} lần mỗi ngày",
         "daily": "Mỗi ngày một lần",
@@ -25579,8 +25588,7 @@
         "testflight": "TestFlight, nội bộ",
         "testflight_external": "TestFlight, bên ngoài",
         "google_play": "Google Play",
-        "store": "Kho ứng dụng",
-        "changelog": "Phiên bản và nhật ký thay đổi"
+        "store": "Kho ứng dụng"
       },
       "platforms": {
         "macos-arm64": "Mac, chip Apple",
@@ -25595,14 +25603,15 @@
         "running": "Đang chạy",
         "failed": "Lần gần nhất thất bại",
         "late": "Trễ lịch",
-        "started_otherwise": "Đã chạy, khởi động cách khác",
         "missed": "Lỡ lịch",
         "skipped": "Bị bỏ qua",
         "blocked": "Đang bị chặn",
         "off": "Đã tắt",
-        "by_hand": "Chạy thủ công",
+        "by_hand": "Phát hành thủ công",
         "not_released": "Chưa phát hành",
-        "unknown": "Chưa rõ"
+        "unknown": "Không đọc được",
+        "no_timer": "Không có lịch",
+        "elsewhere": "Phát hành ở nơi khác"
       },
       "outcomes": {
         "succeeded": "Tác vụ thành công",
@@ -25610,48 +25619,68 @@
         "cancelled": "Tác vụ đã hủy",
         "skipped": "Tác vụ bị bỏ qua",
         "running": "Tác vụ đang chạy",
-        "unknown": "Chưa rõ kết quả"
+        "waiting": "Đang chờ phê duyệt",
+        "unknown": "Chưa rõ kết quả",
+        "nothing": "Tác vụ đã chạy, không phát hành gì"
       },
       "reasons": {
-        "shared_timer": "Một lịch chung kiểm tra mọi ứng dụng web; ứng dụng này chỉ phát hành khi có thay đổi",
-        "started_otherwise": "Lần chạy gần nhất do cách khác khởi động, không phải lịch này",
+        "left_out": "Tạm thời không nằm trong lịch phát hành tự động",
+        "holds_database_access": "Chủ ý phát hành thủ công: có quyền truy cập cơ sở dữ liệu",
+        "not_on_timer": "Chưa có trong lịch tự động; phát hành thủ công",
+        "policy_held": "Phát hành tự động của ứng dụng này đang được tạm giữ",
+        "shared_timer": "Một lịch chung phát hành lần lượt từng ứng dụng web. Giờ tiếp theo là của lịch chung, không phải lượt của riêng ứng dụng này",
+        "started_otherwise": "Lần chạy gần nhất do cách khác khởi động, không phải lịch của GitHub",
         "timer_off": "Lịch tự động đã tắt trên GitHub",
         "timer_off_by_hand": "Lịch tự động đã được tắt thủ công trên GitHub",
         "timer_off_inactive": "GitHub đã tắt lịch vì kho mã không hoạt động",
         "publisher_off": "Tác vụ phát hành đã tắt trên GitHub",
         "channel_off": "Kênh này đang tắt phát hành",
-        "own_clock": "Đồng hồ phát hành riêng của đội có thể chạy kênh này; trang này không đọc được",
-        "hold_unreadable": "Trang này không đọc được lệnh tạm giữ phát hành",
-        "local_build": "Dựng theo yêu cầu trên máy của đội",
-        "other_repository": "Phát hành từ một kho mã khác",
-        "no_publisher": "Chưa đăng ký tác vụ phát hành",
-        "not_registered": "Chưa có trong danh mục phát hành",
+        "local_build": "Được tạo và cài đặt thủ công trên máy Mac của chúng tôi, tối đa bốn lần mỗi ngày.",
+        "other_repository": "Phát hành từ một kho mã khác; lịch của ứng dụng này không hiển thị ở đây",
+        "no_publisher": "Kho mã này chưa có tác vụ phát hành cho ứng dụng",
         "driver_stopped": "Phát hành web tự động đang dừng",
         "driver_off": "Phát hành web tự động đã tắt",
+        "driver_failed": "Lượt chạy gần nhất của lịch chung không thành công",
         "app_held": "Ứng dụng này đang được tạm giữ",
         "app_stopped": "Ứng dụng này đang dừng phát hành",
         "live_differs": "Bản đang chạy khác với bản phát hành gần nhất tại đây",
         "last_attempt_failed": "Tác vụ gần nhất thất bại",
+        "last_attempt_cancelled": "Tác vụ gần nhất đã bị hủy",
+        "waits_after_failure": "Lịch web có thể bỏ qua ứng dụng này cho đến khi một lần phát hành thủ công thành công",
         "start_late": "GitHub chạy lịch này trễ hoặc bỏ qua vài lượt",
         "start_missed": "Lịch không khởi động tác vụ nào ở lượt gần nhất",
         "start_skipped": "Lượt gần nhất đã bị bỏ qua",
-        "source_unavailable": "Có dữ liệu không đọc được",
-        "not_live_yet": "Tác vụ gần nhất chưa thay đổi bản người dùng nhận được"
+        "source_unavailable": "Thiếu một số dữ liệu về lịch này",
+        "not_live_yet": "Tác vụ gần nhất chưa thay đổi bản người dùng nhận được",
+        "canary_check_cadence": "Kiểm tra mỗi 30 phút, tối đa một bản dựng theo lịch mỗi 2 giờ",
+        "clock_quiet": "Gần đây không tìm thấy lượt chạy tự động nào",
+        "on_hold": "Đang tạm giữ phát hành",
+        "no_automatic": "Chưa có bản phát hành tự động.",
+        "windows_not_ready": "Chưa phát hành. Lumen chưa chạy được trong ứng dụng Windows và ứng dụng chưa có trên Microsoft Store.",
+        "linux_not_ready": "Chưa phát hành. Lumen chưa chạy được trong ứng dụng Linux và chưa có khóa ký.",
+        "build_only": "Tác vụ ở đây chỉ dựng và kiểm tra, không phát hành",
+        "starts_packages": "Tác vụ này chỉ khởi chạy việc phát hành các gói; từng gói vẫn có thể thất bại",
+        "nothing_released": "Lượt gần nhất không phát hành gì",
+        "github_unread": "Không đọc được lịch và các lượt chạy từ GitHub, hoặc dữ liệu đã quá cũ",
+        "coordinator_unread": "Không đọc được bộ điều phối phát hành",
+        "deployments_unread": "Không đọc được phiên bản đang chạy",
+        "runs_unread": "Có thể thiếu các lần phát hành thủ công bị thất bại",
+        "signed_not_public": "Đã ký một phiên bản mới hơn nhưng chưa công khai"
       },
       "sources": {
         "github": "GitHub",
         "coordinator": "Bộ điều phối phát hành",
         "deployments": "Lượt triển khai",
-        "versions": "Phiên bản công khai",
-        "clock": "Đồng hồ phát hành"
+        "versions": "Phiên bản công khai"
       },
       "source_states": {
         "ok": "đã đọc · {time}",
         "stale": "dữ liệu cũ · {time}",
         "partial": "chỉ đọc được một phần · {time}",
-        "unavailable": "không đọc được",
-        "unreadable": "chưa rõ, chỉ có trên máy của đội"
-      }
+        "unavailable": "không đọc được"
+      },
+      "hold_until": "Ít nhất đến {time}",
+      "not_tracked": "Không kiểm tra ở đây"
     }
   },
   "infrastructure-costs": {

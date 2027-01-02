@@ -91,7 +91,8 @@ export async function POST(request: Request) {
         );
       }
 
-      if (board?.ws_id) {
+      // A board of a workspace the person isn't in counts as not found.
+      if (board?.ws_id && (await hasWorkspaceAccess(board.ws_id))) {
         candidateWorkspaceIds.add(board.ws_id);
       }
     }
@@ -102,10 +103,16 @@ export async function POST(request: Request) {
 
       for (let i = 0; i < projectIds.length; i += batchSize) {
         const batchIds = projectIds.slice(i, i + batchSize);
-        const { data: projects, error: projectError } = await supabase
+        // Server access reads every workspace, so the query itself keeps to
+        // workspaces the person is a member of: other IDs count as not found.
+        const { data: projects, error: projectError } = await sbAdmin
           .from('task_projects')
-          .select('ws_id')
-          .in('id', batchIds);
+          .select(
+            'ws_id, workspaces!inner(workspace_members!inner(user_id, type))'
+          )
+          .in('id', batchIds)
+          .eq('workspaces.workspace_members.user_id', user.id)
+          .eq('workspaces.workspace_members.type', 'MEMBER');
 
         if (projectError) {
           console.error(
@@ -164,6 +171,15 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ workspaceId });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === 'WORKSPACE_MEMBERSHIP_LOOKUP_FAILED'
+    ) {
+      return NextResponse.json(
+        { error: 'Failed to verify workspace membership' },
+        { status: 500 }
+      );
+    }
     console.error('Error resolving task project workspace:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

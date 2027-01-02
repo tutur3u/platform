@@ -49,21 +49,26 @@ linked session`. The Web and Track request routes share one validator,
 `isOwnedLinkedSession` in the existing request route helpers,
 covered by `linked-session.test.ts` beside each route.
 
-### Task and category references on time requests
+### Task, category and break type references
 
-Like the linked-session rule above, a request's `taskId` and `categoryId` are
-copied onto the session created when the request is approved, so both must
-belong to the request's workspace: a task through its list and board
-(`ws_id`), a category through its own `ws_id`. They are checked before the
+A request's `taskId` and `categoryId` are copied onto the session created when
+the request is approved, and its `breakTypeId` is stored with the request. Like
+the linked session above, all of them must belong to the request's workspace: a
+task through its list and board (`ws_id`), a category or break type through its
+own `ws_id`. They are checked before the
 request is written, in both the Web and Track routes, by
 `validateRequestReferences` in `@tuturuuu/utils/time-tracking-reference`. A
-foreign, unknown, or malformed reference is rejected with `400 Invalid task` or
-`400 Invalid category`, and a failed lookup returns `500`. The tests are
+foreign, unknown, or malformed reference is rejected with `400 Invalid task`,
+`400 Invalid category` or `400 Invalid break type`, and a failed lookup returns `500`. The tests are
 `reference-validation.test.ts` beside each route. `PATCH` and `PUT` on a request
 do not accept these fields.
 
-The database enforces the same boundaries as defense in depth: a category guard
-on `public.time_tracking_sessions` (sessions already guard tasks), and task and
+Pausing a session and adding a break look the break type up in the same
+workspace and answer `404 Break type not found` when it is not there. The tests
+are `pause.test.ts` and `breaks/route.test.ts` beside each handler.
+
+The database also checks tasks and categories as defense in depth: a category
+guard on `public.time_tracking_sessions` (sessions already guard tasks), and task and
 category guards on `private.time_tracking_requests`. Approving or rejecting a
 request only touches a linked session that belongs to the request's workspace
 and user. The guards cover new writes only; existing mismatches are counted, not
@@ -135,6 +140,12 @@ Web and Track follow the same rule: their `time-tracking/goals` and
 `time-tracking/sessions` routes use `resolveTimeTrackingReadUser` from
 `@tuturuuu/utils/time-tracking-read-user`. Regression coverage lives next to the
 four routes, in their `route.test.ts` files.
+
+The management overview and the time tracking exports show every member's time.
+Besides a verified staff account they require membership and
+`manage_time_tracking_requests` in the workspace being read, and check both
+themselves before they read. One request returns at most 200 rows. The tests
+next to the page and the export routes cover each refusal and the limit.
 
 ## Requests and approvals
 

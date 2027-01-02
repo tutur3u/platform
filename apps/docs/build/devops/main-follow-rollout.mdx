@@ -90,6 +90,28 @@ Two independent switches gate execution. Two variables narrow it, see
   operator calls `POST /v1/main-follow/apps/<app>/release`, or the
   `<app>:production` environment is resumed.
 
+## Add an app
+
+1. Check that the app's build workflow seals a production artifact on
+   `refs/tags/release/<app>/<sha12>`, and that its production environment admits
+   `release/<app>/*` tags.
+2. Add it to the coordinator targets, the affected list, the catalog, `ENROLLED` and the
+   public asset routes, and remove its record from `productionPublicationExemptions`.
+   The affected list is `CANDIDATE_APPS` in `scripts/ci/main-follow-affected.mjs`.
+   `MAIN_FOLLOW_ADMITTED_APPS` is worked out from it and the source policy, and it
+   decides which apps the driver plans and queues. Regenerate the scheduled releases
+   list in Admin with `node scripts/release-schedules/inventory.mjs --write`.
+3. Update the tests that name apps: the apps that must not be released automatically in
+   `main-follow-affected.test.mjs`, the exempted apps in `main-follow-exemption-hold.test.mjs`
+   and `main-follow-policy-guards.test.mjs`, and the routes in
+   `production-publication-coverage.test.mjs`. Keep another exempted app in the exemption
+   tests, so they still prove that the driver never releases one.
+4. Land that change with `MAIN_FOLLOW_DRIVER` disabled. Before enabling the driver, add
+   the app to `MAIN_FOLLOW_LEFT_OUT` and publish the coordinator, which refuses an app it
+   doesn't know.
+5. Remove the app from `MAIN_FOLLOW_LEFT_OUT` once a release by hand was checked live and
+   its way back was tested.
+
 ## Leave an app out
 
 The repository variable `MAIN_FOLLOW_LEFT_OUT` is a comma-separated list of

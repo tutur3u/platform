@@ -1,6 +1,6 @@
 import { Activity, ArrowUpRight } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
+import Link from '@tuturuuu/start-bridge/next/link';
 import { getTranslations } from 'next-intl/server';
 import { formatTraceDuration } from '@/lib/playground-trace';
 import type { AiStudioOverviewRun } from '@/lib/studio-data';

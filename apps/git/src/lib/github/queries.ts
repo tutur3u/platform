@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { cacheLife, cacheTag } from 'next/cache';
+import { cacheLife, cacheTag } from '@tuturuuu/start-bridge/next/cache';
 import { githubRequest, githubRequestWithMetadata } from './api';
 import { requireRegisteredRepository } from './registry';
 import type {

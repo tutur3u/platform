@@ -2,7 +2,7 @@ import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 import { partsOf, usePlace } from './place';
 
-type App = 'notes' | 'contacts';
+type App = 'notes' | 'contacts' | 'tasks';
 
 export function entryAt(app: App, parts: readonly string[]) {
   return parts.length === 2 && parts[0] === app ? parts[1] : undefined;

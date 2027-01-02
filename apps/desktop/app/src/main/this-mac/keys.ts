@@ -62,6 +62,16 @@ export async function sealKey(
   }
 }
 
+/** A key file whose form this app doesn't know. It is not ours to replace. */
+export function isLaterKey(path: string): boolean {
+  if (!isThere(path)) return false;
+  const [, form] =
+    /^Tuturuuu This Mac key (\d{1,6})\n/.exec(
+      readFileSync(path).toString('latin1', 0, 40)
+    ) ?? [];
+  return form !== undefined && Number(form) > VERSION;
+}
+
 /** Throws if the file is there and can't be read. */
 export async function readKey(
   path: string,

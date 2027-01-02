@@ -49,8 +49,8 @@ export async function responseJson(response: Response, limit: number, signal: Ab
 }
 
 /** `still` is asked right before `input` leaves, and throws once it is not to be sent any more. */
-export const embed = (config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void, limitMs = RECORDS_MS, still?: () => void, here?: RunsHere) =>
-  limited(signal, limitMs, 'embeddings_unavailable', (stop) => requestVectors(config, input, fetcher, stop, reportTokens, still, here));
+export const embed = (config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void, limitMs = RECORDS_MS, still?: () => void, here?: RunsHere, unasked = false) =>
+  limited(signal, limitMs, 'embeddings_unavailable', (stop) => requestVectors(config, input, fetcher, stop, reportTokens, still, here, unasked));
 
 /** Ends in time even when the request does not listen, and turns an unknown failure into `code`. */
 export async function limited<T>(signal: AbortSignal | undefined, limitMs: number, code: string, run: (stop: AbortSignal) => Promise<T>) {
@@ -92,10 +92,10 @@ async function staysHere({ provider, model, baseURL }: EmbeddingConfig, fetcher:
   signal.throwIfAborted();
 }
 
-async function requestVectors(config: EmbeddingConfig, input: string[], fetcher: Fetch | undefined, signal: AbortSignal, reportTokens?: (tokens: number) => void, still?: () => void, here?: RunsHere) {
-  await staysHere(config, fetcher, signal, here?.needed ?? false);
+async function requestVectors(config: EmbeddingConfig, input: string[], fetcher: Fetch | undefined, signal: AbortSignal, reportTokens?: (tokens: number) => void, still?: () => void, here?: RunsHere, unasked = false) {
+  await staysHere(config, fetcher, signal, here?.needed(config.provider, unasked) ?? false);
   still?.();
-  const response = await localFetch(config.baseURL, here ? here.through(config.provider, config.model, fetcher, { last: still }) : fetcher)(config.endpoint, {
+  const response = await localFetch(config.baseURL, here ? here.through(config.provider, config.model, fetcher, { unasked, last: still }) : fetcher)(config.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ model: config.model, input, ...(config.provider === 'ollama' ? { options: { num_ctx: CONTEXT } } : {}) }),

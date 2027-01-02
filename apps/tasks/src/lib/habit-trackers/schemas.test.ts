@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   habitTrackerEntryInputSchema,
+  habitTrackerEntryPageSchema,
   habitTrackerInputSchema,
+  habitTrackerListQuerySchema,
   habitTrackerUpdateSchema,
 } from './schemas';
 
@@ -79,5 +81,44 @@ describe('habit tracker schemas', () => {
     expect(habitTrackerUpdateSchema.parse({ name: 'Weight' })).toEqual({
       name: 'Weight',
     });
+  });
+});
+
+describe('plans, pages and days', () => {
+  it('takes earlier plans in numbers only', () => {
+    const history = (value: unknown) =>
+      habitTrackerUpdateSchema.safeParse({ plan_history: value }).success;
+    expect(history({})).toBe(true);
+    expect(
+      history({ v: 1, was: [[2555, 8, 65, 0]], pauses: [[2000, 0]] })
+    ).toBe(true);
+    expect(history({ v: 1, was: [], pauses: [], name: 'Tea' })).toBe(false);
+    expect(history({ name: 'Tea' })).toBe(false);
+    expect(history({ v: 1, was: [[2555, 'Tea', 0, 0]], pauses: [] })).toBe(
+      false
+    );
+  });
+
+  it('takes no page mark that could reach into the query', () => {
+    const page = (after: string) =>
+      habitTrackerEntryPageSchema.safeParse({ limit: '500', after }).success;
+    const id = '11111111-1111-4111-8111-111111111111';
+    expect(page(`2026-12-31_${id}`)).toBe(true);
+    expect(page(`2026-12-31_${id}),user_id.neq.x`)).toBe(false);
+    expect(page('2026-12-31_a')).toBe(false);
+  });
+
+  it('takes a day beside the day in UTC, and no other', () => {
+    const day = (shift: number) =>
+      habitTrackerListQuerySchema.safeParse({
+        today: new Date(Date.now() + shift * 864e5).toISOString().slice(0, 10),
+      }).success;
+    expect([-2, -1, 0, 1, 2].map(day)).toEqual([
+      false,
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 // Usage: one-off.mjs admit | approve | recheck LIMIT | finish
 //        one-off.mjs run LIMIT -- PROGRAM WORDS...
-// Decides whether one dispatched run may build, sign and try Stable 1.1.0. It
+// Decides whether one dispatched run may build, sign and try Stable 1.1.1. It
 // holds for this one version and ends by itself. It reads neither the approvals
 // nor the switches of the regular releases, and it allows no publishing.
 //
@@ -24,6 +24,7 @@ import {
   RELEASE,
   requestFrom,
   SUCCESSOR,
+  WITHDRAWN,
 } from './contract.mjs';
 import { fixesNow } from './fixes.mjs';
 
@@ -115,9 +116,23 @@ export function assertApproval(text, request, limit, now = Date.now()) {
 export const titleOf = ({ version, build, claim, source }) =>
   ['stable-one-off', version, build, claim, source].join(' ');
 
+const TITLE = /^stable-(?:one-off|recheck) (\d+\.\d+\.\d+) [1-9]\d* \S/u;
 /**
- * This run is the first one with its claim, and no other one got anywhere. The
- * numbers of the runs have no gaps, so one that is missing was deleted, and
+ * A green run made the version in its title. One that made another version says
+ * nothing about this one. A title that cannot be read counts as this version.
+ */
+function assertNotMade({ id, conclusion, display_title: title }, version) {
+  if (String(id) === WITHDRAWN.repetition) return;
+  const [, made = version] = TITLE.exec(title ?? '') ?? [];
+  assert.ok(
+    conclusion !== 'success' || made !== version,
+    'This version was made already'
+  );
+}
+
+/**
+ * This run is the first one with its claim, and no other one made this version.
+ * The numbers of the runs have no gaps, so one that is missing was deleted, and
  * nobody can say what it did.
  */
 export async function assertClaim(
@@ -156,7 +171,7 @@ export async function assertClaim(
   for (const run of runs) {
     if (run.id === own.id) continue;
     assert.equal(run.status, 'completed', 'Another run is not finished');
-    assert.notEqual(run.conclusion, 'success', 'This version was made already');
+    assertNotMade(run, request.version);
     assert.ok(
       !String(run.display_title).split(' ').includes(request.claim),
       'Another run had this claim'
@@ -168,7 +183,7 @@ export async function assertClaim(
  * The run that signed stays red for good, also when a repetition of its checks
  * passed. So that has to be looked at too, or the version could be made twice.
  */
-async function assertNoRecheck(read) {
+async function assertNoRecheck({ version }, read) {
   const { workflow_runs: runs, total_count: count } = await read(
     `actions/workflows/${RECHECK_WORKFLOW}/runs?per_page=100`
   );
@@ -176,7 +191,7 @@ async function assertNoRecheck(read) {
   assert.equal(runs.length, count, 'The list of runs is incomplete');
   for (const run of runs) {
     assert.equal(run.status, 'completed', 'A repetition is not finished');
-    assert.notEqual(run.conclusion, 'success', 'This version was made already');
+    assertNotMade(run, version);
   }
 }
 
@@ -239,7 +254,7 @@ export async function decide(
   if (mode === 'finish') assertPassed(env.JOB_RESULTS);
   await assertEnvironments(read);
   await assertClaim(request, env, read);
-  await assertNoRecheck(read);
+  await assertNoRecheck(request, read);
   // GitHub may answer slowly, and only the time after that counts.
   look();
   return request;

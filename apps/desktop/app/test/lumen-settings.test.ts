@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { lumenSettings } from '../src/main/lumen-settings/table.ts';
@@ -88,6 +89,7 @@ function fixture(t: TestContext) {
     origin: 'https://example.invalid',
     secret: 'fake',
     version: '0.7.0',
+    contract: nativeContract as unknown,
   };
   const state = {
     running: true,
@@ -247,7 +249,7 @@ test('a replaced engine stops the read before the second request', async (t) => 
 
 test('an incompatible version makes no requests', async (t) => {
   const { ask, state, calls } = fixture(t);
-  state.engine.version = '0.6.9';
+  state.engine.contract = null;
   assert.deepEqual(await ask('projects'), {
     ok: true,
     value: { code: 'other_version' },

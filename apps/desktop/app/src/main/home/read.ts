@@ -1,4 +1,4 @@
-import { EVENT_COLOURS } from '../../shared/home.ts';
+import { EVENT_COLOURS, MOST_TASKS } from '../../shared/home.ts';
 import { line } from '../profile/account.ts';
 
 /** What main keeps of the account's answers. The ids never leave it. */
@@ -19,12 +19,18 @@ export type TaskRow = {
   own: { board: string; list: string | null } | null;
 };
 export type ChatRow = { id: string; title: string; at: string };
-export type Found<Row> = { rows: Row[]; total: number };
+export type Found<Row> = {
+  rows: Row[];
+  total: number;
+  /** Only for the search. Main keeps them, and Home never gets the list. */
+  rest?: Row[];
+};
 
-export const MOST_TASKS = 7;
 export const MOST_CHATS = 5;
 /** Far more than a day has. */
 const MOST_EVENTS = 100;
+/** Far more open tasks than anybody has. */
+const MOST_REST = 2_000;
 const TITLE = 200;
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
@@ -97,6 +103,9 @@ function asFull(raw: unknown): Row {
   return { id, name, end_date, list: { board }, overrides };
 }
 
+/** The workspace that a task of the full list belongs to. */
+const placeOf = (raw: unknown) => rowOf(rowOf(rowOf(raw).list).board).ws_id;
+
 /**
  * The open tasks, late ones first, as the website lists them. `only`: the
  * workspace they have to belong to. Null for the personal one, which shows all
@@ -116,13 +125,62 @@ export function readTasks(
   if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
     throw new Error('Not the expected answer');
   const rows: TaskRow[] = [];
+  const rest: TaskRow[] = [];
   let others = 0;
   for (const raw of all) {
     // Not read any further, whoever sent it.
-    if (only && rowOf(rowOf(rowOf(raw).list).board).ws_id !== only) others += 1;
+    if (only && placeOf(raw) !== only) others += 1;
     else if (rows.length < MOST_TASKS) rows.push(readTask(raw));
+    else if (rest.length < MOST_REST) {
+      // Home doesn't show it, so one that can't be read costs only itself.
+      try {
+        rest.push(readTask(raw));
+      } catch {}
+    }
   }
-  return { rows, total: Math.max(rows.length, total - others) };
+  const most = rows.length + rest.length;
+  return { rows, rest, total: Math.max(most, total - others) };
+}
+
+/**
+ * What the website sends for somebody without any task. It leaves out the
+ * finished ones then, so exactly this means that there are none.
+ */
+const isNoTask = (lists: Row): boolean =>
+  Object.keys(lists).length === 4 &&
+  lists.totalActiveTasks === 0 &&
+  [lists.overdue, lists.today, lists.upcoming].every(
+    (list) => Array.isArray(list) && list.length === 0
+  );
+
+/**
+ * When tasks were finished, and nothing else of them. `total` is higher than
+ * the rows when some did not come: which days they belong to is not known then.
+ * A person can also finish a task only for themselves; that time counts where
+ * the task has none of its own. The website leaves out tasks in closed lists:
+ * they were given up, not finished.
+ * `only`: as in `readTasks`.
+ */
+export function readFinished(
+  answer: unknown,
+  only: string | null
+): Found<{ at: string }> {
+  const lists = rowOf(answer);
+  if (isNoTask(lists)) return { rows: [], total: 0 };
+  const all = listOf(lists.completed);
+  const total = lists.totalCompletedTasks;
+  if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
+    throw new Error('Not the expected answer');
+  const rows: { at: string }[] = [];
+  for (const raw of all) {
+    const { completed_at, overrides } = rowOf(raw);
+    const at =
+      completed_at ?? (isRow(overrides) ? overrides.completed_at : null);
+    // One in review stands there too, and is not finished.
+    if (at == null || (only && placeOf(raw) !== only)) continue;
+    rows.push({ at: timeOf(at) });
+  }
+  return { rows, total: rows.length + Math.max(0, total - all.length) };
 }
 
 export function readChats(answer: unknown): Found<ChatRow> {

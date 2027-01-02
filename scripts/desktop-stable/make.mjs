@@ -12,6 +12,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -54,9 +55,7 @@ const NAMES = [
 ];
 
 /** Each text on the left stands exactly once in its file. */
-const CHANGES = {
-  ...startupFixtures(APP),
-  ...newsOf('stable'),
+const IDENTITY = {
   [`${APP}/src/main/main.ts`]: [
     [
       "if (!app.commandLine.hasSwitch('user-data-dir'))\n",
@@ -196,18 +195,11 @@ async function writeChanges(folder, { own, kept }) {
 }
 
 /** Changes the files in `folder`. Anything unexpected stops it. */
-export async function makeStable({ folder, source, version }) {
-  const build = buildFor(version);
-  if (existsSync(join(folder, '.git')))
-    throw new Error('Work on a copy, not on a checkout');
-  if (!/^[a-f0-9]{40}$/u.test(source ?? ''))
-    throw new Error('The commit of the app is required');
-  const news = newsFor(version);
-  await assertPages(folder);
-  assertOff(folder);
-  assertSafeguards(folder);
-
-  for (const [file, changes] of Object.entries(CHANGES)) {
+export function applyStableIdentity(
+  folder,
+  changesByFile = { ...newsOf('stable'), ...IDENTITY }
+) {
+  for (const [file, changes] of Object.entries(changesByFile)) {
     const path = join(folder, file);
     let text = readFileSync(path, 'utf8');
     for (const change of changes) text = changeOnce(text, change, file);
@@ -220,6 +212,24 @@ export async function makeStable({ folder, source, version }) {
     if (text !== before) writeFileSync(path, text);
   }
   assertNames(folder);
+}
+
+export async function makeStable({ folder, source, version }) {
+  const build = buildFor(version);
+  if (existsSync(join(folder, '.git')))
+    throw new Error('Work on a copy, not on a checkout');
+  if (!/^[a-f0-9]{40}$/u.test(source ?? ''))
+    throw new Error('The commit of the app is required');
+  const news = newsFor(version);
+  await assertPages(folder);
+  assertOff(folder);
+  assertSafeguards(folder);
+
+  applyStableIdentity(folder, {
+    ...startupFixtures(APP),
+    ...newsOf('stable'),
+    ...IDENTITY,
+  });
   await writeChanges(folder, news);
 
   const manifest = join(folder, APP, 'package.json');
@@ -234,6 +244,9 @@ export async function makeStable({ folder, source, version }) {
     )
   );
   const packaging = join(folder, APP, 'packaging');
+  // The checkout packs the icon of Nightly. An older source has only that one.
+  const own = join(packaging, 'icon-stable.icns');
+  if (existsSync(own)) renameSync(own, join(packaging, 'icon.icns'));
   const builder = join(packaging, 'electron-builder.json');
   const config = JSON.parse(readFileSync(builder, 'utf8'));
   config.buildVersion = build;

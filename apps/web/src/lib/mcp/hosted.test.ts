@@ -35,7 +35,7 @@ function setup() {
     resource: config.resource,
     revision: 1,
     workspaceIds: [workspace],
-    scopes: ['mcp:workspaces:read', 'mcp:tasks:read', 'mcp:calendar:read'],
+    scopes: ['mcp:workspaces:read', 'mcp:tasks:read'],
     expiresAt: now + 3600,
     revoked: false,
   };
@@ -70,15 +70,6 @@ function setup() {
     ]),
     tasks: vi.fn(async () => [
       { id: item, name: 'Untrusted task', workspace_id: workspace },
-    ]),
-    calendar: vi.fn(async () => [
-      {
-        id: item,
-        title: 'Untrusted title',
-        ws_id: workspace,
-        start_at: '2026-10-01T10:00:00Z',
-        end_at: '2026-10-01T11:00:00Z',
-      },
     ]),
   };
   const verify = vi.fn(async () => claims);
@@ -228,6 +219,9 @@ describe('workspace/read isolation', () => {
       f.service.tasks({ workspace_id: workspace })
     ).rejects.toMatchObject({ status: 403 });
     await expect(
+      f.service.navigation({ workspace_id: workspace, surface: 'tasks' })
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
       f.service.tasks({ workspace_id: other })
     ).rejects.toMatchObject({ status: 403 });
   });
@@ -262,45 +256,10 @@ describe('workspace/read isolation', () => {
       url: `https://tasks.tuturuuu.com/${workspace}/tasks`,
     });
   });
-  it('bounds Calendar intervals and rejects non-overlapping/cross-workspace events', async () => {
-    const f = setup();
-    const input = {
-      workspace_id: workspace,
-      start_at: '2026-10-01T00:00:00Z',
-      end_at: '2026-10-02T00:00:00Z',
-    };
-    await expect(
-      f.service.calendar({ ...input, end_at: '2026-11-01T00:00:00Z' })
-    ).rejects.toMatchObject({ status: 400 });
-    vi.mocked(f.reads.calendar).mockResolvedValue([
-      {
-        id: item,
-        title: 'Secret',
-        ws_id: other,
-        start_at: input.start_at,
-        end_at: input.end_at,
-      },
-    ]);
-    await expect(f.service.calendar(input)).rejects.toMatchObject({
-      status: 503,
-    });
-    vi.mocked(f.reads.calendar).mockResolvedValue([
-      {
-        id: item,
-        title: 'Out of range',
-        ws_id: workspace,
-        start_at: '2026-11-01T00:00:00Z',
-        end_at: '2026-11-02T00:00:00Z',
-      },
-    ]);
-    await expect(f.service.calendar(input)).rejects.toMatchObject({
-      status: 503,
-    });
-  });
   it('reports read-only effects, structured output, and sanitized tool failures', async () => {
     const f = setup();
     const tools = hostedMcpTools(f.service);
-    expect(tools).toHaveLength(4);
+    expect(tools).toHaveLength(3);
     for (const tool of tools)
       expect(tool.annotations).toEqual({
         readOnlyHint: true,

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Check, Pause, Play, Square } from '@tuturuuu/icons/lucide';
+import { Check, Pause, Play, Square, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
@@ -59,7 +59,7 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
   </section>;
 }
 
-const BUTTONS = { pause: Pause, resume: Play, stop: Square } as const;
+const BUTTONS = { pause: Pause, resume: Play, stop: Square, close: X } as const;
 
 function Job({ job, close }: { job: WorkJob; close: () => void }) {
   const { t, title, detail } = useWorkWords();
@@ -76,7 +76,7 @@ function Job({ job, close }: { job: WorkJob; close: () => void }) {
           <p className="font-medium [overflow-wrap:anywhere]">{job.kind === 'read' ? <Link to="/explorer/sources/$sourceId" params={{ sourceId: job.id.slice('read:'.length) }} className="rounded-sm underline-offset-2 hover:underline" onClick={close}>{name}</Link> : name}</p>
           <p className={cn('tabular-nums', job.state === 'attention' ? 'text-destructive' : 'text-muted-foreground')}>{detail(job)}</p>
         </div>
-        {(['pause', 'resume', 'stop'] as const).filter(has).map((action) => {
+        {(['pause', 'resume', 'stop', 'close'] as const).filter(has).map((action) => {
           const Icon = BUTTONS[action];
           return <Button key={action} size="icon" variant="ghost" className="-mt-1 size-7 shrink-0" title={t(`work.${action}`)} aria-label={`${t(`work.${action}`)}: ${name}`} disabled={act.isPending} onClick={() => run(action)}><Icon aria-hidden="true" /></Button>;
         })}
@@ -85,9 +85,8 @@ function Job({ job, close }: { job: WorkJob; close: () => void }) {
       {job.kind === 'read' && job.state === 'working' && <Steps looked={job.total !== undefined} />}
       {job.current && <p className="truncate text-muted-foreground text-xs" title={job.current}>{job.current}</p>}
       <Meta job={job} />
-      {(has('retry') || has('close')) && <div className="flex gap-2 pt-0.5">
-        {has('retry') && <Button size="sm" variant="outline" className="h-7 px-2" aria-label={`${t('work.retry')}: ${name}`} disabled={act.isPending} onClick={() => run('retry')}>{t('work.retry')}</Button>}
-        {has('close') && <Button size="sm" variant="ghost" className="h-7 px-2" aria-label={`${t('work.close')}: ${name}`} disabled={act.isPending} onClick={() => run('close')}>{t('work.close')}</Button>}
+      {has('retry') && <div className="flex gap-2 pt-0.5">
+        <Button size="sm" variant="outline" className="h-7 px-2" aria-label={`${t('work.retry')}: ${name}`} disabled={act.isPending} onClick={() => run('retry')}>{t('work.retry')}</Button>
       </div>}
     </div>
   </li>;

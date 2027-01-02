@@ -1,0 +1,307 @@
+name: Verify Wednesday Stable and request publication
+run-name: stable-promotion ${{ github.run_id }}
+on:
+  schedule:
+    - cron: '0 3 * * 3'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-stable-promotion
+  cancel-in-progress: false
+
+jobs:
+  approval:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true'
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$GITHUB_EVENT_NAME" = schedule
+
+  prepare:
+    needs: approval
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true'
+    environment: desktop-stable-check
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-15
+    timeout-minutes: 10
+    outputs:
+      decision: ${{ steps.run.outputs.decision }}
+      selection: ${{ steps.run.outputs.selection }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Verify and decrypt phase inputs
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: prepare
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
+      - id: run
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: prepare
+        run: node scripts/desktop-release/stable-job.mjs
+
+  package:
+    needs: [prepare]
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true' && needs.prepare.outputs.decision == 'build'
+    environment: desktop-stable-check
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      cipher: ${{ steps.run.outputs.cipher }}
+      plain: ${{ steps.run.outputs.plain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - name: Verify and decrypt phase inputs
+        id: intake
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: package
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
+      - name: Fetch the pinned Bun and Electron
+        if: steps.intake.outputs.local_package != 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - id: run
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: package
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+        run: node scripts/desktop-release/stable-job.mjs
+      - id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-package-${{ github.run_id }}
+          path: ${{ runner.temp }}/payload.age
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+          compression-level: 0
+      - name: Register immutable artifact
+        env:
+          STABLE_PHASE: package
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          ARTIFACT_ID: ${{ steps.keep.outputs.artifact-id }}
+        run: node scripts/desktop-release/stable-job.mjs register
+
+  sign:
+    concurrency:
+      group: desktop-developer-id
+      queue: max
+    needs: [prepare, package]
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true' && needs.prepare.outputs.decision == 'build'
+    environment: desktop-beta
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      cipher: ${{ steps.run.outputs.cipher }}
+      plain: ${{ steps.run.outputs.plain }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming
+      - name: Verify and decrypt phase inputs
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: sign
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.package.outputs.cipher }}
+          PLAIN: ${{ needs.package.outputs.plain }}
+          CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
+      - id: run
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: sign
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.package.outputs.cipher }}
+          PLAIN: ${{ needs.package.outputs.plain }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: node scripts/desktop-release/stable-job.mjs
+      - id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-sign-${{ github.run_id }}
+          path: ${{ runner.temp }}/payload.age
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+          compression-level: 0
+      - name: Register immutable artifact
+        env:
+          STABLE_PHASE: sign
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          ARTIFACT_ID: ${{ steps.keep.outputs.artifact-id }}
+        run: node scripts/desktop-release/stable-job.mjs register
+
+  installed:
+    needs: [prepare, sign]
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true' && needs.prepare.outputs.decision == 'build'
+    environment: desktop-stable-check
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming
+      - name: Verify and decrypt phase inputs
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: installed
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.sign.outputs.cipher }}
+          PLAIN: ${{ needs.sign.outputs.plain }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
+      - run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - id: run
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: installed
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.sign.outputs.cipher }}
+          PLAIN: ${{ needs.sign.outputs.plain }}
+        run: node scripts/desktop-release/stable-job.mjs
+      - if: always()
+        run: node scripts/desktop-stable/address.mjs down
+      - if: always()
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+
+  publish:
+    needs: [prepare, sign, installed]
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && vars.DESKTOP_STABLE_PROMOTION_ENABLED == 'true' && needs.prepare.outputs.decision == 'build'
+    environment: desktop-stable-check
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.24.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/incoming
+      - name: Verify and decrypt phase inputs
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: publish
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.sign.outputs.cipher }}
+          PLAIN: ${{ needs.sign.outputs.plain }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-release/stable-intake.mjs
+      - id: run
+        env:
+          STABLE_CHECKPOINT_DIR: ${{ runner.temp }}/checkpoint
+          STABLE_EVIDENCE_PUBLIC_KEY: ${{ vars.STABLE_EVIDENCE_PUBLIC_KEY }}
+          STABLE_INPUT_ORIGIN: ${{ vars.STABLE_INPUT_ORIGIN }}
+          STABLE_SCHEDULER_ORIGIN: ${{ vars.STABLE_SCHEDULER_ORIGIN }}
+          STABLE_PHASE: publish
+          SELECTION: ${{ needs.prepare.outputs.selection }}
+          CIPHER: ${{ needs.sign.outputs.cipher }}
+          PLAIN: ${{ needs.sign.outputs.plain }}
+        run: node scripts/desktop-release/stable-job.mjs

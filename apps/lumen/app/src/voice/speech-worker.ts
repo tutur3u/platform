@@ -7,13 +7,18 @@ import type { SpokenLanguage, TranscriptStyle } from './types';
  * ending the process returns all of its memory. Lumen starts it without direct network access.
  * It takes one JSON line and that many bytes of audio at a time, and answers with one
  * JSON line. Audio stays in memory and nothing is written to a file.
+ *
+ * With `ASKS` it first says that it runs, and loads nothing before a line tells it to. Until then
+ * whoever started it can look at the process.
  */
+export const ASKS = 'asks';
+export const OPEN = 'open';
 export interface SpeechRequest {
   bytes: number;
   language: SpokenLanguage;
   style: TranscriptStyle;
 }
-export type SpeechReply = { ready: true } | { text: string } | { error: 'load' | 'run' };
+export type SpeechReply = { started: true } | { ready: true } | { text: string } | { error: 'load' | 'run' };
 
 // struct transcribe_run_params in version 0.6.0. Its size is checked before use.
 const RUN_PARAMS = { abi: 2, size: 112, language: 32, style: 104 };
@@ -53,16 +58,21 @@ function openEngine(directory: string, library: string, model: string) {
   };
 }
 
-export async function speechWorker([directory, library, model]: string[]) {
+export async function speechWorker([directory, library, model, mode]: string[]) {
   const reply = (value: SpeechReply) => process.stdout.write(`${JSON.stringify(value)}\n`);
-  let run: ReturnType<typeof openEngine>;
-  try {
-    run = openEngine(directory!, library!, model!);
-  } catch {
-    reply({ error: 'load' });
-    return;
-  }
-  reply({ ready: true });
+  let run: ReturnType<typeof openEngine> | undefined;
+  const open = () => {
+    try {
+      run = openEngine(directory!, library!, model!);
+    } catch {
+      reply({ error: 'load' });
+      return false;
+    }
+    reply({ ready: true });
+    return true;
+  };
+  if (mode === ASKS) reply({ started: true });
+  else if (!open()) return;
   let pending = Buffer.alloc(0);
   let request: SpeechRequest | undefined;
   for await (const chunk of Bun.stdin.stream()) {
@@ -71,13 +81,18 @@ export async function speechWorker([directory, library, model]: string[]) {
       if (!request) {
         const end = pending.indexOf(10);
         if (end < 0) break;
+        if (!run) {
+          if (pending.toString('utf8', 0, end) !== OPEN || !open()) return;
+          pending = Buffer.from(pending.subarray(end + 1));
+          continue;
+        }
         request = JSON.parse(pending.toString('utf8', 0, end)) as SpeechRequest;
         pending = pending.subarray(end + 1);
       }
       if (pending.length < request.bytes) break;
       const audio = pending.subarray(0, request.bytes);
       try {
-        reply({ text: run(audio, request) });
+        reply({ text: run!(audio, request) });
       } catch {
         reply({ error: 'run' });
       }

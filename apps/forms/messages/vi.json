@@ -1022,6 +1022,8 @@
       "completed": "Đã đồng bộ lịch",
       "configuration": "Dịch vụ lịch không thể hoàn tất yêu cầu. Hãy thử lại một lần; nếu vẫn thất bại, hãy liên hệ hỗ trợ. Kết nối lại có thể không giải quyết được lỗi dịch vụ này.",
       "failed": "Đồng bộ lịch thất bại. Hãy thử đồng bộ lại. Nếu vẫn thất bại, hãy liên hệ hỗ trợ.",
+      "import_off": "Chưa đồng bộ gì vì bạn đang tắt \"Nhập thay đổi bên ngoài\" trong cài đặt lịch.",
+      "import_off_label": "Đang tắt nhập thay đổi bên ngoài",
       "not_connected": "Chưa kết nối",
       "not_synced": "Tài khoản đã kết nối nhưng chưa ghi nhận lần đồng bộ hoàn tất. Đồng bộ ngay để nhập sự kiện.",
       "partial_failure": "Một số lịch chưa đồng bộ được. Xem cảnh báo đồng bộ và thử lại.",
@@ -4262,6 +4264,7 @@
     },
     "toast": {
       "analytics_cleared": "Đã xóa analytics",
+      "enter_code": "Nhập mã",
       "failed_to_clear_analytics": "Không thể xóa analytics",
       "failed_to_clear_responses": "Không thể xóa phản hồi",
       "failed_to_save_form": "Không thể lưu biểu mẫu",
@@ -4282,6 +4285,8 @@
       "option_label_required": "Một câu hỏi trong phần {section} cần có đầy đủ nhãn lựa chọn trước khi lưu.",
       "question_title_required": "Câu hỏi {question} trong phần {section} cần có tiêu đề.",
       "responses_cleared": "Đã xóa phản hồi",
+      "second_step_description": "Hãy nhập mã trong một thẻ mới, rồi quay lại đây và thử lại. Mọi nội dung trên trang này vẫn được giữ nguyên.",
+      "second_step_required": "Tài khoản này cần xác minh bước đăng nhập thứ hai",
       "section_needs_question": "Phần {section} phải có ít nhất một câu hỏi.",
       "share_link_copied": "Đã sao chép liên kết chia sẻ"
     }
@@ -8821,6 +8826,10 @@
     "joined": "Đã tham gia",
     "last_manager_leave_refused": "Bạn là người duy nhất có quyền quản lý thành viên trong không gian làm việc này. Hãy cấp quyền đó cho một thành viên khác trước.",
     "last_manager_removal_refused": "Phải có ít nhất một thành viên có quyền quản lý thành viên. Hãy cấp quyền đó cho một thành viên khác trước.",
+    "last_member_billing_open": "Không gian làm việc này còn khoản thanh toán chưa xử lý xong nên thành viên cuối cùng chưa thể rời đi. Vui lòng liên hệ support@tuturuuu.com.",
+    "last_member_open_billing": "Mở phần Thanh toán",
+    "last_member_plan_active": "Không gian làm việc này vẫn còn gói trả phí hoặc tên miền trả phí. Hãy kết thúc trong phần Thanh toán trước khi thành viên cuối cùng rời đi.",
+    "removal_unconfirmed": "Chưa xác nhận được việc xóa. Hãy tải lại danh sách để xem người này còn là thành viên không, rồi thử lại.",
     "member_since": "Thành viên từ",
     "member-settings": "Cài đặt thành viên",
     "member-updated": "Thành viên đã được cập nhật",

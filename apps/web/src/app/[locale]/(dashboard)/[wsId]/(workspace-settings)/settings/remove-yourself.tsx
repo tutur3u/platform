@@ -14,7 +14,10 @@ import {
   AlertDialogTitle,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
-import { getWorkspaceAccessRemovalRefusalMessage } from '@tuturuuu/ui/custom/workspace-access';
+import {
+  getWorkspaceAccessRemovalRefusalMessage,
+  getWorkspaceAccessRemovalToastOptions,
+} from '@tuturuuu/ui/custom/workspace-access';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
@@ -73,7 +76,13 @@ export default function RemoveYourself({ workspace, currentUserId }: Props) {
         getWorkspaceAccessRemovalRefusalMessage(error, {
           creator: tMembers('creator_removal_refused'),
           lastManager: tMembers('last_manager_leave_refused'),
-        }) ?? t('leave_workspace_failed')
+          billingOpen: tMembers('last_member_billing_open'),
+          planActive: tMembers('last_member_plan_active'),
+        }) ?? t('leave_workspace_failed'),
+        getWorkspaceAccessRemovalToastOptions(
+          error,
+          tMembers('last_member_open_billing')
+        )
       );
     }
   };

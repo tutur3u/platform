@@ -3,7 +3,11 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type RefObject, useRef, useState } from 'react';
-import { getMediaErrorDiagnostic, getMediaErrorKey } from '../lib/media-error';
+import {
+  getMediaErrorDiagnostic,
+  getMediaErrorKey,
+  isScreenShareCancelled,
+} from '../lib/media-error';
 import { encodeRoomCode } from '../lib/room-code';
 import type { MeetRoomController } from '../lib/room-controller';
 
@@ -19,6 +23,31 @@ export function microphonePress(
   const on = room.media.audioEnabled;
   const press = on ? room.muteMicrophone : room.toggleMicrophone;
   return [press, 'microphone', on] as const;
+}
+
+/** What the microphone, camera and share buttons do, wherever they are. */
+export function callDevicePresses(
+  room: MeetRoomController,
+  sharedAudio: {
+    microphonePaused: boolean;
+    useOwnMicrophone: () => Promise<void>;
+  },
+  run: (
+    action: () => Promise<void>,
+    device: CallDevice,
+    turnsOff?: boolean
+  ) => void
+) {
+  const { media } = room;
+  return {
+    micOn: !sharedAudio.microphonePaused && media.audioEnabled,
+    onMicrophone: () =>
+      sharedAudio.microphonePaused
+        ? run(sharedAudio.useOwnMicrophone, 'microphone')
+        : run(...microphonePress(room)),
+    onCamera: () => run(room.toggleCamera, 'camera', media.videoEnabled),
+    onStop: () => run(room.toggleScreenShare, 'screen', true),
+  };
 }
 
 /**
@@ -54,7 +83,9 @@ export function useCallMediaActions(
       await action();
       toast.dismiss(id);
     } catch (error) {
-      if (!leftRef.current) {
+      if (device === 'screen' && isScreenShareCancelled(error)) {
+        toast.dismiss(id);
+      } else if (!leftRef.current) {
         const key = getMediaErrorKey(error, device);
         toast.error(t(key), {
           id,

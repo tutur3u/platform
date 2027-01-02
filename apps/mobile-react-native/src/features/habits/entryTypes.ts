@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Locale } from '../../l10n';
 import type {
   HabitComposerMode,
@@ -85,6 +86,8 @@ export interface HabitEntrySheetProps {
   tracker: HabitTracker | null;
   /** Existing entry when editing; changing initialEntry?.id resets drafts and errors. */
   initialEntry?: HabitEntryExistingRecord | null;
+  /** The day a new entry starts with, as `YYYY-MM-DD`. Today without it. */
+  initialDate?: string | null;
   /** Current period total shown in hero/footer and used to prefill quick_increment on create. */
   currentPeriodTotal?: number;
   /** Latest primary metric value shown in hero, composer subtitle, and footer. */
@@ -116,5 +119,7 @@ export interface HabitEntrySheetProps {
   onRetry?: () => void;
   /** Told whether something typed is not saved yet. */
   onUnsavedChange?: (unsaved: boolean) => void;
+  /** Above the fields, for what has to be known before saving. */
+  notice?: ReactNode;
   testID?: string;
 }

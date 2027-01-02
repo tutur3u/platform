@@ -59,10 +59,10 @@ const en = {
     withoutText:
       'Tasks and calendar, kept only on this Mac. You can sign in later.',
     start: 'Start on this Mac',
-    lumen: 'Research lab Lumen (preview)',
+    lumen: 'Your assistant Mira (preview)',
     lumenText:
       'Ask papers and see the sources, with an AI model you choose. A cloud AI model receives the text it reads. You can sign in later.',
-    openLumen: 'Open Lumen',
+    openLumen: 'Open Mira',
   },
 
   lockedTitle: 'Your data on this Mac is locked',
@@ -135,7 +135,7 @@ const en = {
   } satisfies Record<Refusal, string[]>,
   goBackTitle: 'Go back to a copy',
   goBackText:
-    'Tuturuuu makes these copies by itself. Tasks, calendar, notes, contacts and your other apps on this Mac go back together, and later changes are missing. Lumen is not part of it.',
+    'Tuturuuu makes these copies by itself. Tasks, calendar, notes, contacts and your other apps on this Mac go back together, and later changes are missing. Mira’s chats and Lumen’s records are not part of it.',
   goBackKept: 'What you have now is kept, and you can come back to it here.',
   goBackKeptOnly:
     'The file you have now is kept, even if Tuturuuu cannot open it.',
@@ -175,7 +175,6 @@ const en = {
   signInStays:
     '*What is on this Mac stays on this Mac after you sign in.* Your planner is not sent to your account.',
   signInOther: 'Tuturuuu',
-  signInGoOn: 'Continue to sign-in',
 
   importTitle: 'Check before importing',
   importNothing: 'Everything in this file is already here',
@@ -198,6 +197,14 @@ const en = {
   importHere: 'Already here',
   importMoved: 'Moved to an account',
   importSkipped: 'Skipped',
+  importSubtasks: 'Subtasks',
+  importSubtasksText: 'Placed under their tasks again',
+  importLoose: (count: number) =>
+    count === 1
+      ? 'One subtask is not placed as in the file, because its task is missing here or it already belongs to another one.'
+      : `${count} subtasks are not placed as in the file, because their tasks are missing here or they already belong to others.`,
+  importNoOlder:
+    'After this, older versions of Tuturuuu can’t open this planner any more.',
   importOff: 'Will not be imported',
   import: 'Import',
   importNewPlanner: 'Import into a new planner',
@@ -315,10 +322,10 @@ const vi: MessageText = {
     withoutText:
       'Công việc và lịch, chỉ lưu trên máy này. Bạn có thể đăng nhập sau.',
     start: 'Bắt đầu trên máy này',
-    lumen: 'Phòng nghiên cứu Lumen (bản xem trước)',
+    lumen: 'Trợ lý Mira của bạn (bản xem trước)',
     lumenText:
       'Đặt câu hỏi với tài liệu và xem nguồn, bằng mô hình AI bạn chọn. Mô hình AI đám mây sẽ nhận phần văn bản mà nó đọc. Bạn có thể đăng nhập sau.',
-    openLumen: 'Mở Lumen',
+    openLumen: 'Mở Mira',
   },
 
   lockedTitle: 'Dữ liệu trên máy Mac này đang bị khóa',
@@ -389,7 +396,7 @@ const vi: MessageText = {
   },
   goBackTitle: 'Quay về bản sao trước',
   goBackText:
-    'Tuturuuu tự tạo các bản sao này. Công việc, lịch, ghi chú, danh bạ và các ứng dụng khác trên máy này cùng quay về một lúc, không có những thay đổi sau đó. Lumen không nằm trong bản sao này.',
+    'Tuturuuu tự tạo các bản sao này. Công việc, lịch, ghi chú, danh bạ và các ứng dụng khác trên máy này cùng quay về một lúc, không có những thay đổi sau đó. Các cuộc trò chuyện với Mira và bản ghi của Lumen không nằm trong bản sao này.',
   goBackKept:
     'Dữ liệu hiện tại vẫn được giữ lại, và bạn có thể quay lại từ đây.',
   goBackKeptOnly:
@@ -430,7 +437,6 @@ const vi: MessageText = {
   signInStays:
     '*Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập.* Sổ kế hoạch của bạn không được gửi vào tài khoản.',
   signInOther: 'Tuturuuu',
-  signInGoOn: 'Tiếp tục đăng nhập',
 
   importTitle: 'Kiểm tra trước khi nhập',
   importNothing: 'Mọi thứ trong tệp này đã có ở đây',
@@ -449,6 +455,12 @@ const vi: MessageText = {
   importHere: 'Đã có ở đây',
   importMoved: 'Đã chuyển vào tài khoản',
   importSkipped: 'Bỏ qua',
+  importSubtasks: 'Việc con',
+  importSubtasksText: 'Được đặt lại dưới công việc của chúng',
+  importLoose: (count) =>
+    `${count} việc con không được đặt như trong tệp, vì công việc của chúng không có ở đây hoặc chúng đã thuộc về công việc khác.`,
+  importNoOlder:
+    'Sau đó, các phiên bản Tuturuuu cũ hơn không thể mở sổ này nữa.',
   importOff: 'Sẽ không được nhập',
   import: 'Nhập',
   importNewPlanner: 'Nhập vào sổ mới',

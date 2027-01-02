@@ -23,6 +23,7 @@ const VARIABLES = {
 // The app has a default for these, so a build may leave them out.
 const OPTIONAL_VARIABLES = {
   tasksBaseUrl: 'TASKS_BASE_URL',
+  financeBaseUrl: 'FINANCE_BASE_URL',
   calendarBaseUrl: 'CALENDAR_BASE_URL',
 };
 

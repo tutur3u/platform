@@ -8,14 +8,16 @@ import type {
   HabitTrackerDetail,
 } from '../../features/habits/types';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
+import type { WaitingEntry } from '../../data/kept-entries';
 import {
   canQuickLogHabit,
+  habitQuickAmounts,
   type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
   type HabitFieldSchema,
+  habitTotalWaiting,
   isHabitTargetMet,
-  isServerPeriod,
   type HabitTracker,
   primaryFieldForTracker,
 } from '../../logic/habits';
@@ -68,30 +70,51 @@ export function memberName(name: string | undefined, locale: Locale): string {
   return asPersonName(name) ?? getMessages(locale).unnamedPerson;
 }
 
+/** The total with what this phone has not sent yet. */
+export const shownTotal = (
+  tracker: HabitTracker,
+  total: number,
+  waiting: readonly WaitingEntry[],
+  clock: HabitClock
+): number =>
+  habitTotalWaiting(
+    tracker,
+    total,
+    waiting.flatMap(({ habitId, stopped, content }) =>
+      habitId === tracker.id && !stopped ? [content] : []
+    ),
+    clock
+  );
+
 export function toHabitItem(
-  { card: { tracker, currentMember }, total }: HabitRow,
+  { card: { tracker, currentMember }, total: sent }: HabitRow,
   clock: HabitClock,
-  locale: Locale
+  locale: Locale,
+  waiting: readonly WaitingEntry[] = []
 ): HabitItem {
   const m = getMessages(locale);
+  const total = shownTotal(tracker, sent, waiting, clock);
+  const unit = unitOf(tracker);
   const streak = currentMember?.streak.currentStreak ?? 0;
   return {
     id: tracker.id,
     name: tracker.name,
     streak,
-    streakLabel: isServerPeriod(tracker.targetPeriod, clock)
-      ? formatMessage(
-          tracker.targetPeriod === 'daily'
-            ? m.habitsStreakDays
-            : m.habitsStreakWeeks,
-          { count: streak }
-        )
-      : null,
+    streakLabel: formatMessage(
+      tracker.targetPeriod === 'daily'
+        ? m.habitsStreakDays
+        : m.habitsStreakWeeks,
+      { count: streak }
+    ),
     target: tracker.targetValue,
     todayTotal: total,
     progressLabel: progressText(tracker, total, locale),
     doneToday: targetMet(tracker, total),
     quickCheck: !targetMet(tracker, total) && canQuickLogHabit(tracker, 'self'),
+    quickAdd: habitQuickAmounts(tracker).map((value) => {
+      const amount = numberText(value, locale);
+      return { value, label: unit ? `+${amount} ${unit}` : `+${amount}` };
+    }),
   };
 }
 
@@ -110,13 +133,12 @@ export function toHabitDetail(
       { count }
     );
   const streak = currentMember?.streak;
-  const upToDate = isServerPeriod(tracker.targetPeriod, clock);
   const unit = unitOf(tracker);
   return {
     id: tracker.id,
     name: tracker.name,
     description: tracker.description,
-    currentStreakLabel: upToDate ? periods(streak?.currentStreak ?? 0) : null,
+    currentStreakLabel: periods(streak?.currentStreak ?? 0),
     bestStreakLabel: periods(streak?.bestStreak ?? 0),
     consistencyLabel: `${numberText(streak?.consistencyRate ?? 0, locale)}%`,
     todayProgressLabel: progressText(tracker, total, locale),
@@ -139,8 +161,8 @@ export function toHabitDetail(
         id: row.member.userId || String(index),
         rank: index + 1,
         memberName: memberName(row.member.displayName, locale),
-        streakLabel: upToDate ? periods(row.currentStreak) : null,
-        valueLabel: !upToDate ? null : unit ? `${value} ${unit}` : value,
+        streakLabel: periods(row.currentStreak),
+        valueLabel: unit ? `${value} ${unit}` : value,
       };
     }),
   };

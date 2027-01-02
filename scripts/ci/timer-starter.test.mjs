@@ -87,6 +87,7 @@ test('the list holds only these reviewed workflows', () => {
     { file: 'route-permissions.yaml', hour: 20, minute: 0, wait: 540 },
     { file: 'security-scan.yaml', hour: 20, minute: 15, wait: 540 },
     { file: 'security-review-sweep.yaml', hour: null, minute: 30, wait: 20 },
+    { file: 'release-schedule-status.yaml', hour: null, minute: 0, wait: 10 },
   ]);
   assert.ok(Object.isFrozen(STARTS) && STARTS.every(Object.isFrozen));
 });

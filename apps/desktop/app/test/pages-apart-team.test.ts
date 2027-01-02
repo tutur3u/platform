@@ -138,7 +138,7 @@ test('only the page Apps leads to the screens of the team', async () => {
     const page = await at(`/${place}`);
     for (const name of names)
       assert.deepEqual(await page.ask(name), refused, `${place}: ${name}`);
-    // Notes and the like share one document with Apps. The others have their own.
+    // Tools and Chat share one document with Apps. The others have their own.
     const isShared = !isApart(place === '' ? '' : appIn(`#/${place}`));
     page.goes('/apps');
     for (const name of names)

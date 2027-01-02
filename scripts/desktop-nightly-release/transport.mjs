@@ -48,6 +48,28 @@ function seal(from, into) {
     throw new Error('Expected separate keys');
   age(['-r', returning, '-r', check, '-o', into, from]);
 }
+
+/** What people download. Both travel in one encrypted file, the zip first. */
+export const FINISHED = ['Nightly.zip', 'Nightly.dmg'];
+export function packFinished(folder, into) {
+  execFileSync('/usr/bin/tar', ['-cf', into, '-C', folder, ...FINISHED], {
+    env: { PATH: '/usr/bin:/bin', COPYFILE_DISABLE: '1' },
+    stdio: 'pipe',
+  });
+}
+/** Refuses anything but exactly these two plain files, before it writes one. */
+export function openFinished(from, folder) {
+  const tar = (...args) =>
+    execFileSync('/usr/bin/tar', args, { encoding: 'utf8', stdio: 'pipe' });
+  const rows = tar('-tvf', from).trimEnd().split('\n');
+  if (
+    tar('-tf', from) !== FINISHED.map((name) => `${name}\n`).join('') ||
+    rows.some((row) => !row.startsWith('-') || / link to /u.test(row))
+  )
+    throw new Error('Expected the zip and the disk image');
+  tar('-xkf', from, '-C', folder, ...FINISHED);
+}
+
 const MODES = {
   'try-locks'() {
     writeFileSync(at('nightly.try'), 'sample', { flag: 'wx' });
@@ -105,15 +127,21 @@ const MODES = {
     const key = process.env.STABLE_CHECK_AGE_KEY;
     delete process.env.STABLE_CHECK_AGE_KEY;
     if (!key?.trim()) throw new Error('Missing check key');
-    age(['-d', '-i', '-', '-o', at('Nightly.zip'), locked], key.trim() + '\n');
+    age(['-d', '-i', '-', '-o', at('Nightly.tar'), locked], key.trim() + '\n');
+    openFinished(at('Nightly.tar'), temp);
     assertFile(at('Nightly.zip'), process.env.ZIP_SHA256);
+    if (process.env.DMG_SHA256)
+      assertFile(at('Nightly.dmg'), process.env.DMG_SHA256);
   },
   'lock-signed'() {
     const zip = at('Nightly.zip');
     mkdirSync(at('sealed'), { mode: 0o700 });
-    seal(zip, at('sealed/Nightly.zip.age'));
+    packFinished(temp, at('Nightly.tar'));
+    // The workflow of the approved commit knows the sealed file by this name.
+    seal(at('Nightly.tar'), at('sealed/Nightly.zip.age'));
     for (const [name, path] of [
       ['zip_sha256', zip],
+      ['dmg_sha256', at('Nightly.dmg')],
       ['cipher_sha256', at('sealed/Nightly.zip.age')],
     ])
       appendFileSync(

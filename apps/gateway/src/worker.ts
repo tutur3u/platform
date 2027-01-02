@@ -1,4 +1,5 @@
 import { isOneOriginDocumentNavigation } from '../../../packages/utils/src/one-origin-routing';
+import { withWorkerRequestLog } from '../../../packages/utils/src/worker-request-log';
 import {
   createApiPathAdmission,
   UNSERVED_API_FAMILIES,
@@ -667,6 +668,9 @@ const handler = createHandler({
 
 export default {
   fetch(request: Request, env: Env, ctx: WaitUntil) {
-    return serviceWorkerScriptRefusal(request) ?? handler(request, env, ctx);
+    return withWorkerRequestLog(
+      request,
+      () => serviceWorkerScriptRefusal(request) ?? handler(request, env, ctx)
+    );
   },
 };

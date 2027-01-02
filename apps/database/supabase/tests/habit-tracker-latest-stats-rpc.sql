@@ -13,11 +13,21 @@ select ok(
 
 select ok(
   has_function_privilege(
+    'service_role',
+    'public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])',
+    'execute'
+  )
+  and not has_function_privilege(
     'authenticated',
     'public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])',
     'execute'
+  )
+  and not has_function_privilege(
+    'anon',
+    'public.get_workspace_habit_tracker_latest_stats(uuid,uuid,uuid[])',
+    'execute'
   ),
-  'authenticated users can execute habit tracker latest stats RPC'
+  'only the server executes habit tracker latest stats RPC'
 );
 
 select ok(

@@ -131,4 +131,37 @@ describe('cms workspaces route', () => {
       { id: 'ws-no-permission', name: 'No permission workspace' },
     ]);
   });
+
+  it('lists the readable workspaces when another binding cannot be read', async () => {
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    authMocks.createClient.mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: 'user-1' } },
+          error: null,
+        }),
+      },
+    });
+    workspaceMocks.getWorkspaces.mockResolvedValue([
+      { id: 'ws-unreadable', name: 'Unreadable workspace' },
+      { id: 'ws-allowed', name: 'Allowed workspace' },
+    ]);
+    workspaceMocks.getPermissions.mockResolvedValue(
+      createPermissions('publish_external_projects')
+    );
+    accessMocks.resolveWorkspaceExternalProjectBinding.mockImplementation(
+      async (workspaceId: string) => {
+        if (workspaceId === 'ws-unreadable') throw new Error('timeout');
+        return { canonical_project: { id: 'project-1' }, enabled: true };
+      }
+    );
+
+    const response = await GET(createRequest());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual([
+      { id: 'ws-allowed', name: 'Allowed workspace' },
+    ]);
+    expect(logged).toHaveBeenCalledOnce();
+  });
 });

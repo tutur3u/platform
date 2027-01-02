@@ -1,12 +1,19 @@
+import { recoveryWindow } from './lumen/recovery-window.ts';
+import { signedIdentity } from './engine/identity.ts';
+import { run } from './this-mac/gate.ts';
+import { systemPreferences } from 'electron';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { app, dialog, powerMonitor, systemPreferences } from 'electron';
+import { app, dialog, powerMonitor } from 'electron';
 import type { AppWindow } from './app-window.ts';
-import { LUMEN_OFFLINE } from './config.ts';
+import { BUILT } from '../shared/news/built.ts';
+import { authorizeBuild } from './engine/verified-launch.ts';
+import { BUNDLE_ID, LUMEN_OFFLINE } from './config.ts';
 import { appLanguage } from './language.ts';
 import { mustUnlockFirst } from './lock/ask-first.ts';
 import { whileOpen } from './lock/state.ts';
 import { createLumenService, type LumenService } from './lumen/service.ts';
+import { isOn, isQuiet } from './offline/gate.ts';
 import type { Refusal } from './this-mac/gate.ts';
 
 /** Longer than Lumen may take, so a fault in it can't keep the app open. */
@@ -29,12 +36,38 @@ export function prepareLumen(
     : join(app.getAppPath(), 'engine');
   const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
   const engine = join(folder, program);
-  if (!existsSync(engine)) return null;
+  if (!isPackaged && !existsSync(engine)) return null;
   const made = createLumenService({
     disabled: () =>
       process.platform === 'darwin' &&
       systemPreferences.getUserDefault('DisableLocalEngine', 'boolean'),
+    // The engine is a process of its own, and has no such mode yet.
+    isQuiet: isOn,
+    mayStart: () => !isQuiet(),
     nativeChatOnly: true,
+    notifyRecovery: recoveryWindow(() => current()?.window, appLanguage),
+    ...(isPackaged
+      ? {
+          signedIdentity: () => signedIdentity(engine, run),
+          async verifier(digest: string) {
+            const hash = await run('/usr/bin/plutil', [
+              '-extract',
+              'TuturuuuEngineCDHash',
+              'raw',
+              '-o',
+              '-',
+              join(folder, '../../Info.plist'),
+            ]);
+            return authorizeBuild(
+              BUNDLE_ID,
+              BUILT[0]?.number,
+              digest,
+              hash.trim(),
+              run
+            );
+          },
+        }
+      : {}),
     folder: lumenFolder(),
     engine,
     get language() {

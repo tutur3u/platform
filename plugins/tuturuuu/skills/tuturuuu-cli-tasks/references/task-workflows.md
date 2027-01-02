@@ -33,6 +33,14 @@ ttr task-templates list --json --no-update-check
 `ttr tasks` orders rows by priority and then due date. Human table output should
 show compact due labels such as `Today`, `Tomorrow`, or `May 10`.
 
+An active-only CLI list with no selected list can set `forTimeTracking` and
+omit Fleet fields. The Desktop task list omits this flag. To compare one
+task with Desktop Fleet, use
+`ttr tasks get <task-uuid> --ws <workspace-uuid> --json` for the selected
+task. Check its board and list IDs before comparing the owner, needs-user
+flag, evidence and update time. Display codes are only labels. Missing fields
+are unknown, and a list of many tasks does not warrant one request per row.
+
 ## Search
 
 Use `ttr tasks search` when the agent needs ranked matching across task name and

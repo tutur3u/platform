@@ -9,6 +9,7 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { userFieldCreateSchema } from './schema';
 
 interface Params {
   params: Promise<{
@@ -73,7 +74,6 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(req: Request, { params }: Params) {
   const supabase = await createClient(req);
   const sbAdmin = await createAdminClient();
-  const data = await req.json();
   const { wsId } = await params;
   const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
 
@@ -107,17 +107,18 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
-  const possible_values = data.possible_values
-    ? data.possible_values.filter((value: string) => value !== '')
-    : null;
-
-  const newData = {
-    ...data,
-    possible_values: possible_values?.length ? possible_values : null,
-  };
+  const parsed = userFieldCreateSchema.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return NextResponse.json(
+      { message: 'Invalid request body', errors: parsed.error.issues },
+      { status: 400 }
+    );
+  }
 
   const { error } = await sbAdmin.from('workspace_user_fields').insert({
-    ...newData,
+    ...parsed.data,
     ws_id: normalizedWsId,
   });
 

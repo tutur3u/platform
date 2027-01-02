@@ -25,6 +25,7 @@ export function NotesAside({
   onAgain,
   onOpen,
   onRemove,
+  canAdd = true,
 }: {
   rows?: Shown[];
   tab: Tab;
@@ -42,7 +43,8 @@ export function NotesAside({
   onType: (typed: string) => void;
   onAgain: () => void;
   onOpen: (id?: string) => void;
-  onRemove: (id: string) => void;
+  onRemove?: ((id: string) => void) | undefined;
+  canAdd?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -55,7 +57,7 @@ export function NotesAside({
         className={`flex items-center gap-2 pt-4 pb-2 md:pt-6 ${PAGE_X}`}
       >
         <h1 className="mr-auto font-semibold text-lg">{t('ownNotes.title')}</h1>
-        <Button
+        {canAdd && (<Button
           size="icon"
           variant="ghost"
           aria-label={t('ownNotes.new')}
@@ -63,7 +65,7 @@ export function NotesAside({
           onClick={() => onOpen()}
         >
           <Plus aria-hidden="true" />
-        </Button>
+        </Button>)}
       </header>
       <div className={`relative pb-2 ${PAGE_X}`}>
         <Search
@@ -132,7 +134,7 @@ export function NotesAside({
               ? 'ownNotes.noMatch'
               : tab === 'archive'
                 ? 'ownNotes.emptyArchive'
-                : 'ownNotes.empty'
+                : canAdd ? 'ownNotes.empty' : 'ownNotes.emptyInbox'
           )}
         </p>
       )}

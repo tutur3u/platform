@@ -1,29 +1,33 @@
-import type { HabitsService } from '../data/habits-api';
+import type { HabitEntryContent, HabitsService } from '../data/habits-api';
+import type { KeptEntryList, WaitingEntry } from '../data/kept-entries';
 import {
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
 import {
-  currentHabitPeriod,
-  habitCardTotal,
   type HabitClock,
-  habitDetailTotal,
   type HabitDetailResponse,
   type HabitEntry,
-  type HabitListResponse,
+  type HabitEntryValue,
   type HabitCardSummary,
   habitToday,
+  habitTotal,
   habitTotalWithout,
   type HabitTracker,
 } from '../logic/habits';
+import { ArchivedHabitsController } from './archived-habits-controller';
 import {
   HabitEntryController,
   type HabitEntryFailure,
   type HabitEntryOutcome,
 } from './habit-entry-controller';
 import { HabitFormController } from './habit-form-controller';
+import type { HabitHistory } from './habit-history';
+import { knownHabit, rowsWith, turnedDay } from './habits-state';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
+import { finishUndo } from './undone-entries';
+import { isOpenUndo, type SentAs, WaitingEntries } from './waiting-entries';
 
 export interface HabitRow {
   readonly card: HabitCardSummary;
@@ -46,18 +50,25 @@ export interface HabitsState {
   readonly habits: readonly HabitRow[] | null;
   /** The person's calendar day the totals belong to. */
   readonly today: string;
+  /** When the server last answered with the list. */
+  readonly syncedAt: Date | null;
   readonly userId: string;
   readonly open: OpenHabit | null;
   /** The open form for one entry. */
   readonly form: HabitEntryController | null;
+  /** The day a new entry in that form starts with. Null means today. */
+  readonly formDay: string | null;
   /** The open form for one habit. */
   readonly habitForm: HabitFormController | null;
+  /** The open list of archived habits. */
+  readonly archived: ArchivedHabitsController | null;
   /** A change made without a form that did not go through. */
   readonly problem: HabitEntryFailure | null;
+  /** New entries that the server has not confirmed yet, oldest first. */
+  readonly waiting: readonly WaitingEntry[];
+  /** Entries taken back on the phone that the server may still have. */
+  readonly undoing: readonly WaitingEntry[];
 }
-
-/** How many habits are read at once when the list alone is not enough. */
-const DETAILS_AT_ONCE = 4;
 
 /** One person's habits in one workspace. */
 export class HabitsController extends Store<HabitsState> {
@@ -66,25 +77,43 @@ export class HabitsController extends Store<HabitsState> {
   private openRun = new AbortController();
   /** One-tap entries whose answer is still missing, by habit. */
   private readonly checks = new Map<string, HabitEntryController>();
+  private readonly outbox: WaitingEntries | undefined;
 
   constructor(
     private readonly workspaceId: string,
     private readonly api: HabitsService,
     private readonly clock: () => HabitClock,
     private readonly newId: () => string,
-    private readonly onSessionEnded: () => void
+    private readonly onSessionEnded: () => void,
+    private readonly kept?: KeptEntryList,
+    /** Read along with the list, for a screen that shows other days. */
+    private readonly history?: HabitHistory
   ) {
     super({
       load: 'loading',
       failure: null,
       habits: null,
       today: habitToday(clock()),
-      userId: '',
+      syncedAt: null,
+      // Kept entries can be sent before the first list arrives.
+      userId: kept?.userId ?? '',
       open: null,
       form: null,
+      formDay: null,
       habitForm: null,
+      archived: null,
       problem: null,
+      waiting: [],
+      undoing: [],
     });
+    this.outbox =
+      kept &&
+      new WaitingEntries(kept, this.sendKept, (entries) =>
+        this.patch({
+          waiting: entries.filter(({ undone }) => !undone),
+          undoing: entries.filter(({ undone }) => undone),
+        })
+      );
   }
 
   /** Before the first `refresh`. */
@@ -97,8 +126,10 @@ export class HabitsController extends Store<HabitsState> {
     this.life.abort();
     this.listRun.abort();
     this.openRun.abort();
+    this.history?.dispose();
     this.getSnapshot().form?.dispose();
     this.getSnapshot().habitForm?.dispose();
+    this.getSnapshot().archived?.dispose();
     for (const check of this.checks.values()) check.dispose();
     this.checks.clear();
   };
@@ -106,6 +137,7 @@ export class HabitsController extends Store<HabitsState> {
   /** Reads what is on screen again. */
   readonly refresh = async (): Promise<void> => {
     this.turnDay();
+    await this.sendWaiting();
     const { open } = this.getSnapshot();
     await Promise.all([this.readList(), open && this.readOpen(open.id)]);
   };
@@ -122,15 +154,142 @@ export class HabitsController extends Store<HabitsState> {
     this.patch({ open: null });
   };
 
+  /** Logs `value` with one tap. It counts at once, and is sent after that. */
+  readonly quickAdd = async (
+    habitId: string,
+    value: HabitEntryValue,
+    day: string = habitToday(this.clock())
+  ): Promise<void> => {
+    const row = this.rowOf(habitId);
+    if (!row || !this.kept) return;
+    this.patch({ problem: null });
+    try {
+      await this.kept.add({
+        key: this.newId(),
+        habitId,
+        content: {
+          entryDate: day,
+          values: { [row.card.tracker.primaryMetricKey]: value },
+          note: null,
+          tags: [],
+        },
+        loggedAt: this.clock().now.toISOString(),
+      });
+    } catch {
+      return this.patch({ problem: 'notKept' });
+    }
+    await this.showKept();
+    void this.refresh();
+  };
+
+  /** After something was put into what the phone keeps. */
+  readonly showKept = async (): Promise<void> => {
+    await this.outbox?.show();
+  };
+
+  /** Resolves once nothing is being sent. What is left is still waiting. */
+  readonly settled = async (): Promise<void> => {
+    await this.outbox?.idle();
+  };
+
+  /** Shows what a stopped entry would replace; the person decides in the form. */
+  readonly reviewWaiting = (key: string): void => {
+    const entry = this.waitingEntry(key);
+    if (!entry) return;
+    this.getSnapshot().form?.dispose();
+    const form = this.entryController(entry.habitId, null, entry);
+    this.patch({ form, formDay: null, problem: null });
+    const review = async (): Promise<HabitEntryOutcome> => {
+      await form.load();
+      const { failure } = form.getSnapshot();
+      const outcome = failure ?? (await form.review(entry.content));
+      if (this.getSnapshot().form !== form) return outcome;
+      // Without anything to choose from, the form would be empty.
+      if (!form.getSnapshot().conflict) {
+        this.closeForm();
+        if (outcome !== 'saved' && outcome !== 'stopped') {
+          this.patch({ problem: outcome === 'kept' ? null : outcome });
+        }
+      }
+      return outcome;
+    };
+    void this.watch(review());
+  };
+
+  /** Sends a stopped entry once more. */
+  readonly retryWaiting = async (key: string): Promise<void> => {
+    this.patch({ problem: null });
+    try {
+      await this.outbox?.sendAgain(key);
+    } catch {
+      return this.patch({ problem: 'notKept' });
+    }
+    await this.outbox?.show();
+    // A round that is under way has had its turn with this entry.
+    await this.outbox?.idle();
+    await this.refresh();
+  };
+
+  /** Null when the phone could not do it, which the page then says. */
+  readonly dropWaiting = async (id: string, alsoSent: boolean) => {
+    const result = await this.outbox?.drop(id, alsoSent).catch(() => {
+      this.patch({ problem: 'notKept' });
+    });
+    await this.outbox?.show();
+    void this.refresh();
+    return result ?? null;
+  };
+
+  /** False when it is not waiting any more, and the server has it. */
+  readonly takeBack = (id: string): Promise<boolean> =>
+    this.changeKept((kept) => kept.takeBack(id));
+
+  /** As `takeBack`. Without room for it, the first content stays. */
+  readonly changeWaiting = (
+    id: string,
+    content: HabitEntryContent
+  ): Promise<boolean> => this.changeKept((kept) => kept.change(id, content));
+
+  private async changeKept(
+    change: (kept: KeptEntryList) => Promise<boolean>
+  ): Promise<boolean> {
+    try {
+      if (!this.kept || !(await change(this.kept))) return false;
+    } catch {
+      this.patch({ problem: 'notKept' });
+      return true;
+    }
+    await this.showKept();
+    void this.refresh();
+    return true;
+  }
+
+  /** What is logged meanwhile has to wait for it. */
+  readonly isUndoing = (habitId: string, day?: string): boolean =>
+    this.getSnapshot().undoing.some(
+      ({ habitId: id, content, undone, stopped }) =>
+        id === habitId &&
+        (!day || content.entryDate === day) &&
+        isOpenUndo(undone, stopped)
+    );
+
   /** Logs something new, or changes `entryId`. */
   readonly openForm = (
     habitId: string,
-    entryId: string | null = null
+    entryId: string | null = null,
+    formDay: string | null = null
   ): void => {
     this.getSnapshot().form?.dispose();
-    const form = this.entryController(habitId, entryId);
-    this.patch({ form, problem: null });
-    void this.watch(form.load().then(() => form.getSnapshot().failure));
+    this.turnDay();
+    const form = this.entryController(habitId, entryId, undefined, formDay);
+    this.patch({ form, formDay, problem: null });
+    const load = async () => {
+      // The form must not start from an entry that is being taken back.
+      if (this.isUndoing(habitId)) await this.sendWaiting();
+      await form.load();
+      return form.getSnapshot().failure;
+    };
+    void this.watch(load());
   };
 
   /** Also after an unconfirmed save: the list then shows what became of it. */
@@ -142,6 +301,21 @@ export class HabitsController extends Store<HabitsState> {
     void this.refresh();
   };
 
+  readonly openArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    const { workspaceId, api, clock } = this;
+    this.patch({
+      archived: new ArchivedHabitsController({ workspaceId, api, clock }),
+      problem: null,
+    });
+  };
+
+  readonly closeArchived = (): void => {
+    this.getSnapshot().archived?.dispose();
+    this.patch({ archived: null });
+    void this.refresh();
+  };
+
   /** Creates a habit, or changes `habitId`. */
   readonly openHabitForm = (habitId: string | null): void => {
     this.getSnapshot().habitForm?.dispose();
@@ -149,6 +323,7 @@ export class HabitsController extends Store<HabitsState> {
       workspaceId: this.workspaceId,
       habitId,
       api: this.api,
+      clock: this.clock,
       newId: this.newId,
       onSaved: this.showHabit,
     });
@@ -170,20 +345,7 @@ export class HabitsController extends Store<HabitsState> {
   /** A habit that was created is in the list, even if reading it fails. */
   private readonly showHabit = (tracker: HabitTracker): void => {
     const { habits, open } = this.getSnapshot();
-    const known = habits?.some(({ card }) => card.tracker.id === tracker.id);
-    const created: HabitRow = {
-      card: { tracker, currentMember: null, team: null, leaderboard: [] },
-      total: 0,
-    };
-    this.patch({
-      habits: known
-        ? (habits?.map((row) =>
-            row.card.tracker.id === tracker.id
-              ? { ...row, card: { ...row.card, tracker } }
-              : row
-          ) ?? null)
-        : habits && [...habits, created],
-    });
+    this.patch({ habits: rowsWith(habits, tracker) });
     if (open?.detail) {
       this.patchOpen(tracker.id, { detail: { ...open.detail, tracker } });
     }
@@ -193,14 +355,19 @@ export class HabitsController extends Store<HabitsState> {
   readonly archiveHabit = async (
     habitId: string
   ): Promise<RequestFailure | null> => {
+    const { api, workspaceId, clock } = this;
     const { signal } = this.life;
+    const habit = knownHabit(this.getSnapshot(), habitId)?.tracker;
+    // Nothing shows it any more, so it is archived.
+    if (!habit) return null;
     try {
-      await this.api.archiveHabit(this.workspaceId, habitId, signal);
+      await api.archiveHabit(workspaceId, habit, habitToday(clock()), signal);
     } catch (error) {
       const failure = requestFailureOf(error, signal);
       // Gone means archived, by a repeated request or by someone else.
       if (failure !== 'gone') {
         if (failure === 'signInAgain') this.onSessionEnded();
+        if (failure === 'conflict') void this.refresh();
         return failure;
       }
     }
@@ -213,11 +380,15 @@ export class HabitsController extends Store<HabitsState> {
     return null;
   };
 
-  readonly dismissProblem = (): void => this.patch({ problem: null });
+  readonly report = (problem: HabitEntryFailure | null): void => {
+    this.patch({ problem });
+    if (problem === 'signInAgain') this.onSessionEnded();
+  };
 
   /** Logs a habit that is simply done, with one tap. */
   readonly checkOff = async (habitId: string): Promise<void> => {
     const entryDate = habitToday(this.clock());
+    if (this.isUndoing(habitId, entryDate)) return this.quickAdd(habitId, true);
     const running = this.checks.get(habitId);
     // Only a lost answer from the same day is asked about again.
     const again = running?.unconfirmed?.entryDate === entryDate;
@@ -227,9 +398,23 @@ export class HabitsController extends Store<HabitsState> {
     this.checks.set(habitId, check);
     this.patch({ problem: null });
     const outcome = await this.sendCheck(check, entryDate);
-    if (!check.unconfirmed) this.checks.delete(habitId);
+    // What the phone keeps is sent with the others, not by the next tap.
+    // Without access the next tap reads the day anew.
+    const denied = outcome === 'forbidden' || outcome === 'securityCheck';
+    if (
+      outcome === 'kept' ||
+      outcome === 'signInAgain' ||
+      (denied && !again) ||
+      !check.unconfirmed
+    ) {
+      this.checks.delete(habitId);
+    }
     if (outcome === 'stopped') return;
     if (outcome === 'open') return this.openForm(habitId);
+    if (outcome === 'kept') {
+      await this.outbox?.show();
+      return;
+    }
     this.patch({ problem: outcome === 'saved' ? null : outcome });
     if (outcome === 'signInAgain') return this.onSessionEnded();
     if (outcome === 'saved' || outcome === 'unconfirmed') await this.refresh();
@@ -273,7 +458,9 @@ export class HabitsController extends Store<HabitsState> {
     removal.dispose();
     if (outcome === 'signInAgain') this.onSessionEnded();
     // Gone before it was sent: someone else deleted it, as was asked for.
-    if (outcome !== 'saved' && failure !== 'gone') return outcome;
+    if (outcome !== 'saved' && outcome !== 'kept' && failure !== 'gone') {
+      return outcome === 'conflict' ? 'entryChanged' : outcome;
+    }
     if (failure === 'gone') this.dropListed(habitId, entryId);
     void this.refresh();
     return null;
@@ -288,22 +475,84 @@ export class HabitsController extends Store<HabitsState> {
     return result;
   };
 
-  private entryController(habitId: string, entryId: string | null) {
+  private readonly sendKept = async (entry: WaitingEntry): Promise<SentAs> => {
+    const { signal } = this.life;
+    if (signal.aborted) return { outcome: 'stopped' };
+    if (entry.undone) return this.finishUndo(entry, signal);
+    const sender = this.entryController(entry.habitId, null, entry);
+    const stop = () => sender.dispose();
+    signal.addEventListener('abort', stop);
+    try {
+      const outcome = await sender.save(entry.content);
+      return { outcome, key: sender.keptKey };
+    } finally {
+      signal.removeEventListener('abort', stop);
+      sender.dispose();
+    }
+  };
+
+  private async finishUndo(
+    entry: WaitingEntry,
+    signal: AbortSignal
+  ): Promise<SentAs> {
+    const { api, workspaceId, clock, history } = this;
+    const result = await finishUndo(entry, { api, workspaceId, clock, signal });
+    // The day then shows what is there now.
+    if (result.outcome === 'conflict') history?.expire();
+    if (result.outcome !== 'saved') return result;
+    // One that the phone cannot delete is asked about again, and is gone then.
+    await this.kept?.remove(entry.key).catch(() => {});
+    if (result.removed) history?.drop(entry.habitId, result.removed.id);
+    return { outcome: 'saved' };
+  }
+
+  /** Before reading, so that the totals already include what was sent. */
+  private async sendWaiting(): Promise<void> {
+    const outcome = await this.outbox?.flush(
+      (id) =>
+        this.checks.has(id) || this.getSnapshot().form?.isSaving(id) === true
+    );
+    if (outcome === 'signInAgain' && !this.life.signal.aborted) {
+      this.onSessionEnded();
+    }
+  }
+
+  private waitingEntry = (key: string): WaitingEntry | undefined =>
+    this.getSnapshot().waiting.find((entry) => entry.key === key);
+
+  private rowOf = (habitId: string): HabitRow | undefined =>
+    this.getSnapshot().habits?.find(({ card }) => card.tracker.id === habitId);
+
+  private entryController(
+    habitId: string,
+    entryId: string | null,
+    resume?: WaitingEntry,
+    day: string | null = null
+  ) {
     return new HabitEntryController({
       workspaceId: this.workspaceId,
       habitId,
       entryId,
+      day,
       userId: this.getSnapshot().userId,
       api: this.api,
       clock: this.clock,
       newId: this.newId,
-      onSaved: (entry, total) => this.showSaved(habitId, entry, total),
+      kept: this.kept,
+      resume,
+      known: () => knownHabit(this.getSnapshot(), habitId),
+      onSaved: (entry, total) => {
+        // From here on the total has it.
+        if (resume) this.outbox?.hide(resume.id);
+        this.showSaved(habitId, entry, total);
+      },
       onRemoved: ({ id }, total) => this.showRemoved(habitId, id, total),
     });
   }
 
   /** What the server confirmed counts, even if reading it again fails. */
-  private showSaved(habitId: string, entry: HabitEntry, total: number): void {
+  showSaved(habitId: string, entry: HabitEntry, total: number): void {
+    this.history?.put(entry);
     this.showTotal(habitId, total);
     this.patchEntries(habitId, (entries) =>
       entries.some(({ id }) => id === entry.id)
@@ -312,7 +561,8 @@ export class HabitsController extends Store<HabitsState> {
     );
   }
 
-  private showRemoved(habitId: string, entryId: string, total: number): void {
+  showRemoved(habitId: string, entryId: string, total: number): void {
+    this.history?.drop(habitId, entryId);
     this.showTotal(habitId, total);
     this.patchEntries(habitId, (entries) =>
       entries.filter(({ id }) => id !== entryId)
@@ -332,6 +582,9 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   private showTotal(habitId: string, total: number): void {
+    // What is on its way may be older. Every change is followed by a new read.
+    this.listRun.abort();
+    this.openRun.abort();
     const { habits } = this.getSnapshot();
     this.patch({
       habits:
@@ -360,61 +613,39 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.listRun = new AbortController());
     this.patch({ load: 'loading' });
     try {
-      const list = await this.api.list(this.workspaceId, run.signal);
       const clock = this.clock();
-      const habits = await this.withTotals(list, clock, run.signal);
+      const list = await this.api.list(
+        this.workspaceId,
+        habitToday(clock),
+        run.signal
+      );
       if (run.signal.aborted) return;
       this.patch({
         load: 'ready',
         failure: null,
-        habits,
+        habits: list.trackers.map((card) => ({
+          card,
+          total: habitTotal(card),
+        })),
         today: habitToday(clock),
+        syncedAt: clock.now,
         userId: list.viewerUserId,
       });
+      void this.history?.sync(list.trackers);
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);
       run.abort();
       if (failure === 'stopped') return;
+      const hidden = failure === 'forbidden' || failure === 'notEnabled';
+      if (hidden) this.history?.clear();
       this.patch({
         load: 'failed',
         failure,
         // Nothing the server no longer shows to this person stays on screen.
-        ...((failure === 'forbidden' || failure === 'notEnabled') && {
-          habits: null,
-          open: null,
-        }),
+        ...(hidden && { habits: null, open: null }),
       });
       if (failure === 'signInAgain') this.onSessionEnded();
     }
-  }
-
-  private async withTotals(
-    { trackers, viewerUserId }: HabitListResponse,
-    clock: HabitClock,
-    signal: AbortSignal
-  ): Promise<HabitRow[]> {
-    const totals = trackers.map((card) => habitCardTotal(card, clock));
-    const unknown = totals.flatMap((total, index) =>
-      total === null ? [index] : []
-    );
-    const next = async (): Promise<void> => {
-      for (
-        let index = unknown.shift();
-        index !== undefined;
-        index = unknown.shift()
-      ) {
-        const card = trackers[index];
-        if (!card) continue;
-        const detail = await this.api.detail(
-          this.workspaceId,
-          card.tracker.id,
-          signal
-        );
-        totals[index] = habitDetailTotal(detail, viewerUserId, clock);
-      }
-    };
-    await Promise.all(Array.from({ length: DETAILS_AT_ONCE }, next));
-    return trackers.map((card, index) => ({ card, total: totals[index] ?? 0 }));
   }
 
   private async readOpen(id: string): Promise<void> {
@@ -423,13 +654,19 @@ export class HabitsController extends Store<HabitsState> {
     const run = (this.openRun = new AbortController());
     this.patchOpen(id, { load: 'loading' });
     try {
-      const detail = await this.api.detail(this.workspaceId, id, run.signal);
-      const { userId } = this.getSnapshot();
+      const clock = this.clock();
+      const detail = await this.api.detail(
+        this.workspaceId,
+        id,
+        habitToday(clock),
+        run.signal
+      );
+      if (run.signal.aborted) return;
       this.patchOpen(id, {
         load: 'ready',
         failure: null,
         detail,
-        total: habitDetailTotal(detail, userId, this.clock()),
+        total: habitTotal(detail),
       });
     } catch (error) {
       const failure = requestFailureOf(error, run.signal);
@@ -445,40 +682,8 @@ export class HabitsController extends Store<HabitsState> {
     }
   }
 
-  /** Yesterday's totals are not today's, even while the phone is offline. */
   private turnDay(): void {
-    const { today, habits, open } = this.getSnapshot();
-    const clock = this.clock();
-    const now = habitToday(clock);
-    if (now === today) return;
-    if (now < today) {
-      // Back in an earlier time zone, nothing here says what that day had.
-      this.patch({
-        today: now,
-        load: 'loading',
-        habits: null,
-        open: open && { ...open, load: 'loading', detail: null, total: 0 },
-      });
-      return;
-    }
-    const ended = ({ targetPeriod }: HabitTracker) => {
-      const { periodStart, periodEnd } = currentHabitPeriod(
-        targetPeriod,
-        clock
-      );
-      return today < periodStart || today > periodEnd;
-    };
-    this.patch({
-      today: now,
-      habits:
-        habits?.map((row) =>
-          ended(row.card.tracker) ? { ...row, total: 0 } : row
-        ) ?? null,
-      open:
-        open?.detail && ended(open.detail.tracker)
-          ? { ...open, total: 0 }
-          : open,
-    });
+    this.patch(turnedDay(this.getSnapshot(), this.clock()) ?? {});
   }
 
   private patch(change: Partial<HabitsState>): void {

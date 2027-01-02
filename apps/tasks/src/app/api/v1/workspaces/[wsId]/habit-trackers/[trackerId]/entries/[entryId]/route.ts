@@ -1,16 +1,16 @@
-import type { HabitTrackerEntryInput } from '@tuturuuu/types/primitives/HabitTracker';
 import { NextResponse } from 'next/server';
+import {
+  deleteHabitTrackerEntry,
+  updateHabitTrackerEntry,
+} from '@/lib/habit-trackers/edits';
 import {
   assertValidEntryId,
   assertValidTrackerId,
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
+  readExpected,
 } from '@/lib/habit-trackers/route-utils';
 import { habitTrackerEntryUpdateSchema } from '@/lib/habit-trackers/schemas';
-import {
-  deleteHabitTrackerEntry,
-  updateHabitTrackerEntry,
-} from '@/lib/habit-trackers/service';
 
 interface RouteParams {
   wsId: string;
@@ -28,11 +28,12 @@ export async function PATCH(
     assertValidEntryId(entryId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const body = habitTrackerEntryUpdateSchema.parse(
       await request.json()
-    ) as Partial<HabitTrackerEntryInput>;
+    ) as Parameters<typeof updateHabitTrackerEntry>[5];
     const entry = await updateHabitTrackerEntry(
       sbAdmin,
       wsId,
@@ -58,9 +59,17 @@ export async function DELETE(
     assertValidEntryId(entryId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
-    await deleteHabitTrackerEntry(sbAdmin, wsId, trackerId, entryId, user.id);
+    await deleteHabitTrackerEntry(
+      sbAdmin,
+      wsId,
+      trackerId,
+      entryId,
+      user.id,
+      readExpected(request)
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {

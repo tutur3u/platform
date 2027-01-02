@@ -7,6 +7,7 @@ import {
 import { useEffect } from 'react';
 import type { AppLockSetting } from '../../../../../src/shared/lock';
 import type { AppFacts, SettingsWay } from '../../../../../src/shared/settings';
+import type { KeptName } from '../../../../../src/shared/settings-kept';
 import type { Channel, UpdateWhen } from '../../../../../src/shared/updates';
 import { call, onChange, type OwnAnswer } from '../../this-mac';
 
@@ -47,6 +48,26 @@ export function useMacNews() {
   useEffect(() => onChange(() => void askAgain(client)), [client]);
 }
 
+/** What somebody closed or folded here. A new choice shows at once. */
+export function useKept() {
+  const client = useQueryClient();
+  const facts = useAppFacts().data;
+  return {
+    isKnown: facts != null,
+    kept: facts?.kept ?? {},
+    keep(name: KeptName, on: boolean) {
+      client.setQueryData(
+        factsQuery.queryKey,
+        (now) => now && { ...now, kept: { ...now.kept, [name]: on } }
+      );
+      // It is not shown as closed if this Mac did not take it.
+      void call('settings.keep', { name, on }).then(({ ok }) => {
+        if (!ok) void client.invalidateQueries(factsQuery);
+      });
+    },
+  };
+}
+
 /** What the lock does is known only from the lock, so it is read after each answer. */
 export function useReadLock() {
   const client = useQueryClient();
@@ -63,6 +84,11 @@ export async function leaveFor(way: SettingsWay): Promise<OwnAnswer> {
     return { ok: false, why: 'not-allowed' };
   return call('settings.go', way);
 }
+/** Folds the sidebar to its icons, or opens it. The facts say what it is then. */
+export const foldSidebar = (isFolded: boolean) =>
+  call('settings.fold', { isFolded });
+/** Offline mode. The facts say whether it is on, once whatever is open agreed. */
+export const turnOffline = (on: boolean) => call('settings.offline', { on });
 export const checkForUpdate = () => call('settings.check');
 export const retryUpdate = () => call('settings.retry');
 export const acceptUpdate = (version: string) =>

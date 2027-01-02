@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   addressOf,
@@ -10,6 +11,7 @@ import {
 } from '../src/main/places/app.ts';
 import { inMode, PLACE_APPS } from '../src/main/places/apps/list.ts';
 import { tasks } from '../src/main/places/apps/tasks.ts';
+import { modesIn } from '../src/shared/places/modes.ts';
 import { TooLarge } from '../src/main/account-web.ts';
 import { askWebsite, NoWord } from '../src/main/places/ask.ts';
 import { placeCallsOf, placesTable } from '../src/main/places/table.ts';
@@ -282,6 +284,15 @@ test('every app in the list fits, and none that only reads can save', () => {
       for (const act of ['add', 'change', 'remove', 'bringBack'] as const)
         assert.equal(kind[act], undefined);
   }
+  // Two locks, one behind the other. Each of them needs a yes of its own.
+  const main = readFileSync(
+    new URL('../src/main/main.ts', import.meta.url),
+    'utf8'
+  );
+  assert.match(main, /startPlaces\(\{ maySave: \(\) => false,/);
+  const names: string[] = PLACE_APPS.map(({ app }) => app);
+  for (const app of Object.keys(modesIn('dev')))
+    assert.ok(names.includes(app), app);
 });
 
 test('an app that only reads knows no route that writes', async () => {
@@ -290,7 +301,13 @@ test('an app that only reads knows no route that writes', async () => {
   assert.deepEqual(inMode([tasks], { tasks: 'save' }), [tasks]);
   const [app] = inMode([tasks], { tasks: 'read' });
   assert.ok(app);
-  assert.deepEqual(Object.keys(app.routes), ['boards', 'page', 'task']);
+  assert.deepEqual(Object.keys(app.routes), [
+    'fleetActivity',
+    'boards',
+    'page',
+    'task',
+  ]);
+  assert.equal(app.routes.fleetActivity?.method, 'GET');
   const { online, sent, word } = aPlace(app, SITE);
   const place = await word();
   assert.deepEqual(await online.state('tasks', place), {

@@ -1,18 +1,22 @@
+import { StorageRefused } from '../this-mac/guarded-store.ts';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, dialog, type BaseWindow } from 'electron';
-import { CHANNEL } from '../../shared/news/entries.ts';
+import { reportPlanner } from './launch-check.ts';
+import { buildsHere, CHANNEL } from '../../shared/news/entries.ts';
+import { RECORDS } from '../app-records/tables.ts';
 import { BUNDLE_ID, DATA_NAME, PRODUCT_NAME } from '../config.ts';
 import { habitsTable } from '../habits/table.ts';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
+import type { Layout } from '../this-mac/database.ts';
 import { isThere } from '../this-mac/disk.ts';
 import { type Refusal, run } from '../this-mac/gate.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Places } from '../this-mac/places.ts';
 import { fileKeychain } from './key-file.ts';
-import { DevPlaces, isOwnStorage } from './storage.ts';
+import { DevPlaces, isOwnRecords, isOwnStorage } from './storage.ts';
 
 /**
  * Tuturuuu (Dev) is built on one Mac and signed by nobody, so the planner's
@@ -27,17 +31,21 @@ const DEV = {
 } as const;
 
 export type PlannerRules = {
+  reportStart?(ready: boolean): void;
   /** Null if the planner may open. */
   refused(): Promise<Refusal | null>;
-  /** What locks the planner's own key. */
+  /** What locks the keys of the planner and of the vision boards. */
   keychain: Keychain;
-  places(root: string): Places;
+  places(root: string, layout?: Layout): Places;
   habits(
     folder: string,
     account: Parameters<typeof habitsTable>[2],
-    homeOn: () => boolean
+    homeOn: () => boolean,
+    homeLayout: Parameters<typeof habitsTable>[4],
+    openWindow?: Parameters<typeof habitsTable>[5],
+    watch?: Parameters<typeof habitsTable>[6]
   ): OwnTable;
-  /** Asks these rules before each call of a table that keeps its own file. */
+  /** Asks these rules before each call, also when the file is open already. */
   guard(table: OwnTable): OwnTable;
   /** Says once what the data of this app is for, in the new window. */
   introduce(window: BaseWindow): void;
@@ -94,9 +102,10 @@ const isDevNow = (): boolean =>
   });
 
 /**
- * One answer about the app decides for the planner, Habits, Home and the key,
- * and the storage is looked at anew before each step. If anything is not right,
- * all of them stay closed. Nothing here ever turns to the macOS Keychain.
+ * One answer about the app decides for the planner, Habits, the vision boards
+ * and the key, and the storage is looked at anew before each step. If anything
+ * is not right, all of them stay closed. Nothing here ever turns to the macOS
+ * Keychain.
  */
 export function plannerRules(usual: Usual): PlannerRules {
   const inFolder = (name: string) => join(app.getPath('userData'), name);
@@ -111,7 +120,7 @@ export function plannerRules(usual: Usual): PlannerRules {
   };
   const check = () => {
     if (!isWhole || !isDevNow())
-      throw new Error('This is not the storage of Dev');
+      throw new StorageRefused('This is not the storage of Dev');
   };
   const keyFile = async () => {
     await refused();
@@ -132,11 +141,24 @@ export function plannerRules(usual: Usual): PlannerRules {
         : { ok: false, why: 'failed' },
   });
   return {
+    reportStart(ready) {
+      const folder = process.env.TUTURUUU_DEV_CHECK;
+      delete process.env.TUTURUUU_DEV_CHECK;
+      if (folder && isDevNow())
+        reportPlanner(folder, buildsHere()[0]?.number ?? null, ready);
+    },
     refused,
     keychain,
-    places: (root) => new DevPlaces(root, check),
-    habits: (folder, account, homeOn) =>
-      guard(habitsTable(folder, keychain, account, homeOn)),
+    places(root, layout) {
+      const checkRecords = () => {
+        check();
+        if (!isOwnRecords(root))
+          throw new StorageRefused('These are not the records of Dev');
+      };
+      const rule = layout === RECORDS ? checkRecords : check;
+      return new DevPlaces(root, rule, layout);
+    },
+    habits: (folder, ...rest) => guard(habitsTable(folder, keychain, ...rest)),
     guard,
     introduce(window) {
       const noted = inFolder('dev-introduced');

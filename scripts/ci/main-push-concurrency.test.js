@@ -51,7 +51,7 @@ test('Desktop Canary runs on its schedule or by dispatch and preserves an active
     'schedule',
     'workflow_dispatch',
   ]);
-  assert.deepEqual(desktop.on.schedule, [{ cron: '30 */4 * * *' }]);
+  assert.deepEqual(desktop.on.schedule, [{ cron: '13,43 * * * *' }]);
   assert.equal(pushesMain(desktop), false);
   assert.equal(desktop.concurrency['cancel-in-progress'], false);
 });
@@ -70,6 +70,7 @@ for (const [file, workflow] of Object.entries(workflows)) {
     continue;
   test(`${file} preserves main validation attempts`, () => {
     if (
+      file === 'easy-android-internal.yaml' ||
       file === 'easy-parent-app-build.yaml' ||
       file === 'release-sdk-dev.yaml' ||
       /^release-[a-z-]+-package\.yaml$/u.test(file)

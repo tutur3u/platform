@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { mocks, resetCheckoutMocks } from './checkout-test-fixture';
+import {
+  mocks,
+  offeredListings,
+  resetCheckoutMocks,
+} from './checkout-test-fixture';
 import { POST } from './route';
 
 describe('inventory storefront staff payments', () => {
@@ -7,7 +11,8 @@ describe('inventory storefront staff payments', () => {
 
   it('blocks misconfigured Square storefronts before creating reservations', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -46,7 +51,8 @@ describe('inventory storefront staff payments', () => {
 
   it('dispatches Square Terminal payment and returns a local order page', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -98,7 +104,8 @@ describe('inventory storefront staff payments', () => {
 
   it('launches Square POS app checkout for a phone-connected Reader', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_pos',
@@ -150,7 +157,8 @@ describe('inventory storefront staff payments', () => {
 
   it('falls back to ready same-device POS when no routed Terminal exists', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -200,7 +208,8 @@ describe('inventory storefront staff payments', () => {
 
   it('routes a Terminal checkout to the staff-selected paired device', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -251,7 +260,8 @@ describe('inventory storefront staff payments', () => {
 
   it('blocks shoppers without POS staff permission before reserving stock', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -290,7 +300,8 @@ describe('inventory storefront staff payments', () => {
 
   it('rejects stale or cross-location Terminal routing before reserving stock', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -327,7 +338,8 @@ describe('inventory storefront staff payments', () => {
 
   it('rejects remote routing for Square POS App checkout', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_pos',
@@ -361,7 +373,8 @@ describe('inventory storefront staff payments', () => {
 
   it('throttles repeated Square dispatches before reserving stock', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -396,7 +409,8 @@ describe('inventory storefront staff payments', () => {
 
   it('releases Square reservations when provider marking fails', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',
@@ -436,7 +450,8 @@ describe('inventory storefront staff payments', () => {
 
   it('releases Square reservations when Terminal dispatch fails', async () => {
     mocks.getPublicStorefront.mockResolvedValue({
-      listings: [],
+      bundles: [],
+      listings: offeredListings,
       storefront: {
         analyticsEnabled: true,
         checkoutMode: 'square_terminal',

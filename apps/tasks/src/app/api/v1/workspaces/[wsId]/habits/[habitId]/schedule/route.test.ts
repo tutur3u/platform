@@ -2,14 +2,15 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  habitsEnabled: vi.fn(),
+  eq: vi.fn(),
+  from: vi.fn(),
   membership: vi.fn(),
   session: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/ai/scheduling', () => ({ getOccurrencesInRange: vi.fn() }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: vi.fn(async () => ({})),
+  createAdminClient: async () => ({ from: mocks.from }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
@@ -24,11 +25,6 @@ vi.mock('@/lib/calendar/habit-scheduler', () => ({
 }));
 vi.mock('@/lib/calendar/habit-skips', () => ({
   listHabitSkipHistory: vi.fn(),
-}));
-vi.mock('@/lib/habits/access', () => ({
-  habitsNotFoundResponse: () =>
-    Response.json({ error: 'Not found' }, { status: 404 }),
-  isHabitsEnabled: mocks.habitsEnabled,
 }));
 
 import { GET, POST } from './route';
@@ -48,7 +44,16 @@ const call = (method: 'GET' | 'POST') =>
 describe.each(['GET', 'POST'] as const)('habit schedule %s', (method) => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.habitsEnabled.mockResolvedValue(false);
+    const query = {
+      select: () => query,
+      eq: (...args: unknown[]) => {
+        mocks.eq(...args);
+        return query;
+      },
+      is: () => query,
+      single: async () => ({ data: null, error: { code: 'PGRST116' } }),
+    };
+    mocks.from.mockReturnValue(query);
     mocks.membership.mockResolvedValue({ ok: true });
     mocks.session.mockResolvedValue({
       authError: null,
@@ -57,24 +62,25 @@ describe.each(['GET', 'POST'] as const)('habit schedule %s', (method) => {
     });
   });
 
-  it('asks for sign-in before it reads the workspace setting', async () => {
+  it('asks for sign-in before it reads the habit', async () => {
     mocks.session.mockResolvedValue({
       authError: null,
       supabase: null,
       user: null,
     });
     expect((await call(method)).status).toBe(401);
-    expect(mocks.habitsEnabled).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 
-  it('checks membership before it reads the workspace setting', async () => {
+  it('checks membership before it reads the habit', async () => {
     mocks.membership.mockResolvedValue({ ok: false });
     expect((await call(method)).status).toBe(403);
-    expect(mocks.habitsEnabled).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 
-  it('answers a member with 404 when habits are off', async () => {
+  it('looks the habit up for a member, in this workspace only', async () => {
     expect((await call(method)).status).toBe(404);
-    expect(mocks.habitsEnabled).toHaveBeenCalledWith(wsId);
+    expect(mocks.from).toHaveBeenCalledWith('workspace_habits');
+    expect(mocks.eq).toHaveBeenCalledWith('ws_id', wsId);
   });
 });

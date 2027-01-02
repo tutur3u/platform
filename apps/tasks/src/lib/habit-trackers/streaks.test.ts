@@ -126,6 +126,86 @@ describe('habit tracker streaks', () => {
     expect(summary.streak.recovery_window.period_start).toBe('2026-03-23');
   });
 
+  it('counts across days off and days without the habit', () => {
+    // 20 March 2026 is a Friday and day 2270. Today is Wednesday the 25th.
+    const entries = ['20', '23', '24'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const streak = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(createTracker(plan), entries, []).streak;
+    expect(streak({}).current_streak).toBe(2);
+    expect(streak({ rest_days: [0] }).current_streak).toBe(2);
+    expect(streak({ rest_days: [0, 6] })).toMatchObject({
+      current_streak: 3,
+      best_streak: 3,
+      consistency_rate: 100,
+      recovery_window: { eligible: false },
+    });
+    expect(
+      streak({ plan_history: { v: 1, was: [], pauses: [[2271, 2273]] } })
+        .current_streak
+    ).toBe(3);
+  });
+
+  it('judges a past day by the goal it had', () => {
+    const entries = ['20', '21', '22'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const summary = computeHabitTrackerStreakSummary(
+      createTracker({
+        target_value: 5,
+        rest_days: [1, 2],
+        plan_history: { v: 1, was: [[2272, 1, 0, 0]], pauses: [] },
+      }),
+      entries,
+      []
+    );
+    expect(summary.metrics.map((metric) => metric.success)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(summary.streak.current_streak).toBe(3);
+  });
+
+  it('counts a week by the days it needed at its end', () => {
+    // Monday 2 March 2026 is day 2252. Three days are reached in both weeks.
+    const entries = ['02', '04', '06', '09', '11', '13'].map((day) =>
+      createEntry(`2026-03-${day}`)
+    );
+    const perfect = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(
+        createTracker({ start_date: '2026-03-02', ...plan }),
+        entries,
+        []
+      ).streak.perfect_week_count;
+    expect(perfect({})).toBe(0);
+    expect(perfect({ weekly_days: 3 })).toBe(2);
+    expect(perfect({ weekly_days: 4 })).toBe(0);
+    expect(
+      perfect({
+        weekly_days: 4,
+        plan_history: { v: 1, was: [[2258, 1, 0, 3]], pauses: [] },
+      })
+    ).toBe(1);
+  });
+
+  it('counts a first week that began late only by its weekly target', () => {
+    // 20 March 2026 is a Friday.
+    const perfect = (plan: Partial<HabitTracker>) =>
+      computeHabitTrackerStreakSummary(
+        createTracker(plan),
+        ['20', '21', '22'].map((day) => createEntry(`2026-03-${day}`)),
+        []
+      ).streak.perfect_week_count;
+    expect(perfect({})).toBe(0);
+    expect(perfect({ weekly_days: 2 })).toBe(1);
+    expect(perfect({ weekly_days: 4 })).toBe(0);
+  });
+
   it('sorts leaderboard by current streak then best streak then consistency', () => {
     const tracker = createTracker();
     const alice: HabitTrackerMember = {

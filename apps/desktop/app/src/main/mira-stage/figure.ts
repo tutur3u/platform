@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { constants } from 'node:fs';
-import { type FileHandle, lstat, open } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   type FigureCheck,
   STAGE_CALLS,
@@ -12,14 +12,15 @@ import type { OwnTable } from '../pages/own-calls.ts';
 /** The one file that is taken, down to the last byte. */
 export type Known = { size: number; sha256: string };
 
-/**
- * An early version of Mira’s own cat, made by Tuturuuu. The file never comes
- * with the app.
- */
+/** An early version of Mira’s own cat, made by Tuturuuu. It comes with the app. */
 export const PLACEHOLDER: Known = {
   size: 1_703_260,
   sha256: 'e55db545f60226c236371e8c4c146f15e6f567ab40a680e6f0f7c58086c25a33',
 };
+
+const COMES_ALONG = fileURLToPath(
+  new URL('../../../assets/mira-stage/cat.vrm', import.meta.url)
+);
 
 type Found =
   | { is: 'ready'; bytes: Uint8Array }
@@ -27,52 +28,33 @@ type Found =
 
 const DAMAGED: Found = { is: 'damaged' };
 
-async function readKnown(file: FileHandle, known: Known): Promise<Found> {
-  const info = await file.stat();
-  if (!info.isFile() || info.size !== known.size) return DAMAGED;
-  const bytes = new Uint8Array(known.size);
-  let at = 0;
-  while (at < bytes.length) {
-    const { bytesRead } = await file.read(bytes, at, bytes.length - at, at);
-    if (bytesRead === 0) return DAMAGED;
-    at += bytesRead;
-  }
-  // The bytes that are handed on are the ones that were checked.
-  const sum = createHash('sha256').update(bytes).digest('hex');
-  return sum === known.sha256 ? { is: 'ready', bytes } : DAMAGED;
-}
-
 /** Reads the file, and gives its bytes only if they are exactly the known ones. */
 export async function readFigure(path: string, known: Known): Promise<Found> {
-  let file: FileHandle;
   try {
-    // Neither the folder nor the file may be a link to somewhere else, and a pipe in its place can't hold the app up.
+    // Neither the folder nor the file may be a link to somewhere else, and nothing but a file is opened.
     if (!(await lstat(dirname(path))).isDirectory()) return DAMAGED;
-    file = await open(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
+    const info = await lstat(path);
+    if (!info.isFile() || info.size !== known.size) return DAMAGED;
+    const bytes = await readFile(path);
+    // The bytes that are handed on are the ones that were checked.
+    const sum = createHash('sha256').update(bytes).digest('hex');
+    return sum === known.sha256
+      ? { is: 'ready', bytes: new Uint8Array(bytes) }
+      : DAMAGED;
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     return code === 'ENOENT' ? { is: 'missing' } : DAMAGED;
-  }
-  try {
-    return await readKnown(file, known);
-  } catch {
-    return DAMAGED;
-  } finally {
-    await file.close().catch(() => {});
   }
 }
 
 /** The page names no file, so it can read no other one. */
 export function stageTable(host: {
-  /** The one place where the file may be. */
-  path: string;
+  /** The one place where the file may be. Missing for the one that comes with the app. */
+  path?: string;
   isOn(): boolean;
   known?: Known;
 }): OwnTable {
-  const { path, known = PLACEHOLDER } = host;
+  const { path = COMES_ALONG, known = PLACEHOLDER } = host;
   return {
     names: [...STAGE_CALLS, STAGE_CHECK],
     async run(name, _value, isCurrent) {

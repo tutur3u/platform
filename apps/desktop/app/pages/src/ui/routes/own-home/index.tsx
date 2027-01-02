@@ -1,30 +1,46 @@
-import { Disclosure, DisclosureTitle } from '../../components/disclosure';
 import {
   ArrowRight,
+  Flag,
   MessageSquare,
-  Sparkles,
 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { useBlocker } from '@tanstack/react-router';
-import { type ReactNode, useId, useRef } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { clock, writeTimes } from '../../../../../src/page/dates';
+import { textFor } from '../../../../../src/page/text';
 import type {
   HomeChat,
   HomeEvent,
+  HomeHere,
   HomePart,
   HomeState,
   HomeTask,
 } from '../../../../../src/shared/home';
+import { TitleActions } from '../../app/title-actions';
 import { Page, PageTitle } from '../../components/page';
 import { useI18n } from '../../i18n';
 import { dateLocale } from '../../lib/dates';
 import { useMinute } from '../../relative-times';
 import { AppLogo } from '../apps/app-logo';
 import { Cards, type LayoutGuard } from './cards';
-import { useHome, useOpen } from './home-api';
+import { AddTask, type Draft, useDraft } from './add-task';
+import { useAgain, useHome, useOpen } from './home-api';
+import { NoteLine } from './note-line';
+import { HomeSearch } from './search';
+import { Failed, Fold, Quiet, Row, Section } from './section';
+import { useTick } from './tick';
 import { agendaFor, dueOf, greetingAt, tasksFor, whenOf } from './when';
 
+const NOT_YET_MS = 1_500;
 /** Written out, because only names that stand here come into the styles. */
 const COLOURS: Record<string, string> = {
   red: 'bg-dynamic-red',
@@ -38,95 +54,6 @@ const COLOURS: Record<string, string> = {
   cyan: 'bg-dynamic-cyan',
   gray: 'bg-dynamic-gray',
 };
-
-const row =
-  'flex w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left text-sm';
-
-/** A row leads somewhere once it has a key. Until then it only shows. */
-function Row({
-  onOpen,
-  children,
-}: {
-  onOpen?: (() => void) | undefined;
-  children: ReactNode;
-}) {
-  return (
-    <li>
-      {onOpen ? (
-        <button
-          type="button"
-          className={cn(row, 'cursor-pointer hover:bg-muted')}
-          onClick={onOpen}
-        >
-          {children}
-        </button>
-      ) : (
-        <div className={row}>{children}</div>
-      )}
-    </li>
-  );
-}
-
-function Section({
-  icon,
-  title,
-  note,
-  action,
-  onAction,
-  children,
-}: {
-  icon: ReactNode;
-  title: string;
-  note?: string | undefined;
-  action?: string;
-  onAction?: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="min-w-0 space-y-2">
-      <div data-widget-title="" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2">
-        <div data-tools="" />
-        {icon}
-        <h2 id={id} className="text-balance font-semibold text-sm">
-          {title}
-        </h2>
-        {note && (
-          <span className="text-muted-foreground text-xs tabular-nums">
-            {note}
-          </span>
-        )}
-        {action && (
-          <Button
-            className="-mr-2 ml-auto" data-view-action=""
-            variant="ghost"
-            size="sm"
-            onClick={onAction}
-          >
-            {action}
-            <ArrowRight aria-hidden="true" />
-          </Button>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Fold({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <Disclosure className="group -mx-2">
-      <DisclosureTitle className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-2 font-medium text-sm hover:bg-muted">
-        {label}
-      </DisclosureTitle>
-      {children}
-    </Disclosure>
-  );
-}
-
-const Quiet = ({ children }: { children: ReactNode }) => (
-  <p className="text-pretty text-muted-foreground text-sm">{children}</p>
-);
 
 /** Four two-line day rows or three chat rows, scaled with the text. */
 function LoadingRows({ compact = false }: { compact?: boolean }) {
@@ -155,16 +82,24 @@ function LoadingRows({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function Agenda({ part, now }: { part: HomePart<HomeEvent>; now: Date }) {
+function Agenda({
+  part,
+  now,
+  isHere,
+}: {
+  part: HomePart<HomeEvent>;
+  now: Date;
+  isHere: boolean;
+}) {
   const { t, language } = useI18n();
   const open = useOpen();
   if (part.status === 'loading') return <LoadingRows />;
   if (part.status === 'denied') return <Quiet>{t('ownHome.denied')}</Quiet>;
-  if (part.status !== 'known') return <Quiet>{t('ownHome.notLoaded')}</Quiet>;
+  if (part.status !== 'known') return <Failed>{t('ownHome.notLoaded')}</Failed>;
   const { rows, total, isOld } = part;
   const { first, more, earlier, current, next } = agendaFor(rows, now);
   const timeOf = (event: HomeEvent) => {
-    const when = whenOf(event, now, language);
+    const when = whenOf(event, now, language, isHere ? clock : undefined);
     if ('all' in when) return t('ownHome.allDay');
     if ('until' in when) return t('ownHome.until', { time: when.until });
     return `${when.from} – ${when.to}`;
@@ -226,24 +161,61 @@ function Agenda({ part, now }: { part: HomePart<HomeEvent>; now: Date }) {
   );
 }
 
+/** What only some tasks of this Mac have: how urgent it is, and its parts. */
+function Facts({ task }: { task: HomeTask }) {
+  const { t, language } = useI18n();
+  const words = textFor(language);
+  const { priority, partOf, subtasks } = task;
+  const urgency = (['critical', 'high', 'low'] as const).find(
+    (one) => one === priority
+  );
+  if (!urgency && !partOf && !subtasks) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 text-muted-foreground text-xs">
+      {urgency && (
+        <span
+          className={cn(
+            'inline-flex items-center gap-1',
+            urgency === 'critical' && 'text-dynamic-red'
+          )}
+        >
+          <Flag aria-hidden="true" className="size-3" />
+          {words[urgency]}
+        </span>
+      )}
+      {partOf && (
+        <span className="wrap-anywhere" dir="auto">
+          {t('ownHome.partOf', { name: partOf })}
+        </span>
+      )}
+      {subtasks && <span>{t('ownHome.subtasks', subtasks)}</span>}
+    </span>
+  );
+}
+
 function Tasks({
   part,
   workspace,
   now,
+  here,
+  session,
 }: {
+  here: HomeHere | undefined;
+  session: string;
   part: HomePart<HomeTask>;
   workspace: string;
   now: Date;
 }) {
   const { t, language } = useI18n();
   const open = useOpen();
+  const { busy, tick, question } = useTick(here, session);
   if (part.status === 'loading') return <LoadingRows />;
   if (part.status === 'elsewhere')
     return <Quiet>{t('ownHome.tasksElsewhere')}</Quiet>;
   if (part.status === 'denied')
     return <Quiet>{t('ownHome.tasksDenied')}</Quiet>;
   if (part.status !== 'known')
-    return <Quiet>{t('ownHome.tasksNotLoaded')}</Quiet>;
+    return <Failed>{t('ownHome.tasksNotLoaded')}</Failed>;
   const { rows, total, isOld } = part;
   const dueText = (due: string) => {
     const { isLate, day } = dueOf(due, now, language);
@@ -253,7 +225,8 @@ function Tasks({
   const { open: current, overdue } = tasksFor(rows, now);
   const tasks = (items: HomeTask[]) => (
     <ul>
-      {items.map(({ key, name, due, board, workspace: home }, index) => {
+      {items.map((task, index) => {
+        const { key, name, due, board, workspace: home } = task;
         const context = [home !== workspace && home, board]
           .filter(Boolean)
           .join(' · ');
@@ -261,6 +234,18 @@ function Tasks({
           <Row
             key={key ?? index}
             onOpen={key ? () => open({ what: 'task', key }) : undefined}
+            before={
+              here &&
+              key &&
+              task.canTick && (
+                <Checkbox
+                  aria-label={`${textFor(language).done}: ${name}`}
+                  checked={busy.has(key)}
+                  disabled={busy.has(key)}
+                  onCheckedChange={() => tick({ ...task, key })}
+                />
+              )
+            }
           >
             <span className="min-w-0 flex-1 wrap-anywhere">
               <span className="block" dir="auto">
@@ -274,6 +259,7 @@ function Tasks({
                   {context}
                 </span>
               )}
+              <Facts task={task} />
             </span>
             {due && (
               <span className="max-w-1/2 text-right text-muted-foreground text-xs tabular-nums">
@@ -287,6 +273,7 @@ function Tasks({
   );
   return (
     <>
+      {question}
       {total === 0 && <Quiet>{t('ownHome.noTasks')}</Quiet>}
       {overdue.length > 0 && (
         <Fold
@@ -311,7 +298,7 @@ function Tasks({
   );
 }
 
-/** Only the preview groups titles. Mira still opens the full set of chats. */
+/** Only the preview groups titles. The website's Home has the full set of chats. */
 function recentTitles(rows: HomeChat[]) {
   const newest = [...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const seen = new Set<string>();
@@ -330,8 +317,26 @@ function recentTitles(rows: HomeChat[]) {
 
 function Recent({ part }: { part: HomePart<HomeChat> }) {
   const { t, language } = useI18n();
+  const icon = (
+    <MessageSquare
+      aria-hidden="true"
+      className="size-4 text-muted-foreground"
+    />
+  );
+  // The title stays, whatever became of the chats below it.
   if (part.status !== 'known' && part.status !== 'loading')
-    return <Quiet>{t('ownHome.chatsNotLoaded')}</Quiet>;
+    return (
+      <Section icon={icon} title={t('ownHome.recent')}>
+        {part.status === 'elsewhere' ? (
+          // On this Mac: chats belong to an account, and nothing of one comes here.
+          <Quiet>{t('ownHome.chatsElsewhere')}</Quiet>
+        ) : part.status === 'denied' ? (
+          <Quiet>{t('ownHome.chatsNotLoaded')}</Quiet>
+        ) : (
+          <Failed>{t('ownHome.chatsNotLoaded')}</Failed>
+        )}
+      </Section>
+    );
   const titles = part.status === 'known' ? recentTitles(part.rows) : [];
   if (part.status === 'known' && titles.length === 0) return null;
   const day = new Intl.DateTimeFormat(dateLocale(language), {
@@ -339,15 +344,7 @@ function Recent({ part }: { part: HomePart<HomeChat> }) {
     month: 'short',
   });
   return (
-    <Section
-      icon={
-        <MessageSquare
-          aria-hidden="true"
-          className="size-4 text-muted-foreground"
-        />
-      }
-      title={t('ownHome.recent')}
-    >
+    <Section icon={icon} title={t('ownHome.recent')}>
       {part.status === 'loading' ? (
         <LoadingRows compact />
       ) : (
@@ -374,12 +371,50 @@ function Recent({ part }: { part: HomePart<HomeChat> }) {
   );
 }
 
+/** Nothing came. It says so, and still leads to whatever else there is. */
+function NoHome() {
+  const { t } = useI18n();
+  const open = useOpen();
+  const again = useAgain();
+  const [isLate, setLate] = useState(false);
+  // Right after the start or a sign-in it may only take a moment.
+  useEffect(() => {
+    const timer = setTimeout(setLate, NOT_YET_MS, true);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!isLate) return null;
+  return (
+    <div role="alert" className="space-y-3 rounded-xl border bg-card p-4">
+      <p className="text-pretty text-sm">{t('ownHome.didNotLoad')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => void again()}>{t('ownHome.again')}</Button>
+        <Button variant="outline" onClick={() => open({ see: 'tasks' })}>
+          {t('ownHome.openTasks')}
+        </Button>
+        <Button variant="outline" onClick={() => open({ see: 'calendar' })}>
+          {t('ownHome.calendar')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const NO_DRAFT: Draft = {
+  ...{ fields: { name: '', due: '', priority: '', list: '' }, problem: null },
+  ...{ isBusy: false, field: { current: null }, isOpen: () => false },
+  add: async () => true,
+  change() {},
+  discard() {},
+};
+
 /** What Home looks like. Without a state, only the greeting and the way on. */
 export function OwnHomeView({
   state,
   now = new Date(),
   guard,
+  draft = NO_DRAFT,
 }: {
+  draft?: Draft;
   guard?: LayoutGuard;
   state: HomeState | null;
   now?: Date;
@@ -392,6 +427,11 @@ export function OwnHomeView({
     month: 'long',
   }).format(now);
   const hello = t(greetingAt(now));
+  const here = state?.here;
+  const session = state?.layoutSession ?? '';
+  // Every time that is written below follows this, so it comes first.
+  writeTimes(here?.choices['calendar.hours'] ?? '24', language);
+  const from = here ? t('ownHome.here') : state?.workspace;
   return (
     <Page className="@container mx-auto max-w-5xl space-y-4 pb-12">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -400,51 +440,79 @@ export function OwnHomeView({
             {state?.person ? `${hello}, ${state.person}` : hello}
           </PageTitle>
           <p className="text-pretty text-muted-foreground text-sm" dir="auto">
-            {state?.workspace ? `${today} · ${state.workspace}` : today}
+            {from ? `${today} · ${from}` : today}
           </p>
         </div>
-        {state ? (
-          <Button size="lg" onClick={() => open({ see: 'mira' })}>
-            <Sparkles aria-hidden="true" />
-            {t('ownHome.mira')}
-          </Button>
+        {here && !here.hasChat ? null : state ? (
+          <TitleActions>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="order-2"
+              aria-label={t('ownHome.mira')}
+              onClick={() => open({ see: 'mira' })}
+            >
+              <AppLogo app="lumen" className="size-4" />
+              Mira
+            </Button>
+          </TitleActions>
         ) : (
           <Button onClick={() => open({ see: 'website' })}>
             {t('ownHome.website')}
           </Button>
         )}
       </header>
-      {state && <Cards guard={guard} key={state.layoutSession} session={state.layoutSession}
-        calendar={state && (
-          <Section
-            icon={<AppLogo app="calendar" className="size-5" />}
-            title={t('ownHome.today')}
-            action={t('ownHome.calendar')}
-            onAction={() => open({ see: 'calendar' })}
-          >
-            <Agenda part={state.agenda} now={now} />
-          </Section>
-        )}
-        tasks={state && (
-          <Section
-            icon={<AppLogo app="tasks" className="size-5" />}
-            title={t('ownHome.tasks')}
-            note={
-              state.tasks.status === 'known' && state.tasks.total > 0
-                ? t('ownHome.openCount', { n: state.tasks.total })
-                : undefined
-            }
-            action={t('ownHome.openTasks')}
-            onAction={() => open({ see: 'tasks' })}
-          >
-            <Tasks part={state.tasks} workspace={state.workspace} now={now} />
-          </Section>
-        )}
-        recentTitle={state.recent.status === 'loading' ||
-          (state.recent.status === 'known' && recentTitles(state.recent.rows).length > 0)}
-        recent={<Recent part={state.recent} />}
-      />}
+      {!state && <NoHome />}
+      {here?.note && <NoteLine note={here.note} session={session} now={now} />}
       {state && (
+        <HomeSearch
+          key={session}
+          {...{ state, session, now }}
+          isBehind={draft.problem !== null}
+        >
+          <Cards
+            key={session}
+            {...{ state, guard, session, draft }}
+            addTask={<AddTask here={here} draft={draft} />}
+            calendar={
+              <Section
+                icon={<AppLogo app="calendar" className="size-5" />}
+                title={t('ownHome.today')}
+                action={t('ownHome.calendar')}
+                onAction={() => open({ see: 'calendar' })}
+              >
+                <Agenda part={state.agenda} now={now} isHere={!!here} />
+              </Section>
+            }
+            tasks={(addTask) => (
+              <Section
+                icon={<AppLogo app="tasks" className="size-5" />}
+                title={t('ownHome.tasks')}
+                note={
+                  state.tasks.status === 'known' && state.tasks.total > 0
+                    ? t('ownHome.openCount', { n: state.tasks.total })
+                    : undefined
+                }
+                action={t('ownHome.openTasks')}
+                onAction={() => open({ see: 'tasks' })}
+              >
+                {addTask}
+                <Tasks
+                  part={state.tasks}
+                  workspace={state.workspace}
+                  {...{ here, session, now }}
+                />
+              </Section>
+            )}
+            recentTitle={
+              state.recent.status !== 'known' ||
+              recentTitles(state.recent.rows).length > 0
+            }
+            recent={<Recent part={state.recent} />}
+          />
+        </HomeSearch>
+      )}
+      {state && (!here || here.signedIn) && (
         <footer className="text-center">
           <Button variant="ghost" onClick={() => open({ see: 'website' })}>
             {t('ownHome.website')}
@@ -456,18 +524,32 @@ export function OwnHomeView({
   );
 }
 
-/** Home of the account, drawn by the app itself. It shows what the app knows at once, and the rest when it comes. */
+/** Home of this Mac and of an account, drawn by the app itself. It shows what the app knows at once, and the rest when it comes. */
 export function OwnHomePage() {
-  useMinute();
+  const minute = useMinute();
   const state = useHome();
+  const draft = useDraft(state);
+  const again = useAgain();
+  const isHere = !!state?.here;
+  const latest = useRef({ again, add: draft.add, minute });
+  useLayoutEffect(() => {
+    Object.assign(latest.current, { again, add: draft.add });
+  });
+  // What is on this Mac costs nothing to read, and a task may be late by now.
+  useEffect(() => {
+    if (latest.current.minute === minute) return;
+    latest.current.minute = minute;
+    if (isHere && !document.hidden) void latest.current.again();
+  }, [minute, isHere]);
   const guard = useRef<LayoutGuard['current']>(null);
   useBlocker({
     shouldBlockFn: async () => {
       const active = guard.current;
-      return active ? !(await active.settled()) : false;
+      if (active && !(await active.settled())) return true;
+      return !(await latest.current.add());
     },
     enableBeforeUnload: () => guard.current?.saving() ?? false,
   });
   if (state === undefined) return <Page data-waiting="" />;
-  return <OwnHomeView state={state} guard={guard} />;
+  return <OwnHomeView state={state} guard={guard} draft={draft} />;
 }

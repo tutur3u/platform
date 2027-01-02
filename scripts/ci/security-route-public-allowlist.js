@@ -283,7 +283,10 @@ const REVIEWED_PUBLIC_ROUTES = {
   },
   'apps/web/src/legacy-api-routes/ai/generate/route.ts': {
     digest: '3e4228601bd16fdffd648ae689c9672551cf9714f44e857cce52ada3ed13aad1',
-    also: ['packages/ai/src/generate/route.ts'],
+    also: [
+      'packages/ai/src/generate/request.ts',
+      'packages/ai/src/generate/route.ts',
+    ],
     reason: 'Authenticated by a workspace access key.',
     returns:
       "Model output with token usage and cost, billed to the key's workspace.",

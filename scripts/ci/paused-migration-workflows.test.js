@@ -148,7 +148,7 @@ test('manual Rust verification and nested Rust parity cannot bypass the pause', 
   for (const job of ['verify', 'worker-bundle'])
     assertJobPaused(readWorkflow('rust-verify.yml'), job);
   assertJobPaused(
-    readWorkflow('creator-identity-contract.yaml'),
+    readWorkflow('database-contracts.yaml'),
     'rust-profile-parity'
   );
 });

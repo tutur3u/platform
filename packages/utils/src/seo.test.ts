@@ -182,16 +182,36 @@ describe('app indexing boundaries', () => {
     const appDirectories: Record<string, string> = JSON.parse(
       readFileSync(resolve(root, 'scripts/app-directories.json'), 'utf8')
     );
+    // Start-only apps without a bridge config set the header in this file.
+    const nativePolicyFiles: Record<string, string> = {
+      apps: 'cloudflare/worker.ts',
+      shortener: 'src/native/shortener-request.ts',
+    };
+    // Private apps whose bridge config sets one fixed noindex policy.
+    const fixedNoindexApps = new Set([
+      'docs-app',
+      'drive',
+      'sheets',
+      'slides',
+      'wiki',
+    ]);
     for (const app of Object.keys(APP_SEO_POLICY)) {
       const appDir = `apps/${appDirectories[app] ?? app}`;
       if (!existsSync(resolve(root, appDir, 'next.config.ts'))) {
         // A Start-only app (Next removed) applies its robots policy in the
         // Worker's response wrapper instead of a Next config.
+        const nativePolicyFile = nativePolicyFiles[app];
         const start = readFileSync(
-          resolve(root, appDir, 'start-bridge.config.ts'),
+          resolve(root, appDir, nativePolicyFile ?? 'start-bridge.config.ts'),
           'utf8'
         );
-        expect(start).toMatch(/\bappRobots\b|'X-Robots-Tag'/u);
+        expect(start, app).toMatch(
+          fixedNoindexApps.has(app)
+            ? /\bseo: 'noindex, nofollow, nosnippet'/u
+            : nativePolicyFile
+              ? /'X-Robots-Tag'/u
+              : /\bappRobots\b|'X-Robots-Tag'/u
+        );
       } else {
         // An app may build its config in sibling `next-config.*.ts` modules.
         const config = [

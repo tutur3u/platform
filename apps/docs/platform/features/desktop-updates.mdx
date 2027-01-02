@@ -28,13 +28,36 @@ window stays usable, and the notice never takes the keyboard by itself.
   versions.
 - A version that is already loaded when the app opens goes through **preparing**
   until it is verified, and then shows as ready.
-- **Later** and **Hide** put the notice away for that version, also after a new
-  start. The next version shows again. **Updates → Show update notice** brings it
+- The **X** beside the title puts the notice away for that version, also after a new
+  start, and is named **Later** or **Hide** for a screen reader. A download goes on.
+  The next version shows again. **Updates → Show update notice** brings it
   back with the keyboard in it, and Escape returns to the page.
 - **Restart to update** still asks about unsaved text. If the app can't restart
   just then, the notice says so and everything stays open.
 - A failed check alone shows only in Settings and in the menu.
 - The lock, Settings and the search box cover the notice.
+
+## After an update
+
+The first time that somebody sees an updated app, a small notice in the same corner
+says **Updated to** and the version, with a link to **What's new** and an **X**.
+
+- It doesn't matter how the version came: by itself, from a download that replaced
+  the app, or over versions that were left out.
+- It waits until the window has been visible and unlocked for three seconds without
+  Settings, the search box or a question in front, and until the planner answers. In
+  Canary it also waits until the updater has confirmed the new build, because until
+  then the last one may come back. A build that is never confirmed says nothing.
+- It counts as told once the notice was really on screen. If the app ends before
+  that, or the notice can't be drawn, it comes again later or at the next start.
+- It comes once for each version of a channel, in one window. A new installation, an
+  update that failed and a way back to an older version say nothing.
+- It never takes the keyboard. A newer version that is on its way comes before it.
+- The mark of **What's new** stays until that page was open. The X doesn't count as
+  reading it, and **What's new** doesn't open by itself after an update.
+
+`updated.json` in the app's data folder holds the highest version that ran there. The
+tests are `updated.test.ts` and `update-progress.test.ts`.
 
 ## When an update is installed
 
@@ -79,8 +102,9 @@ Turning on **Update automatically** selects **When idle**.
 Everyone sees Stable and Nightly. Canary and Dev appear only while the server
 allows the signed-in person, except that an app always shows its own channel. The
 server is asked again before a private channel opens. Another channel is a
-separate signed app with its own data. Nothing is moved or deleted, and
-**Export a copy** saves the data of this Mac in a file. A channel without a
+separate signed app with its own data. Nothing is moved or deleted. **Export a
+copy** has a row of its own, **Backup**, and works also while an update is busy. It
+saves the open planner in a file, without chats or other planners. A channel without a
 confirmed signed file stays in the list as not available yet and can't be chosen.
 
 ## Library source
@@ -96,7 +120,7 @@ there before either of them is released.
 [Update choice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-control.test.ts)
 cover the shared state, older choices, every installation time and channel access.
 [Notice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-progress.test.ts)
-cover its steps, progress, **Later**, failed restarts and focus.
+cover its steps, progress, the **X**, failed restarts and focus.
 [Settings tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/pages/test/updates.test.tsx)
 cover both languages, failure reasons, when each control appears and the library
 source.

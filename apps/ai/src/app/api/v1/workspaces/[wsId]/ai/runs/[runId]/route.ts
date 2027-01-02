@@ -1,4 +1,4 @@
-import { connection } from 'next/server';
+import { connection } from '@tuturuuu/start-bridge/next/server';
 import { authorizeAiStudioWorkspaceRequest } from '@/lib/session-api';
 
 export async function GET(

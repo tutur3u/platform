@@ -76,6 +76,8 @@ function query(table: string) {
 }
 // The workspace delete runs through the private erase-and-delete function.
 const privateRpc = vi.fn(async (fn: string) => {
+  if (fn === 'workspace_has_blocking_subscription')
+    return { data: false, error: null };
   writes.push(`rpc:${fn}`);
   return { data: 'deleted', error: null };
 });

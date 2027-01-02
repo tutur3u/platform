@@ -1,0 +1,14 @@
+{
+  "channel": "stable",
+  "os": "macos",
+  "arch": "arm64",
+  "version": "1.1.0",
+  "build": "10100",
+  "sha": "01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b",
+  "signingRun": "52751158563",
+  "engineSha256": "08c69a39508521931d6dc9c686d6ac73a840627fee2e856effc01a821d76e249",
+  "signedEngineSha256": "475d321a374a2018c0d2a31e7c54ef38c593d35b099f39df97838261de9c36c0",
+  "imageSha256": "f41e729bdb1d6461ff541a85ce9d4fa366f095f8383697d4ea378e88bec9d93c",
+  "zipSha256": "5cfb4cd2e8b3d1e39ff4f71a5c6637c93d8db388ebef052d5da3ffe9ced5b562",
+  "tools": "bdf23976ac4ac8eef33e8bbf4d546329340734eb"
+}

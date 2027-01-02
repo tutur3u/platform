@@ -50,6 +50,8 @@ jobs:
         with:
           sparse-checkout: |
             scripts
+            apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
             .github/workflows
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -80,6 +82,7 @@ jobs:
             .github/workflows
             scripts
             apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
           persist-credentials: false
       - name: Read the reviewed commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -165,6 +168,7 @@ jobs:
       actions: read
     outputs:
       zip_sha256: ${{ steps.seal.outputs.zip_sha256 }}
+      dmg_sha256: ${{ steps.seal.outputs.dmg_sha256 }}
       cipher_sha256: ${{ steps.seal.outputs.cipher_sha256 }}
     env:
       BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
@@ -175,6 +179,7 @@ jobs:
           sparse-checkout: |
             scripts
             apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
             .github/workflows
           persist-credentials: false
       - name: Require a hosted Apple silicon Mac and pinned Node
@@ -251,6 +256,7 @@ jobs:
           sparse-checkout: |
             scripts
             apps/desktop/app/packaging
+            apps/desktop/app/src/main/engine
             .github/workflows
           persist-credentials: false
       - name: Require a hosted Apple silicon Mac and pinned Node
@@ -271,6 +277,7 @@ jobs:
       - name: Authenticate and open this run's sealed result
         env:
           ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}
+          DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
           CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
         run: node scripts/desktop-nightly-release/transport.mjs recover
@@ -278,5 +285,6 @@ jobs:
       - name: Say which files these are
         env:
           ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}
+          DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
           CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
-        run: printf 'build %s\nsource %s\nzip %s\nencrypted %s\n' "$NIGHTLY_BUILD" "$NIGHTLY_SOURCE_SHA" "$ZIP_SHA256" "$CIPHER_SHA256" >> "$GITHUB_STEP_SUMMARY"
+        run: printf 'build %s\nsource %s\nzip %s\ndmg %s\nencrypted %s\n' "$NIGHTLY_BUILD" "$NIGHTLY_SOURCE_SHA" "$ZIP_SHA256" "$DMG_SHA256" "$CIPHER_SHA256" >> "$GITHUB_STEP_SUMMARY"

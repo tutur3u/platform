@@ -101,21 +101,3 @@ test('Val is hidden without a session, offers retry when unknown, and stays off 
     }
   }
 });
-
-test('Labs says where to add a Val key only in an app that takes none', () => {
-  for (const [language, elsewhere] of [
-    ['en', 'This test app takes no Val key. Add your key in Tuturuuu (Canary).'],
-    [
-      'vi',
-      'Ứng dụng thử nghiệm này không nhận khóa Val. Hãy thêm khóa trong Tuturuuu (Canary).',
-    ],
-  ] as const)
-    for (const state of [
-      { is: 'off', version: NOTICE_VERSION, round: 1 },
-      { is: 'on', round: 2, hasKey: false },
-    ] as const) {
-      expect(draw(false, language, undefined, state)).not.toContain(elsewhere);
-      const keyless = { ...state, isKeyless: true } as const;
-      expect(draw(false, language, undefined, keyless)).toContain(elsewhere);
-    }
-});

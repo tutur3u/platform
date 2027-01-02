@@ -240,7 +240,6 @@ export default function Projects() {
   const { t } = useI18n();
   return (
     <LumenPage
-      kind="projects"
       query={lumenQueries.projects}
       line={() => t('lumenRows.projects.line')}
     >

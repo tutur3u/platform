@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "enabled": false,
+  "channel": "nightly",
+  "app": "com.tuturuuu.desktop.nightly",
+  "target": "macos-arm64",
+  "maxValidityHours": 336,
+  "signedBuildsPerDay": 1,
+  "attemptsPerDay": 3,
+  "requiredChecks": [
+    "security-checks.yaml",
+    "type-check.yaml",
+    "oxc-check.yaml",
+    "turbo-unit-tests.yaml"
+  ],
+  "approvers": [],
+  "sign": null,
+  "publish": null
+}

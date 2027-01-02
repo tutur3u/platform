@@ -43,6 +43,7 @@ export default async function LoginPage({
 
   const loginUrl = new URL('/login', WEB_APP_URL);
   loginUrl.searchParams.set('returnUrl', returnUrl.toString());
+  if (params.mfa === 'totp') loginUrl.searchParams.set('mfa', 'totp');
 
   redirect(loginUrl.toString());
 }

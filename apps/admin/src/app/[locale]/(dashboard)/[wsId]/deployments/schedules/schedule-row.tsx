@@ -20,6 +20,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { shortSha } from '../feed-filters';
 import {
+  isUnread,
   nextOf,
   RELEASE_TIME_ZONE,
   rhythmOf,
@@ -41,11 +42,12 @@ const ICON: Record<ReleaseScheduleStatus, LucideIcon> = {
   failed: X,
   missed: X,
   late: Hourglass,
-  started_otherwise: Check,
   skipped: SkipForward,
   blocked: Hourglass,
   off: Pause,
   by_hand: Hand,
+  no_timer: Hand,
+  elsewhere: CircleDashed,
   not_released: CircleDashed,
   unknown: CircleDashed,
 };
@@ -132,20 +134,22 @@ export function ScheduleRow({
   const next = nextOf(row);
   const rhythm = row.cron ? rhythmOf(row.cron) : null;
   const rhythmText = rhythm
-    ? rhythm.kind === 'hourly'
-      ? t('rhythm.hourly', { minute: rhythm.minute })
-      : rhythm.kind === 'every_hours'
-        ? t('rhythm.every_hours', { hours: rhythm.hours })
-        : rhythm.kind === 'per_day'
-          ? t('rhythm.per_day', { count: rhythm.count })
-          : rhythm.kind === 'daily'
-            ? t('rhythm.daily')
-            : t('rhythm.custom', { cron: rhythm.cron })
+    ? rhythm.kind === 'every_minutes'
+      ? t('rhythm.every_minutes', { minutes: rhythm.minutes })
+      : rhythm.kind === 'hourly'
+        ? t('rhythm.hourly', { minute: rhythm.minute })
+        : rhythm.kind === 'every_hours'
+          ? t('rhythm.every_hours', { hours: rhythm.hours })
+          : rhythm.kind === 'per_day'
+            ? t('rhythm.per_day', { count: rhythm.count })
+            : rhythm.kind === 'daily'
+              ? t('rhythm.daily')
+              : t('rhythm.custom', { cron: rhythm.cron })
     : t(row.status === 'unknown' ? 'rhythm.unknown' : 'rhythm.none');
   const [lead, ...others] = row.packages;
   const lastText = row.last
     ? time(row.last.at)
-    : t(row.status === 'not_released' ? 'none' : 'unknown');
+    : t(isUnread(row) ? 'unknown' : 'none');
 
   return (
     <li className="px-4 py-4">
@@ -173,6 +177,9 @@ export function ScheduleRow({
         <Cell label={t('columns.last')}>
           <p className="tabular-nums">{lastText}</p>
           {row.last && <Small>{t(`outcomes.${row.last.outcome}`)}</Small>}
+          {row.lastSigned && (
+            <Small>{t('last_signed', { time: time(row.lastSigned.at) })}</Small>
+          )}
           {row.timerStartedAt !== null &&
             row.reasons.includes('started_otherwise') && (
               <Small>
@@ -207,7 +214,13 @@ export function ScheduleRow({
                 (row.live?.sha ? (
                   <span className="font-mono">{shortSha(row.live.sha)}</span>
                 ) : (
-                  t(row.status === 'not_released' ? 'none' : 'unknown')
+                  t(
+                    row.status === 'not_released'
+                      ? 'none'
+                      : isUnread(row)
+                        ? 'unknown'
+                        : 'not_tracked'
+                  )
                 ))}
             </p>
           )}
@@ -225,6 +238,9 @@ export function ScheduleRow({
           {row.reasons.map((reason) => (
             <Small key={reason}>{t(`reasons.${reason}`)}</Small>
           ))}
+          {row.holdUntil !== null && (
+            <Small>{t('hold_until', { time: time(row.holdUntil) })}</Small>
+          )}
           {row.checkedAt !== null && (
             <Small>
               {t(row.stale ? 'stale_since' : 'read_at', {

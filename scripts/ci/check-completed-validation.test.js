@@ -26,7 +26,7 @@ const run = {
   conclusion: 'success',
 };
 const unitNames = [
-  ...Array.from({ length: 4 }, (_, i) => `Unit test shard (${i})`),
+  ...Array.from({ length: 6 }, (_, i) => `Unit test shard (${i})`),
   ...Array.from({ length: 4 }, (_, i) => `Root script shard (${i})`),
   'Root script tests (24)',
   'Unit Tests (24)',
@@ -218,7 +218,7 @@ test('Coverage and Oxc require their own actual successful jobs', async () => {
     [
       'codecov.yaml',
       [
-        ...Array.from({ length: 4 }, (_, i) => `Unit test shard (${i})`),
+        ...Array.from({ length: 6 }, (_, i) => `Unit test shard (${i})`),
         'Run tests and collect coverage',
       ],
     ],

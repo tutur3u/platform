@@ -15,7 +15,7 @@ import {
   NOTICES_PATH,
   NOTICES_READ_PATH,
 } from '../src/data/parent-api';
-import type { PushClient, PushPermission } from '../src/push/push-client';
+import type { PushClient } from '../src/push/push-client';
 import {
   childA,
   childB,
@@ -24,6 +24,7 @@ import {
   childPath,
   FakeAuth,
   type FakeBackend,
+  FakePush,
   gradeId,
   json,
   noticeIds,
@@ -33,36 +34,6 @@ import {
   status,
   twoChildren,
 } from './fakes';
-
-class FakePush implements PushClient {
-  current: PushPermission;
-  answer: PushPermission = 'granted';
-  device = 'synthetic-device-token-1';
-  forgotten = 0;
-  change = () => {};
-  tap = () => {};
-  constructor(current: PushPermission) {
-    this.current = current;
-  }
-  permission = async () => this.current;
-  request = async () => (this.current = this.answer);
-  token = async () => ({ token: this.device, platform: 'ios' as const });
-  forget = async () => {
-    this.forgotten++;
-  };
-  onChange = (listener: () => void) => {
-    this.change = listener;
-    return () => {
-      this.change = () => {};
-    };
-  };
-  onTap = (listener: () => void) => {
-    this.tap = listener;
-    return () => {
-      this.tap = () => {};
-    };
-  };
-}
 
 function inboxBackend(notices = noticesJson()) {
   const backend = twoChildren();
@@ -206,7 +177,9 @@ describe('notifications', () => {
     backend.routes[NOTICES_PATH] = () => status(401);
     backend.routes[CHILDREN_PATH] = () => status(401);
     const { auth } = await start(backend);
-    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
     expect(auth.signOuts).toBe(1);
   });
 });
@@ -291,6 +264,31 @@ describe('alerts on the phone', () => {
     ]);
     expect(signedOutFirst).toBe(false);
     expect(auth.signOuts).toBe(1);
+    expect(push.forgotten).toBe(1);
+  });
+
+  test('stop on the phone when the session ends by itself', async () => {
+    const push = new FakePush('granted');
+    const backend = inboxBackend();
+    const { auth } = await start(backend, push);
+    await waitFor(() => expect(sent(backend, DEVICES_PATH)).toHaveLength(1));
+    expect(push.forgotten).toBe(0);
+    await act(async () => auth.emit(null));
+    expect(push.forgotten).toBe(1);
+    expect(
+      await screen.findByRole('header', { name: 'Sign in' })
+    ).toBeOnTheScreen();
+  });
+
+  test('stop on a phone that starts signed out, until the next sign-in', async () => {
+    const push = new FakePush('granted');
+    const backend = inboxBackend();
+    const auth = new FakeAuth(null);
+    await renderApp({ auth, backend, push });
+    expect(push.forgotten).toBe(1);
+    expect(backend.requests).toEqual([]);
+    await act(async () => auth.emit(parent));
+    await waitFor(() => expect(sent(backend, DEVICES_PATH)).toHaveLength(1));
     expect(push.forgotten).toBe(1);
   });
 

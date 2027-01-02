@@ -1,7 +1,9 @@
-# Vite+ 1.5.1
+# Vite+ 1.12.0
 
-Migrated app manifests use `vite-plus` 1.5.1 and alias `vite` to
-`npm:@voidzero-dev/vite-plus-core@1.5.1`.
+Migrated app manifests use `vite-plus` 1.12.0 and alias `vite` to
+`npm:@voidzero-dev/vite-plus-core@8.4.5000`.
+Change both pins together in every workspace. The core version encodes the
+bundled Vite version (8.4.5), so it differs from the `vite-plus` version.
 The workspace lock determines the actual dependency graph.
 
 ## App configuration
@@ -31,6 +33,11 @@ or emitted-Worker acceptance.
 The repository's Oxc wrappers own scoped formatting and linting.
 Global installation and `vp migrate` are not prerequisites for reading this reference.
 A tool migration can rewrite configuration and requires its own scoped change.
+`vp migrate` also adds the Vite+ packages to the release-age exceptions in
+`bunfig.toml`. Edit the pins by hand to keep the 24-hour release-age gate.
+
+`vp lint` and `vp fmt` use the Oxlint and Oxfmt versions bundled with
+`vite-plus` (1.99.0 and 0.84.0). The root wrappers use the root pins.
 
 Sources: [Vite+ documentation](https://viteplus.dev/guide/),
 [Apps configuration](../../../apps/apps/vite.config.mts),

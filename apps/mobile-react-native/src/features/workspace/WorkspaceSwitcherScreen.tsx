@@ -166,7 +166,6 @@ export function WorkspaceSwitcherScreen({
           contentContainerStyle={{
             paddingHorizontal: theme.mobile.gutter,
             paddingVertical: theme.space['4'],
-            gap: theme.space['2'],
           }}
           ListHeaderComponent={
             <View
@@ -227,8 +226,8 @@ export function WorkspaceSwitcherScreen({
           renderSectionHeader={({ section }) => (
             <View
               style={{
-                paddingTop: theme.space['3'],
-                paddingBottom: theme.space['1'],
+                paddingTop: theme.space['5'],
+                paddingBottom: theme.space['3'],
               }}
             >
               <Text variant="label" tone="muted" accessibilityRole="header">
@@ -294,7 +293,7 @@ export function WorkspaceSwitcherScreen({
           }}
           ListFooterComponent={
             onCreateWorkspace || onManageWorkspaces ? (
-              <View style={{ marginTop: theme.space['4'] }}>
+              <View style={{ marginTop: theme.space['6'] }}>
                 <Section>
                   {onCreateWorkspace ? (
                     <ListRow

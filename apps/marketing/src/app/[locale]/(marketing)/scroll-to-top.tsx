@@ -1,6 +1,6 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@tuturuuu/start-bridge/next/navigation';
 import { useEffect, useRef } from 'react';
 
 /**

@@ -65,6 +65,8 @@ test('explicit choices survive reopening the project, with provenance and no sha
 });
 
 test('research, plain answers and a different chat only receive their approved inputs', async () => {
+  // Research plans only where something is saved to look into.
+  store.createRecords('default-notes', [{ title: 'Saved' }]);
   const note = add({ ...memory, body: memory.body + ' important'.repeat(50) + ' hidden tail' });
   const instruction = add(skill);
   const calls: TextInput[] = [];

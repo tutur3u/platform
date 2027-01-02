@@ -13,7 +13,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Work only in a disposable staged app. Preserve every original expectation.
-export function prepareRealTests(app) {
+export function prepareRealTests(app, version = '0.7.3') {
   const copy = mkdtempSync(join(app, 'real-engine-'));
   cpSync(join(app, 'test'), copy, { recursive: true });
   const edits = [
@@ -33,7 +33,7 @@ export function prepareRealTests(app) {
       path,
       text.replace(
         needle,
-        "offline: false, contract: { version: '0.7.3', format: 23 },"
+        `offline: false, contract: { version: '${version}', format: 23 },`
       )
     );
   }

@@ -37,6 +37,7 @@ export const FROM_PAGE = {
   'models.turnOn': exactly({}),
   'models.choose': exactly({ chosen: orNull(exactly(modelName)) }),
   'keys.add': exactly({ provider, label }),
+  'keys.replace': exactly({ provider, id, label }),
   'keys.use': exactly({ provider, id }),
   'keys.rename': exactly({ provider, id, label }),
   'keys.remove': exactly({ provider, id }),

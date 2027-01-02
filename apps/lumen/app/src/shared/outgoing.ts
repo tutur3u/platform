@@ -1,7 +1,7 @@
-import { LumenError, stoppedHere } from '../errors';
+import { LumenError, offlineStopped, stoppedHere } from '../errors';
 import { stoppedBeforeSending } from '../generate/chosen-model';
 import type { Generator } from '../generate/types';
-import { refuseOffline } from '../net/offline';
+import { asOneWork, offlineClosings, refuseOffline } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 
 /**
@@ -54,12 +54,19 @@ export class Outgoing {
    * a model on another computer now. One on this computer goes on, and if it fails, that has another cause.
    */
   named(generators: Generator[], leaves: (id: string) => boolean): Generator[] {
-    const running = (id: string) => async <T>(work: () => Promise<T>): Promise<T> => {
-      if (!leaves(id)) return work();
+    const running = (id: string) => async <T>(steps: () => Promise<T>): Promise<T> => {
+      const work = () => asOneWork(steps);
+      const closings = offlineClosings();
+      if (!leaves(id)) {
+        // Going offline ends these as well. One that fails for another reason keeps it.
+        try { return await work(); } catch (error) { throw offlineClosings() !== closings ? offlineStopped() : error; }
+      }
       // Said here in its own words, before a key is read or a limit is counted.
       refuseOffline();
       const [ended, here] = [this.ended, this.staysHere()];
       try { return await work(); } catch (error) {
+        // First of all: an earlier try may have left, also when the last one was refused.
+        if (offlineClosings() !== closings) throw offlineStopped();
         // Refused before any words had left, which is what it says.
         if (error instanceof LumenError && stoppedBeforeSending(error.code)) throw error;
         const halfway = error instanceof LumenError && error.code === 'reply_stopped' && !here && this.staysHere();
@@ -81,7 +88,7 @@ export class Outgoing {
           open();
           // Looked at before, because a project that stays here has no server elsewhere any more.
           const [left, ended] = [leaves(generator.id), this.ended];
-          try { return await room(model, signal); } catch (error) {
+          try { return await asOneWork(() => room(model, signal)); } catch (error) {
             throw left && (this.ended !== ended || this.staysHere()) ? new LumenError('project_stays_here', 409) : error;
           }
         } }),

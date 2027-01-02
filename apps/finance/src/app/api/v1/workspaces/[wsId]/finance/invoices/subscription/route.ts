@@ -264,7 +264,8 @@ export async function POST(req: Request, { params }: Params) {
       sbAdmin,
       wsId,
       wallet_id,
-      groupIds
+      groupIds,
+      products
     );
     if (references instanceof NextResponse) return references;
 

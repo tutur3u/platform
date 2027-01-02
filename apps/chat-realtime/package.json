@@ -7,7 +7,7 @@
     "dev": "vp dev --host 127.0.0.1 --port 8797",
     "build": "vp build",
     "test": "vitest run",
-    "test:runtime": "node --test scripts/verify-worker-runtime.mjs",
+    "test:runtime": "node --test scripts/verify-worker-runtime.mjs scripts/verify-presence-runtime.mjs",
     "type-check": "cf workers types && tsc --project tsconfig.json",
     "lint": "vp lint --config .oxlintrc.json src scripts cloudflare.config.ts vite.config.ts vitest.config.ts --deny-warnings"
   },
@@ -17,8 +17,8 @@
     "@types/node": "^26.6.5",
     "cf": "1.4.0",
     "typescript": "7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vite-plus": "1.10.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
     "vitest": "5.1.2"
   },
   "dependencies": {

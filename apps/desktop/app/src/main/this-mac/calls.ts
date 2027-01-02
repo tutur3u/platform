@@ -10,12 +10,27 @@ import {
 import { isAppKind, kindNamed } from './apps/kinds.ts';
 import { APPS } from './apps/list.ts';
 import { readVersion, useVersion, versions } from './apps/versions.ts';
+import type { LocalChoices } from '../../shared/choices/calls.ts';
+import type { Note } from '../../shared/home-note.ts';
+import { MOST_ROWS } from '../../shared/most-rows.ts';
+import { choicesNow } from '../choices/now.ts';
+import {
+  type Calls,
+  type Given,
+  idOf,
+  type Mac,
+  numberOf,
+  Refused,
+  typedOf,
+} from './call-parts.ts';
 import { contactLines } from './contact-lines.ts';
 import { isId, NotAllowed } from './fields.ts';
 import type { Hit } from './hit.ts';
 import { KeychainRefused } from './keys.ts';
 import { noteLines, START } from './note-lines.ts';
-import { type Found, search } from './search.ts';
+import { type Found, search, SEARCHED } from './search.ts';
+import { SUBTASK_CALLS } from './subtask-calls.ts';
+import { addSubtask, factsOf, hasSubtasks, parentOf } from './subtasks.ts';
 import {
   type Contact,
   type Event,
@@ -27,38 +42,26 @@ import {
 } from './store.ts';
 import type { ThisMac } from './this-mac.ts';
 
-/** What a screen may show at once. */
-const MOST_ROWS = 2_000;
 const DAY = 86_400_000;
 /** Six weeks and a bit: the largest month view. */
 const LONGEST_RANGE = 45 * DAY;
 /** A whole note with its title. */
 const LONGEST_COPY = 510_000;
-const LONGEST_SEARCH = 1_000;
 /** Far more than anybody clicks or types, but an end to a script gone wild. */
 const RATE = { calls: 300, within: 10_000 };
 
 export type Screen = 'home' | 'tasks' | 'calendar';
 const SCREENS: readonly unknown[] = ['home', 'tasks', 'calendar'];
 
-/** The one line on Home. */
-export type Note =
-  /** Nothing is written yet, and nobody is signed in. */
-  | { is: 'first' | 'here' | 'stays' | 'never' | 'nearly-full' | 'copy-failed' }
-  | { is: 'old'; days: number }
-  | { is: 'older'; changed: number }
-  | {
-      is: 'imported';
-      added: number;
-      copied: number;
-      broughtBack: number;
-      /** How many of those added went into the trash. */
-      trash: number;
-    };
+export type { Note };
 export type PageState = {
+  /** Home is the page that the accounts have, too, or that one could not open. */
+  home?: 'elsewhere' | 'earlier';
   signedIn: boolean;
   screen: Screen;
   note: Note | null;
+  /** As in Settings, with an account or without one. */
+  choices: LocalChoices;
   /** The page opens it once; the next answer has none. */
   hit?: Hit;
 };
@@ -72,8 +75,8 @@ export type Answer = { ok: true; value: unknown } | Failure;
 
 /** What the page may ask the app to do, besides reading and writing entries. */
 export type AppActions = {
-  state(): PageState;
-  show(screen: Screen): void;
+  state(): Omit<PageState, 'choices'>;
+  show(screen: Screen, entry?: string): void;
   signIn(): void;
   restart(): void;
   copyText(text: string): void;
@@ -81,13 +84,14 @@ export type AppActions = {
   layout?(name: string, value: object, current: () => boolean): Promise<Answer>;
 };
 
-class Refused extends Error {}
-type Given = Record<string, unknown>;
-
 const KINDS: readonly unknown[] = Object.keys(TABLE);
 
 /** Exactly these fields, or the call is refused. */
-function shaped(value: unknown, names: string[], may: string[] = []): Given {
+export function shaped(
+  value: unknown,
+  names: string[],
+  may: string[] = []
+): Given {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new Refused();
   const given = value as Given;
@@ -108,10 +112,6 @@ function isOpen(kind: unknown): kind is string {
   if (!isAppKind(kind)) return false;
   if (kindNamed(kind).closed) throw new Refused();
   return true;
-}
-function idOf(value: unknown): string {
-  if (!isId(value)) throw new Refused();
-  return value;
 }
 function fieldsOf(value: unknown): Given {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -144,10 +144,6 @@ function isThere(store: Store, table: string, id: string): boolean {
   if (store.again('SELECT 1 FROM list_ids WHERE id = ?').get(id))
     throw new NotAllowed('id', 'in use');
   return false;
-}
-function numberOf(value: unknown): number {
-  if (!Number.isSafeInteger(value)) throw new Refused();
-  return Number(value);
 }
 function dateOf(value: unknown): string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
@@ -191,7 +187,7 @@ function tasks(store: Store, show: unknown) {
       : '"end" IS NULL, "end", position, created_at';
   return store.db
     .prepare(
-      `SELECT id, name, list, priority, start, "end", completed FROM tasks
+      `SELECT id, name, list, priority, start, "end", completed${factsOf(store)} FROM tasks
        WHERE ${which} AND deleted_at IS NULL AND state = 'here'
        ORDER BY ${order}, id LIMIT ${MOST_ROWS}`
     )
@@ -231,18 +227,34 @@ function notes(store: Store) {
 /** Vietnamese order fits English names too, and it knows "đ". */
 const BY_NAME = new Intl.Collator('vi', { numeric: true }).compare;
 
-/** By name. Of each, only what a row shows. */
-function contacts(store: Store) {
+/** As chosen in Settings. Of each, only what a row shows. */
+function contacts(store: Store, order: LocalChoices['contacts.order']) {
   const rows = store.db
     .prepare(
-      `SELECT id, name, company, phones, emails FROM contacts
+      `SELECT id, name, company, phones, emails, changed_at FROM contacts
        WHERE deleted_at IS NULL AND state = 'here'`
     )
-    .all() as Pick<Contact, 'id' | 'name' | 'company' | 'phones' | 'emails'>[];
+    .all() as Pick<
+    Contact,
+    'id' | 'name' | 'company' | 'phones' | 'emails' | 'changed_at'
+  >[];
   return rows
-    .map(({ id, ...contact }) => ({ id, ...contactLines(contact) }))
-    .sort((a, b) => BY_NAME(a.name, b.name) || (a.id < b.id ? -1 : 1))
-    .slice(0, MOST_ROWS);
+    .map(({ id, changed_at, ...contact }) => {
+      const row = { id, ...contactLines(contact) };
+      // A company has no last name, so all of it counts.
+      const isLast = order === 'last' && contact.name.trim() !== '';
+      const word = isLast ? (row.name.split(/\s+/).at(-1) ?? '') : '';
+      return { row, word, at: order === 'newest' ? changed_at : 0 };
+    })
+    .sort(
+      (a, b) =>
+        b.at - a.at ||
+        BY_NAME(a.word || a.row.name, b.word || b.row.name) ||
+        BY_NAME(a.row.name, b.row.name) ||
+        (a.row.id < b.row.id ? -1 : 1)
+    )
+    .slice(0, MOST_ROWS)
+    .map(({ row }) => row);
 }
 
 type TrashRow = {
@@ -302,17 +314,23 @@ const EMPTY = {
   trash: [],
 };
 
-type Mac = Pick<ThisMac, 'store' | 'storeToWrite'>;
-type Call = (mac: Mac, app: AppActions, given: Given) => unknown;
-
-/** `may`: fields that a page can leave out. */
-const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
-  state: { fields: [], run: (_mac, app) => app.state() },
+const CALLS: Calls = {
+  ...SUBTASK_CALLS,
+  state: {
+    fields: [],
+    run: async (_mac, app) => ({
+      ...app.state(),
+      choices: await choicesNow(),
+    }),
+  },
   show: {
     fields: ['screen'],
-    run(_mac, app, { screen }) {
+    may: ['entry'],
+    run(_mac, app, { screen, entry }) {
+      const isEntry = screen === 'tasks' && (entry === 'trash' || isId(entry));
       if (!SCREENS.includes(screen)) throw new Refused();
-      app.show(screen as Screen);
+      if (entry !== undefined && !isEntry) throw new Refused();
+      app.show(screen as Screen, entry as string | undefined);
     },
   },
   lists: {
@@ -354,22 +372,33 @@ const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
   },
   contacts: {
     fields: [],
-    run: ({ store }) =>
-      store?.has('contact') ? contacts(store) : EMPTY.contacts,
+    async run(mac) {
+      const order = (await choicesNow())['contacts.order'];
+      // Only now, because another planner may have been opened meanwhile.
+      const { store } = mac;
+      return store?.has('contact') ? contacts(store, order) : EMPTY.contacts;
+    },
   },
   search: {
     fields: ['typed'],
-    run({ store }, _app, { typed }): Promise<Found[] | null> | Found[] {
-      if (typeof typed !== 'string' || typed.length > LONGEST_SEARCH)
+    // Home finds only some kinds, so the others take no places from them.
+    may: ['kinds'],
+    run({ store }, _app, given): Promise<Found[] | null> | Found[] {
+      const typed = typedOf(given.typed);
+      const { kinds } = given;
+      if (kinds === undefined) return store ? search(store, typed) : [];
+      if (
+        !Array.isArray(kinds) ||
+        !kinds.every((one) => SEARCHED.includes(one))
+      )
         throw new Refused();
-      return store ? search(store, typed) : [];
+      return store ? search(store, typed, kinds, 'home') : [];
     },
   },
   findContacts: {
     fields: ['typed'],
-    run({ store }, _app, { typed }): Promise<Found[] | null> | Found[] {
-      if (typeof typed !== 'string' || typed.length > LONGEST_SEARCH)
-        throw new Refused();
+    run({ store }, _app, given): Promise<Found[] | null> | Found[] {
+      const typed = typedOf(given.typed);
       return store ? search(store, typed, 'contact') : [];
     },
   },
@@ -379,9 +408,8 @@ const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
   },
   find: {
     fields: ['kind', 'typed'],
-    run({ store }, _app, { kind, typed }) {
-      if (typeof typed !== 'string' || typed.length > LONGEST_SEARCH)
-        throw new Refused();
+    run({ store }, _app, { kind, typed: given }) {
+      const typed = typedOf(given);
       const which = isOpen(kind) ? kind : kindOf(kind);
       return store ? search(store, typed, which) : [];
     },
@@ -421,18 +449,22 @@ const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
   },
   read: {
     fields: ['kind', 'id'],
-    run: ({ store }, _app, { kind, id }) =>
-      shown(
-        (isOpen(kind)
-          ? store && readEntry(store, kind, idOf(id))
-          : store?.read(kindOf(kind), idOf(id))) ?? null
-      ),
+    run({ store }, _app, { kind, id }) {
+      if (isOpen(kind))
+        return shown((store && readEntry(store, kind, idOf(id))) ?? null);
+      const row = shown(store?.read(kindOf(kind), idOf(id)) ?? null);
+      if (!store || !row || kind !== 'task') return row;
+      return { ...row, ...parentOf(store, idOf(id)) };
+    },
   },
   add: {
     fields: ['kind', 'fields'],
     // Chosen by the page, so adding again after a lost answer adds nothing.
-    may: ['id'],
-    async run(mac, _app, { kind, fields, id }) {
+    // `parent`: of a subtask.
+    may: ['id', 'parent'],
+    async run(mac, _app, { kind, fields, id, parent }) {
+      const above = parent === undefined ? undefined : idOf(parent);
+      if (above && kind !== 'task') throw new Refused();
       const own = id === undefined ? undefined : newId(id);
       if (isOpen(kind)) {
         const [app, sent] = [kind, fieldsOf(fields)];
@@ -448,6 +480,12 @@ const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
       const store = await mac.storeToWrite();
       if (own && isThere(store, TABLE[what], own))
         return shown(store.read(what, own));
+      if (above) {
+        // From now on, an older app can't open this planner. The page says so.
+        const isFirst = !hasSubtasks(store);
+        const row = shown(addSubtask(store, above, given, own));
+        return { ...row, isFirst };
+      }
       // The page can't know a list before the first entry has made one.
       if (what === 'task' && given.list === null)
         given.list = store.lists()[0]?.id;
@@ -490,7 +528,8 @@ const CALLS: Record<string, { fields: string[]; may?: string[]; run: Call }> = {
       const which = idOf(id);
       if (isOpen(kind))
         return bringBackEntry(await mac.storeToWrite(), kind, which);
-      return (await mac.storeToWrite()).bringBack(kindOf(kind), which);
+      // How many are no subtasks any more. Nothing, if there are none.
+      return (await mac.storeToWrite()).bringBack(kindOf(kind), which) || null;
     },
   },
   signIn: { fields: [], run: (_mac, app) => app.signIn() },
@@ -540,7 +579,7 @@ for (const { calls, kinds, tables = [] } of APPS)
 const ALONE = new Set(['state', 'show', 'signIn', 'restart', 'copyText']);
 
 /** The reason for the screen, never a text from inside the app. */
-function failure(error: unknown): Failure {
+export function failure(error: unknown): Failure {
   if (error instanceof NotAllowed)
     return { ok: false, why: 'not-allowed', field: error.field };
   if (error instanceof Changed) return { ok: false, why: 'changed' };

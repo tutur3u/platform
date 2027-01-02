@@ -16,16 +16,24 @@ import {
   withTaskApiBaseUrl,
 } from './client';
 
+/** What a list or one habit may also hold, and which day counts as today. */
+export type HabitTrackerQuery = {
+  scope?: HabitTrackerScope;
+  userId?: string;
+  archived?: 'include';
+  /** Ask for it only on a page of Habits. Elsewhere, no private name shows. */
+  private?: 'include';
+  /** The person's own day, such as 2026-12-31. Without it: the day in UTC. */
+  today?: string;
+};
+
 function getTaskApiClient(options?: InternalApiClientOptions) {
   return getInternalApiClient(withTaskApiBaseUrl(options));
 }
 
 export async function listWorkspaceHabitTrackers(
   wsId: string,
-  query?: {
-    scope?: HabitTrackerScope;
-    userId?: string;
-  },
+  query?: HabitTrackerQuery,
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);
@@ -88,10 +96,7 @@ export async function createWorkspaceHabitTrackerWithStatus(
 export async function getWorkspaceHabitTracker(
   wsId: string,
   trackerId: string,
-  query?: {
-    scope?: HabitTrackerScope;
-    userId?: string;
-  },
+  query?: HabitTrackerQuery,
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);
@@ -211,6 +216,28 @@ export async function createWorkspaceHabitTrackerEntryWithStatus(
   );
 
   return { entry: payload.entry, replayed: payload.replayed === true };
+}
+
+export function settleWorkspaceHabitTrackerEntry(
+  wsId: string,
+  trackerId: string,
+  idempotencyKey: string,
+  options?: InternalApiClientOptions
+) {
+  return getTaskApiClient(options).json<{
+    entry: HabitTrackerEntry | null;
+    outcome: 'saved' | 'removed' | 'never_saved';
+    is_own_version: boolean;
+    revision: number | null;
+  }>(
+    `/api/v1/workspaces/${encodePathSegment(wsId)}/habit-trackers/${encodePathSegment(trackerId)}/entries/settle`,
+    {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idempotency_key: idempotencyKey }),
+    }
+  );
 }
 
 export async function updateWorkspaceHabitTrackerEntry(

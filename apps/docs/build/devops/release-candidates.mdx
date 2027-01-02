@@ -39,10 +39,11 @@ Security Checks runs the secret scan, dependency audit and findings register on 
   without a `findingId` that matches more than one finding ID accepts none of
   them; the register marks them `ambiguous` and they stay blockers. A
   `findingId` that matches no finding accepts nothing.
-- **Coverage limits.** The dependency audit reads lockfiles and Dependabot
-  alerts. It does not see vendored bundles committed as files, such as
-  `apps/mobile/assets/mermaid/mermaid.min.js` and the DOMPurify copy inside
-  it. Those are tracked as Desk findings until a lockfile owns them.
+- **Coverage limits.** Security Checks runs Bun audit against the root
+  `bun.lock` and reads available Dependabot alerts. Separate lockfiles may have
+  different coverage. Vendored bundles and code-only changes can fall outside
+  dependency audits. A green findings register speaks only for the inputs
+  Security Checks examines.
 - **Refreshing the register.** After a fix lands, dispatch Security Checks on main to refresh the register.
 
 Regression coverage: `scripts/ci/release-candidate.test.mjs`,

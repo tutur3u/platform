@@ -12,6 +12,14 @@ const say = (target: HTMLElement | null, text: string) => {
   // Writing the same words again would read them out again.
   if (target.textContent !== text) target.textContent = text;
 };
+/** A button that is only a sign has its words as its name and its tooltip. */
+const name = (target: HTMLElement | null, text: string) => {
+  if (!target) return;
+  target.hidden = text === '';
+  if (target.title === text) return;
+  target.title = text;
+  target.setAttribute('aria-label', text);
+};
 const measure = () => {
   const main = element('main');
   if (main && !main.hidden)
@@ -48,10 +56,14 @@ ipcRenderer.on(
     const focused = document.activeElement;
     act = state.main?.act ?? null;
     say(element('#main'), state.main?.label ?? '');
-    say(element('#later'), state.later ?? '');
+    const footer = element('footer');
+    if (footer) footer.hidden = !state.main;
+    // What only leads somewhere is no button to press for an answer.
+    footer?.classList.toggle('link', act === 'news');
+    name(element('#later'), state.later ?? '');
     // The keyboard stays in the notice when its button goes away.
     if (focused instanceof HTMLElement && focused.hidden)
-      element('button:not([hidden])')?.focus();
+      element(':not([hidden]) > button:not([hidden])')?.focus();
     measure();
   }
 );

@@ -1,12 +1,24 @@
+import {
+  readFreshSecurityRegister,
+  securityRegisterHold,
+} from '../ci/security-register-gate.mjs';
+import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 import { checkOwnerSwitches } from './owner-switches.mjs';
+import {
+  countOfDay,
+  publicationHistory,
+  scheduleDecision,
+  workflow,
+} from './ci-history.mjs';
+
+export { countOfDay } from './ci-history.mjs';
 
 const repository = 'tutur3u/platform';
-const workflow = 'desktop-nightly-release.yaml';
 
 async function get(path) {
   const url = `https://api.github.com/repos/${repository}/${path}`;
@@ -144,7 +156,25 @@ async function inputsAt(commit, read, { historical = false } = {}) {
 }
 
 // Nightly and skipped jobs can leave a green run without a signed Canary.
-export async function shouldBuild(env, read = get) {
+async function* deployedRuns(read, owner) {
+  const environment = owner ? 'desktop-owner-approval' : 'desktop-beta';
+  for await (const job of deploymentJobs(read, environment)) {
+    if (!owner && (job.name !== 'canary-sign' || job.conclusion !== 'success'))
+      continue;
+    if (owner && (job.name !== 'canary-approval' || job.run_attempt !== 1))
+      throw new Error('Reconcile unexpected Desktop approval');
+    const run = await read('actions/runs/' + job.run_id);
+    if (
+      run.path === '.github/workflows/' + workflow &&
+      run.id === job.run_id &&
+      run.head_sha === job.head_sha
+    )
+      yield run;
+    else if (owner) throw new Error('Reconcile Desktop approval run identity');
+  }
+}
+
+export async function shouldBuild(env, read = get, { indexed = false } = {}) {
   await checkMain(env, read);
   if (
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
@@ -154,18 +184,15 @@ export async function shouldBuild(env, read = get) {
   if (!['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME))
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
-  const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&per_page=100`
-  );
-  if (
-    runs.length !== Math.min(count, 100) ||
-    !runs.some((run) => String(run.id) === env.GITHUB_RUN_ID)
-  )
-    throw new Error('Incomplete Canary history');
   const owner = env.CANARY_OWNER_ENABLED === 'true';
-  for (const run of runs) {
+  const history = indexed
+    ? deployedRuns(read, owner)
+    : publicationHistory(read, env.GITHUB_RUN_ID, owner);
+  for await (const run of history) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
     if (run.status !== 'completed') {
+      if (indexed && owner)
+        throw new Error('Reconcile pending Desktop approval');
       if (!owner || run.run_attempt === 1) continue;
       if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
         throw new Error('Reconcile unknown Canary attempt');
@@ -289,8 +316,7 @@ export async function shouldBuild(env, read = get) {
     ]);
     return before !== current;
   }
-  if (runs.length < count) throw new Error('Incomplete Canary history');
-  return true;
+  return indexed && owner ? null : true;
 }
 
 export async function verifyProgression(env, read) {
@@ -308,67 +334,21 @@ export async function verifyProgression(env, read) {
   }
 }
 
-// A delayed GitHub schedule can arrive after the override is cleared. Use
-// the schedule's creation time, not runner start time, to cover queue delays.
-async function clockReserved(env, read) {
-  if (env.CANARY_CLOCK_ENABLED === 'true') return true;
-  const id = env.GITHUB_RUN_ID;
-  if (!/^[1-9]\d*$/u.test(id ?? '')) throw new Error('Invalid run ID');
-  const current = await read('actions/runs/' + id);
-  const created = Date.parse(current.created_at);
-  if (
-    String(current.id) !== id ||
-    current.event !== 'schedule' ||
-    current.head_sha !== env.GITHUB_SHA ||
-    current.head_branch !== 'main' ||
-    current.path !== '.github/workflows/' + workflow ||
-    !Number.isSafeInteger(current.workflow_id) ||
-    !Number.isFinite(created)
-  )
-    throw new Error('Invalid scheduled Canary run');
-  const since = new Date(created - 4 * 60 * 60 * 1000)
-    .toISOString()
-    .replace(/\.\d{3}Z$/u, 'Z');
-  const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&created=` +
-      encodeURIComponent('>=' + since) +
-      '&per_page=100'
-  );
-  if (runs.length !== count) throw new Error('Incomplete clock history');
-  for (const run of runs) {
-    if (
-      run.workflow_id !== current.workflow_id ||
-      run.event !== 'workflow_dispatch' ||
-      run.head_branch !== 'main' ||
-      !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
-      !Number.isSafeInteger(run.id) ||
-      run.id < 1
-    )
-      throw new Error('Invalid clock history');
-    const { jobs, total_count: total } = await read(
-      `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
-    );
-    const admissions = jobs.filter((job) => job.name === 'canary-admission');
-    const [job] = admissions;
-    if (
-      jobs.length !== total ||
-      admissions.length !== 1 ||
-      job.run_id !== run.id ||
-      job.run_attempt !== 1 ||
-      job.head_sha !== run.head_sha
-    )
-      throw new Error('Reconcile clock admission');
-    if (job.steps?.some((step) => step.name === 'Reserve Canary clock slot'))
-      return true;
-    if (job.conclusion === 'skipped') continue;
-    if (!job.steps?.some((step) => step.name === 'Verify Canary admission'))
-      throw new Error('Unknown clock reservation');
-  }
-  return false;
+function securityHold(reason) {
+  console.error('security-hold: ' + reason);
+  return { build: false, decision: 'security-hold' };
 }
 
-export async function admit(env, read = get) {
+export async function admit(
+  env,
+  read = get,
+  now = Date.now(),
+  { indexed = false } = {}
+) {
   const clock = env.CANARY_CLOCK === 'true';
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  if (scheduled && env.CANARY_SCHEDULE_ENABLED !== 'true')
+    return { build: false, decision: 'schedule-disabled' };
   if (
     clock &&
     (env.CANARY_CLOCK_ENABLED !== 'true' ||
@@ -380,25 +360,49 @@ export async function admit(env, read = get) {
   )
     throw new Error('Expected an enabled private clock on pinned main');
   await checkMain(env, read);
-  if (env.GITHUB_EVENT_NAME === 'schedule' && (await clockReserved(env, read)))
-    return { build: false, decision: 'reserved' };
+  if (scheduled) {
+    const decision = await scheduleDecision(env, read, now);
+    if (decision) return { build: false, decision };
+  }
+  const register =
+    scheduled || clock ? await readFreshSecurityRegister(read, now) : null;
+  if (register?.reason) return securityHold(register.reason);
   const source =
-    env.CANARY_OWNER_RECEIVER === 'true'
+    scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
           read,
           env.GITHUB_SHA,
-          env.GITHUB_EVENT_NAME !== 'schedule' && !clock,
-          clock
+          !scheduled && !clock,
+          scheduled || clock
         )
       : env.GITHUB_SHA;
   if (!source) return { build: false, decision: 'pending' };
+  if (register) {
+    const reason = await securityRegisterHold(register, source);
+    if (reason) return securityHold(reason);
+  }
   await sameReleaseInputs(read, source, env.GITHUB_SHA);
-  const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read);
+  const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read, {
+    indexed: scheduled && indexed,
+  });
+  if (build === null) {
+    console.log(
+      'Owner delivery requires a verified baseline. Run a manual private Canary.'
+    );
+    return { source, build: false, decision: 'manual-required' };
+  }
   return { source, build, decision: build ? 'selected' : 'unchanged' };
 }
 
-export async function recheckSource(env, read = get) {
+export async function recheckSource(env, read = get, now = Date.now()) {
   await checkMain(env, read);
+  if (env.GITHUB_EVENT_NAME === 'schedule' || env.CANARY_CLOCK === 'true') {
+    const reason = await securityRegisterHold(
+      await readFreshSecurityRegister(read, now),
+      env.CANARY_SOURCE
+    );
+    if (reason) throw new Error('security-hold: ' + reason);
+  }
   if (env.CANARY_OWNER_RECEIVER === 'true') {
     const source = env.CANARY_SOURCE;
     if (env.GITHUB_RUN_ATTEMPT !== '1' || !/^[a-f0-9]{40}$/.test(source ?? ''))
@@ -410,12 +414,43 @@ export async function recheckSource(env, read = get) {
   }
 }
 
+class RequestBudgetExceeded extends Error {}
+
+function requestBudget(read, stage, limit) {
+  let requests = 0;
+  return (path) => {
+    if (++requests > limit)
+      throw new RequestBudgetExceeded(
+        `Canary ${stage} exhausted its GitHub request budget (${limit})`
+      );
+    return read(path);
+  };
+}
+
+export async function admitRun(env, read = get, now = Date.now()) {
+  const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  const bounded = (stage, limit) =>
+    scheduled ? requestBudget(read, stage, limit) : read;
+  try {
+    const result = await admit(env, bounded('admission', 120), now, {
+      indexed: true,
+    });
+    if (result.build)
+      Object.assign(result, await countOfDay(env, bounded('numbering', 102)));
+    return result;
+  } catch (error) {
+    if (!(error instanceof RequestBudgetExceeded)) throw error;
+    console.error(error.message);
+    return { build: false, decision: 'rejected' };
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === 'admit') {
-    const result = await admit(process.env);
+    const result = await admitRun(process.env);
     for (const [key, value] of Object.entries(result))
       appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   } else {

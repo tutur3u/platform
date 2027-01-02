@@ -1,3 +1,4 @@
+import { withWorkerRequestLog } from '../../../packages/utils/src/worker-request-log';
 import {
   handleSubdomainRedirect,
   type SubdomainRedirectEnv,
@@ -7,6 +8,8 @@ import {
 // (wrangler.subdomain-redirect.jsonc).
 export default {
   fetch(request: Request, env: SubdomainRedirectEnv) {
-    return handleSubdomainRedirect(request, env);
+    return withWorkerRequestLog(request, () =>
+      handleSubdomainRedirect(request, env)
+    );
   },
 };

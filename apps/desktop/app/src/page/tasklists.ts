@@ -4,7 +4,7 @@ import {
   type SideRow,
 } from '../shared/side/list.ts';
 import type { ListRow } from './api.ts';
-import { hueOf } from './panel.ts';
+import { hueOf } from './hue.ts';
 import type { Text } from './text.ts';
 
 /** What Tasks shows: one of these, or the ID of a list. */

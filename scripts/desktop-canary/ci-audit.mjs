@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
 import { DEVICE, DEVICE_ID } from './native/device.mjs';
-import { buildNumber, engine } from './ci-pin.mjs';
+import { buildNumber, engine, storeFormats } from './ci-pin.mjs';
+import { assertListed, assertSame, LIST } from './licences.mjs';
 import {
   AGE,
   AGE_ENTITLEMENTS,
@@ -58,11 +59,18 @@ export function inspectionFailure(error) {
   return error instanceof InspectionFailure ? error.message : null;
 }
 
-export function inspect(app, signed) {
-  return inspectBundle(app, signed ? 'signed' : 'unsigned');
+export function assertSignedEngine(file, info, signedEngine) {
+  assert.equal(lstatSync(file).mode & 0o7777, 0o755);
+  assert.match(signedEngine, /^[a-f0-9]{64}$/u);
+  assert.equal(info.TuturuuuEngineSHA256, signedEngine);
+  assert.equal(info.TuturuuuEngineSHA256, hash(readFileSync(file)));
 }
 
-async function inspectBundle(app, phase) {
+export function inspect(app, signed, signedEngine) {
+  return inspectBundle(app, signed ? 'signed' : 'unsigned', signedEngine);
+}
+
+async function inspectBundle(app, phase, signedEngine) {
   let stage = 'bundle';
   try {
     await auditBundle(app);
@@ -86,7 +94,7 @@ async function inspectBundle(app, phase) {
     assert.equal(info.TuturuuuBuild, buildNumber());
     stage = 'data-formats';
     assert.equal(info.LumenDataFormat, engine.lumenFormat);
-    assert.equal(info.TuturuuuStoreFormats, '1 2 3 4 5 6 7 8 9');
+    assert.equal(info.TuturuuuStoreFormats, storeFormats);
     stage = 'archive-integrity';
     const bytes = readFileSync(join(app, 'Contents/Resources/app.asar'));
     const size = bytes.readUInt32LE(12);
@@ -142,17 +150,36 @@ async function inspectBundle(app, phase) {
     const source = read('dist/shared/build.js');
     assert.ok(
       source.includes(process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA) &&
-        source.includes(engine.name)
+        source.includes(engine.commit)
     );
     stage = 'news';
     const news = read('dist/shared/news/built.js');
     const number = news.match(/"number"\s*:\s*([0-9]+)\s*,/u);
     assert.equal(number?.[1], buildNumber());
+    stage = 'licences';
+    assertListed(read(LIST));
     if (phase === 'unsigned') {
       stage = 'engine-digest';
-      assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
+      const program = readFileSync(join(app, ENGINE));
+      assert.equal(hash(program), engine.sha256);
+      stage = 'engine-licences';
+      assertSame(program);
     } else if (phase === 'signed') {
+      stage = 'signed-engine-digest';
+      assertSignedEngine(join(app, ENGINE), info, signedEngine);
       stage = 'signatures';
+      assert.match(info.TuturuuuEngineCDHash, /^[a-f0-9]{40}$/u);
+      execFileSync(
+        '/usr/bin/codesign',
+        [
+          '--verify',
+          '--strict',
+          '-R',
+          `=cdhash H"${info.TuturuuuEngineCDHash}"`,
+          join(app, ENGINE),
+        ],
+        { stdio: 'pipe' }
+      );
       await assertSignatures(app, TEAM, { receiver: enabled });
       for (const [file, id] of [
         [app, IDENTIFIER],

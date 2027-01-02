@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { app } from './fake-electron.ts';
 import test from 'node:test';
+import { USUAL_LOCAL } from '../src/shared/choices/calls.ts';
 import { type FakeContents, own as ownSession, seen } from './fake-electron.ts';
 import { openWindow, tick } from './window-help.ts';
 
@@ -31,7 +32,10 @@ test('only the page itself is answered, and only at its address', async (t) => {
   const refused = { ok: false, why: 'failed' };
   assert.deepEqual(await call(screens, screens.mainFrame), {
     ok: true,
-    value: { signedIn: true, screen: 'home', note: { is: 'stays' } },
+    value: {
+      ...{ signedIn: true, screen: 'home', note: { is: 'stays' } },
+      choices: USUAL_LOCAL,
+    },
   });
   // A frame inside it, a frame that is gone, and another address.
   assert.deepEqual(await call(screens, { url: PAGE }), refused);
@@ -209,21 +213,21 @@ for (const success of [false, true]) {
       started.promise,
       Promise.resolve(request).then(() => assert.fail('save ended early')),
     ]);
-    press('tasks');
+    press('calendar');
     await tick();
     assert.equal(await screen(), 'home');
     resume.resolve();
     assert.equal(((await request) as { ok: boolean }).ok, success);
     await tick();
-    assert.equal(await screen(), success ? 'tasks' : 'home');
+    assert.equal(await screen(), success ? 'calendar' : 'home');
     if (!success) {
       const read = (await call(screens, screens.mainFrame, 'homeLayout')) as {
         ok: boolean;
       };
       assert.ok(read.ok);
-      press('tasks');
+      press('calendar');
       await tick();
-      assert.equal(await screen(), 'tasks');
+      assert.equal(await screen(), 'calendar');
     }
   });
 }
