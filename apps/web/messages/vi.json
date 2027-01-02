@@ -7652,7 +7652,7 @@
       "nightly": "Nightly · Xem trước",
       "other": "Chưa có bản Nightly cho thiết bị này.",
       "preview": "Nightly là bản thử nghiệm và có thể không ổn định. Ứng dụng mở riêng và không sao chép dữ liệu từ bản ổn định.",
-      "replace_once": "Nếu bạn đang dùng Nightly 1.1.26123102, hãy thay bằng bản tải về này một lần, vì bản đó không thể tự cập nhật.",
+      "replace_once": "Nếu bạn cài Nightly 1.1.26123102 bằng cách chuyển từ bản ổn định, hãy thay bằng bản tải về này một lần, vì bản đó không thể tự cập nhật.",
       "stable": "Ổn định",
       "voiceover": "Một số nút chưa dùng được với VoiceOver. Nếu bạn dùng VoiceOver, hãy tiếp tục dùng bản ổn định."
     },
