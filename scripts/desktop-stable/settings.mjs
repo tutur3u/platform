@@ -1,3 +1,5 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+
 // Match loaded content, never the page title in the sidebar.
 const pages = [
   ['AI models and keys', '^OpenAI$'],
@@ -20,6 +22,19 @@ const failure = [
 /** What versions 1.1.0 and 1.1.1 show. The first page is that of the keys. */
 export const EARLIER_PAGES = pages;
 
+/**
+ * A hint on Home and the notice about an update have a button of the same name,
+ * and may come first. So this goes on until the page of the keys is not listed.
+ */
+export async function leaveSettings(started, keys) {
+  const isOpen = () => started.shows('^' + keys + '$', 0);
+  for (let press = 0; press < 4 && isOpen(); press += 1) {
+    if (!started.hands('press', '^Close$')) break;
+    await sleep(700);
+  }
+  return !isOpen();
+}
+
 export async function settingsFirst(
   started,
   product,
@@ -35,6 +50,7 @@ export async function settingsFirst(
   check(engineCold(), 'The engine was already running');
   for (const [name, content] of shown) {
     press(started.hands('press', '^' + name + '$'), 'Open ' + name);
+    if (content === null) continue;
     const loaded = () => started.hasOnly(content, failure);
     if (name === keys)
       check(
@@ -46,5 +62,5 @@ export async function settingsFirst(
       check(loaded(), 'Model settings stopped after startup');
     }
   }
-  press(started.hands('press', '^Close$'), 'Leave Settings');
+  press(await leaveSettings(started, keys), 'Leave Settings');
 }

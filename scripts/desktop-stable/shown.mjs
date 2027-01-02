@@ -25,14 +25,20 @@ export const EARLIER = {
 export const NEWER = {
   ...NATIVE,
   menu: ['Go', 'Mira'],
+  /** Its window starts the engine, before anybody opens a page that needs it. */
+  startsEngine: true,
+  /** Tasks lies over Home, which stays behind it, and macOS reads both. */
+  keepsHome: true,
   hasSubtasks: true,
   // This engine names its service and no version.
   engine: { service: 1, format: pinned.lumenFormat },
   runs: ' verified-service',
+  /** Without content it is a list that Settings has folded. */
   settings: [
     ['API Keys', '^OpenAI$'],
     ['Models', '^New chats$'],
     ['Memory', '^Use memories in chats$'],
+    ['Library', null],
     ['Projects', '^Chat, Records, Graph and Memory show the project'],
     ['Datasets', '^These are the datasets of '],
     ['Data', '^This page is about the data of '],

@@ -34,7 +34,7 @@ test('model settings come first and every page must load without an error', asyn
         seen.push(args.at(-1));
         return true;
       },
-      shows: () => true,
+      shows: () => !seen.includes('^Close$'),
       hasOnly: (content, gone) => {
         assert.match('This page stopped working', new RegExp(gone));
         if (seen.at(-1) === '^AI models and keys$' && !fault) {
@@ -120,7 +120,7 @@ appTest('the trial finds every English Settings control and row', async () => {
   const controls = [];
   await settingsFirst(
     {
-      shows: find,
+      shows: (name) => !controls.includes('^Close$') && find(name),
       hands(verb, name, item) {
         if (verb === 'menu')
           return (
@@ -150,6 +150,16 @@ appTest('the trial finds every English Settings control and row', async () => {
     ui('app/settings/index.tsx').includes("aria-label={t('app.close')}")
   );
   assert.ok(names.includes("'app.close': 'Close'"));
+});
+
+appTest('the trial knows that the window of this app starts the engine', () => {
+  const main = readFileSync(
+    join(copiedApp(), 'apps/desktop/app/src/main/main.ts'),
+    'utf8'
+  );
+  assert.equal(NEWER.startsEngine, main.includes('keepReady(lumen, '));
+  // In the earlier versions, a page has to start it.
+  assert.equal(EARLIER.startsEngine, undefined);
 });
 
 appTest('the trial matches menu, planner, forms and upgrade text', () => {
@@ -237,6 +247,20 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
       );
     }
   }
+  // This page says that keys cannot be saved, and then offers nothing for it.
+  const models = readFileSync(
+    join(copiedApp(), 'apps/desktop/app/pages/src/ui/app/texts/models.ts'),
+    'utf8'
+  );
+  for (const words of [
+    'Saving, changing and removing keys isn’t available in this version.',
+    'Add a key for',
+  ]) {
+    assert.ok(
+      read('made-up.mjs').replaceAll('\\\\.', '.').includes(`'^${words}`)
+    );
+    assert.ok(models.includes(`'${words}`), words);
+  }
   // The private chat is not Go > Chat, which would open the team chat.
   assert.deepEqual(EARLIER.menu, ['Go', 'Lumen']);
   assert.deepEqual(NEWER.menu, ['Go', 'Mira']);
@@ -256,8 +280,17 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
   );
   // The app opens a tile only after a click that it saw itself.
   assert.match(read('made-up.mjs'), /await started\.openApp\('Forms'\);/u);
+  // So is the choice that keeps updates away on the way back.
+  assert.match(read('made-up.mjs'), /hands\('click', '\^Ask first\$'\)/u);
+  assert.match(
+    readFileSync(
+      join(copiedApp(), 'apps/desktop/app/src/main/settings/table.ts'),
+      'utf8'
+    ),
+    /afterClick: \[[^\]]*\.\.\.FOR_UPDATES/u
+  );
   for (const source of [
-    'made-up.mjs',
+    'settings.mjs',
     '../desktop-canary/signed-use/mac.mjs',
   ]) {
     assert.ok(read(source).includes("hands('press', '^Close$')"));
