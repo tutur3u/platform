@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { once } from 'node:events';
 import {
   chmodSync,
   cpSync,
@@ -56,6 +57,7 @@ const signAs =
 const M3 = '100.64.0.3';
 const M3_6 = 'fd7a:115c:a1e0::3';
 const NAME = 'Tuturuuu (Dev).app';
+const PACK = new URL('./pack.mjs', import.meta.url).href;
 const HOUR = 3_600_000;
 const pem = (key, type) => key.export({ type, format: 'pem' }).toString();
 const ours = generateKeyPairSync('ed25519');
@@ -461,11 +463,18 @@ test('cleaning keeps all that the kept lists need', async (t) => {
   await go();
   // Too little room: the offer stays, and the next one is not made.
   await assert.rejects(makeRoom(at('store'), 1000), why('space'));
-  assert.equal(listOf('lists'), 3);
+  // The newest three, and the one that is offered, which is older than they are.
+  assert.equal(listOf('lists'), 4);
   const { bytes } = await makeRoom(at('store'));
   assert.ok(bytes > 1000);
   await clean(at('store'), 2);
+  assert.equal(listOf('lists'), 3);
+  await verifyStore(at('store'), list);
+  const offer = readFileSync(join(at('store'), 'offer'));
+  rmSync(join(at('store'), 'offer'));
+  await clean(at('store'), 2);
   assert.equal(listOf('lists'), 2);
+  writeFileSync(join(at('store'), 'offer'), offer);
   await assert.rejects(go({ root: fresh(at) }), why('server'));
 });
 const fresh = (at) => {
@@ -518,6 +527,18 @@ test('only one program at a time changes the store', async (t) => {
   assert.equal(readFileSync(busy, 'utf8'), String(process.pid));
   await assert.rejects(alone(at('store')), /Another program/);
   rmSync(busy);
+  // Several find what the same lost program has left. At most one goes on.
+  writeFileSync(busy, String(gone));
+  const claim = `import { alone } from ${JSON.stringify(PACK)};
+    await alone(process.argv[1]); await new Promise((go) => setTimeout(go, 3000));`;
+  const ends = await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      const args = ['--input-type=module', '-e', claim, at('store')];
+      const [code] = await once(spawn(process.execPath, args), 'exit');
+      return code;
+    })
+  );
+  assert.ok(ends.filter((code) => code === 0).length <= 1, String(ends));
 });
 
 test('a build that was made on this Mac does not travel at all', async (t) => {
