@@ -1,0 +1,17 @@
+// for a documentation-only change, is no proof.
+const EXECUTED = {
+  'Queue verdict: Test': ['Require the planned Test checks'],
+  'Unit Tests (24)': [
+    'Require root script tests',
+    'Require every unit-test shard',
+  ],
+  'Root script tests (24)': ['Require all root script shards from one plan'],
+  'Run tests and collect coverage': ['Require tests and coverage upload'],
+  'Unit test shard (0)': ['Test'],
+  'Unit test shard (1)': ['Test'],
+  'Unit test shard (2)': ['Test'],
+  'Unit test shard (3)': ['Test'],
+};
+
+const passed = (item) =>
+  item?.status === 'completed' && item.conclusion === 'success';
