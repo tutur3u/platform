@@ -17,6 +17,18 @@ const refuse = (): never => {
   throw new Error('Unverified engine process');
 };
 
+/**
+ * The name that an app's own engine is signed with. Saved keys belong to that
+ * name, so the public app keeps the one that its people already have.
+ */
+function engineOf(bundle: string): string {
+  if (bundle === 'com.tuturuuu.desktop') return 'com.tuturuuu.desktop.lumen';
+  // No whole name here: the packaging of the public app replaces Nightly's.
+  if (/^com\.tuturuuu\.desktop\.(?:nightly|canary|dev)$/.test(bundle))
+    return bundle + '.engine';
+  return refuse();
+}
+
 export async function authorizeBuild(
   bundle: string,
   build: number | null | undefined,
@@ -56,14 +68,11 @@ export function processCheck(
   hash: string,
   run: (tool: string, args: string[]) => Promise<string>
 ): Check {
-  if (
-    !/^com\.tuturuuu\.desktop\.[a-z]+$/.test(bundle) ||
-    !/^[a-f0-9]{40}$/.test(hash)
-  )
-    refuse();
+  const engine = engineOf(bundle);
+  if (!/^[a-f0-9]{40}$/.test(hash)) refuse();
   const rule = [
     'anchor apple generic',
-    `identifier "${bundle}.engine"`,
+    `identifier "${engine}"`,
     'certificate 1[field.1.2.840.113635.100.6.2.6] exists',
     'certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
     'certificate leaf[subject.OU] = "8H6TTBD6T8"',
