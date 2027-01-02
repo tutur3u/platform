@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { AppWindow } from '../src/main/app-window.ts';
 import { BAR_STYLE } from '../src/main/bar-style.ts';
+import { SIDE_STYLE } from '../src/main/side/style.ts';
 import { createUpdateControl } from '../src/main/updates/control.ts';
 import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
@@ -528,4 +529,35 @@ test('the round button is drawn only with colours that the sidebar is given', ()
   assert.ok(rules.length > 5);
   for (const [, name] of rules.join('\n').matchAll(/var\((--[a-z-]+)/g))
     assert.match(name ?? '', /^--(side|share$|turn$|border$|background$)/);
+});
+
+test('with nothing to update there is no button, folded or not', () => {
+  // No updater or updates switched off, no update, and no connection.
+  const offline = { is: 'failed', failed: 'check', why: 'offline' } as const;
+  assert.equal(badgeOf(null, false, false), null);
+  for (const more of [{ is: 'none' }, { is: 'checking' }, offline] as const)
+    assert.equal(badgeOf(news(more), false, false), null);
+
+  // Classes and attributes count for more than element names.
+  const weight = (selector: string) =>
+    selector.match(/\.[\w-]+|\[[^\]]+\]|:root/g)?.length ?? 0;
+  const lines = BAR_STYLE.split('\n');
+  const ruleOf = (start: string) =>
+    lines.findIndex((line) => line.startsWith(start));
+  const hides = ruleOf(':root:is(:not([data-update]), [data-update=none])');
+  assert.ok(hides > ruleOf(':root:not([data-update=none]) .foot .up {'));
+  // :root, one attribute, .foot and .up.
+  const folded = lines[ruleOf(':root[data-folded=yes] :is(.apps button,')];
+  assert.ok(4 > weight(folded?.split('{')[0]?.split(',')[0] ?? ''));
+});
+
+test('what a folded sidebar hides stays hidden', () => {
+  const weight = (selector: string) =>
+    selector.match(/\.[\w-]+|\[[^\]]+\]|:root/g)?.length ?? 0;
+  const first = (start: string) =>
+    SIDE_STYLE.split('\n').find((line) => line.startsWith(start)) ?? '';
+  // It has to count for more than the rule that shows every button there.
+  const shows = first(':root[data-folded=yes] .side button {');
+  const hides = first(':root[data-folded=yes] .side button.side-apps {');
+  assert.ok(weight(hides.split('{')[0] ?? '') > weight(shows.split('{')[0] ?? ''));
 });

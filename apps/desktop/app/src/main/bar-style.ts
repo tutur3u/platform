@@ -60,8 +60,9 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 :root:not([data-update=none]) .foot { grid-template-columns: minmax(0, 1fr) auto; }
 :root:not([data-update=none]) .foot > * { grid-column: 1 / -1; }
 :root:not([data-update=none]) .foot > :is(button.guest, .member) { grid-column: 1; }
-.foot .up { display: none; }
 :root:not([data-update=none]) .foot .up { display: grid; grid-column: 2; place-content: center; place-items: center; width: 2rem; height: 2rem; align-self: center; justify-self: center; padding: 0; border-radius: 9999px; }
+/* Nothing to update: gone, above every rule for the buttons of the foot. */
+:root:is(:not([data-update]), [data-update=none]) .foot .up { display: none; }
 .up > * { grid-area: 1 / 1; }
 .up > svg:first-child { width: 1.75rem; height: 1.75rem; transform: rotate(-90deg); fill: none; stroke: var(--sidebar-border); stroke-width: 3; }
 .up .ring { stroke: var(--sidebar-foreground); stroke-linecap: round; stroke-dasharray: var(--share, 25) 100; }

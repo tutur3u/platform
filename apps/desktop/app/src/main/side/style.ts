@@ -15,7 +15,7 @@ export const SIDE_STYLE = `
 .side-top [data-press=back] { flex: 1; min-width: 0; }
 .side .side-apps { justify-content: center; width: 2rem; padding: 0; }
 /* Back leads to the same apps, and the folded sidebar has room for one of the two. */
-:root[data-folded=yes] .side-apps { display: none; }
+:root[data-folded=yes] .side button.side-apps { display: none; }
 .side-nav:not(:empty) { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: .125rem; padding-bottom: .5rem; margin-bottom: .5rem; border-bottom: 1px solid var(--sidebar-border); }
 :root[data-folded=yes] .side-nav { width: 2rem; }
 .side:has(.side-nav:not(:empty)) { overflow-y: auto; scrollbar-width: none; }
