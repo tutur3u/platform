@@ -212,6 +212,8 @@ describe('done and not done', () => {
     await waitFor(() => expect(server.overrides.has('t-1')).toBe(true));
     await press('task-section-completed');
     expect(await screen.findByText('Done for you')).toBeOnTheScreen();
+    // A screen reader says the mark as well.
+    expect(screen.getByLabelText('Task t-1, Done for you')).toBeOnTheScreen();
     await check();
     await waitFor(() => expect(server.overrides.has('t-1')).toBe(false));
     expect(server.tasks.get('t-1')?.list_id).toBe('l-team');

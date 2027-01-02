@@ -104,6 +104,7 @@ export function Dialog({
               label={confirmLabel}
               variant={destructive ? 'destructive' : 'primary'}
               loading={confirmLoading}
+              spinnerOverLabel
               onPress={onConfirm}
               style={styles.actionButton}
             />
@@ -130,9 +131,12 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    // A label that needs more than half the row goes above Cancel, uncut.
+    flexWrap: 'wrap-reverse',
   },
   actionButton: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: '47%',
+    maxWidth: '100%',
   },
 });
