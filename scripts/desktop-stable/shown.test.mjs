@@ -290,7 +290,7 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
     /afterClick: \[[^\]]*\.\.\.FOR_UPDATES/u
   );
   for (const source of [
-    'made-up.mjs',
+    'settings.mjs',
     '../desktop-canary/signed-use/mac.mjs',
   ]) {
     assert.ok(read(source).includes("hands('press', '^Close$')"));
