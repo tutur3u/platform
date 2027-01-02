@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CHANGES } from '../../../apps/desktop/app/src/shared/news/changes.ts';
+import { EARLIER } from '../../../apps/desktop/app/src/shared/news/earlier.ts';
 import { newsFor } from '../../desktop-stable/changes.mjs';
 import { RELEASE } from '../../desktop-stable/contract.mjs';
 import {
@@ -11,7 +13,15 @@ import {
 import { checkRelease } from './windows-release.mjs';
 
 const { version } = RELEASE;
-const { own, kept } = newsFor(version);
+const { own, kept: ofTheSource } = newsFor(version);
+const kept = ofTheSource.filter((id) => !MAC_ONLY.includes(id));
+/** All of this release, with the words that the source of the app has. */
+const whole = [
+  ...own,
+  ...ofTheSource.map((wanted) =>
+    [...CHANGES, ...EARLIER].find(({ id }) => id === wanted)
+  ),
+];
 const helps = own.filter(({ id }) => !MAC_ONLY.includes(id));
 const list = (notes) =>
   `import type { Change } from './entries.ts';\n\nexport const CHANGES: readonly Change[] = ${JSON.stringify(notes, null, 2)};\n`;
@@ -61,14 +71,14 @@ const app = (more = {}) =>
 const withNotes = (name, notes) =>
   app({ [`dist/shared/news/${name}.js`]: `[${JSON.stringify(notes)}]` });
 
-test('Leaves out the two notes for the Mac and keeps every other one', () => {
-  const { source, left } = withoutMacNotes(list(own));
-  assert.deepEqual(
-    left.map(({ id }) => id),
-    ['v111-switch-in-place', 'v110-go-back']
-  );
-  assert.equal(source, forThisComputer(list(helps)));
-  assert.ok(helps.some(({ id }) => id === 'v111-home-sign-in'));
+test('Leaves out every note for the Mac and keeps every other one', () => {
+  assert.ok(!whole.includes(undefined), 'The source lacks a note');
+  const { source, left } = withoutMacNotes(list(whole));
+  assert.deepEqual(left.map(({ id }) => id).toSorted(), MAC_ONLY.toSorted());
+  for (const id of MAC_ONLY) assert.ok(!source.includes(id), id);
+  const rest = whole.filter(({ id }) => !MAC_ONLY.includes(id));
+  assert.equal(rest.length, whole.length - MAC_ONLY.length);
+  assert.equal(source, forThisComputer(list(rest)));
   const harmless = {
     id: 'import',
     text: { en: 'Import files created with version 1.0.', vi: OTHER.vi },
@@ -85,7 +95,7 @@ test('Leaves out the two notes for the Mac and keeps every other one', () => {
 // When this fails, a new note tells about the Mac. Write it for every system,
 // or add its id to MAC_ONLY.
 test('No other note of this release names the Mac', () => {
-  for (const { id, text } of helps)
+  for (const { id, text } of whole.filter(({ id }) => !MAC_ONLY.includes(id)))
     for (const words of Object.values(text))
       assert.ok(!namesMac(forThisComputer(words)), id);
   const planted = [
@@ -138,6 +148,8 @@ test('This release has to have its own notes, in its own words', () => {
       assert.throws(() => checkRelease(withNotes(name, notes)), reason);
     refuses(right.slice(1), /Other release notes/u);
     refuses([...right, { id: 'x', text: OTHER }], /Other release notes/u);
+    for (const id of MAC_ONLY)
+      refuses([...right, { id, text: OTHER }], /Other release notes/u);
     refuses(
       [{ ...right[0], text: OTHER }, ...right.slice(1)],
       /Other words: .*v112-research-export en/u
