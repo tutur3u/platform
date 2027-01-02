@@ -1,7 +1,7 @@
 // Turns a finished, signed app into the files of an update store: packed pieces
 // named by their checksum, and one list of them. Nothing here signs or proves
 // anything. Only the signed offer, made by offer.mjs, names a list.
-import { constants } from 'node:fs';
+import { constants, rmSync } from 'node:fs';
 import {
   link,
   lstat,
@@ -63,6 +63,38 @@ async function put(folder, name, bytes) {
 export async function prepareStore(store) {
   for (const folder of [store, join(store, 'pieces'), join(store, 'lists')])
     await mkdir(folder, { recursive: true, mode: 0o755 });
+}
+
+const runs = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== 'ESRCH';
+  }
+};
+
+/**
+ * Until this program ends, no other one may change the store. Otherwise the
+ * daily repetition could put an offer back that a person has just replaced.
+ */
+export async function alone(store) {
+  await prepareStore(store);
+  const path = join(store, '.busy');
+  const claim = () =>
+    writeFile(path, String(process.pid), { mode: 0o600, flag: 'wx' });
+  try {
+    await claim();
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    const other = Number(await readFile(path, 'utf8'));
+    if (!Number.isSafeInteger(other) || other < 1 || runs(other))
+      throw new Error(`Another program uses this store: ${path}`);
+    // What a program left behind that a power cut has ended.
+    await rm(path);
+    await claim();
+  }
+  process.once('exit', () => rmSync(path, { force: true }));
 }
 
 /** Adds the pieces and the list of this app. The offer is not touched. */
@@ -150,11 +182,29 @@ export async function offerNow(store, file) {
   await rename(fresh, join(store, 'offer'));
 }
 
+/** The newest versions that a store keeps, and the most it may take. */
+const VERSIONS = 3;
+const MOST_BYTES = 2 * 1024 ** 3;
+
+/**
+ * Before each new offer: deletes the oldest versions and throws if the store is
+ * still too large. The offer then stays as it was.
+ */
+export async function makeRoom(store, most = MOST_BYTES) {
+  const removed = await clean(store, VERSIONS);
+  let bytes = 0;
+  for (const folder of ['pieces', 'lists'])
+    for (const name of await readdir(join(store, folder)))
+      bytes += (await lstat(join(store, folder, name))).size;
+  must(bytes <= most, 'space');
+  return { removed, bytes };
+}
+
 /**
  * Deletes what only older lists name. `keep` lists stay, so an app that is
  * loading the last build can finish.
  */
-export async function clean(store, keep = 5) {
+export async function clean(store, keep = VERSIONS) {
   if (!Number.isSafeInteger(keep) || keep < 2)
     throw new Error('Keep at least two lists');
   const folder = join(store, 'lists');

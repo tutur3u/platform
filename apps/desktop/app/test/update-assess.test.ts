@@ -32,7 +32,7 @@ const rule: Rule = {
   channel: 'dev',
   app: 'com.example.test',
   arch,
-  offerKey: '',
+  offerKeys: [],
   requirement: 'identifier "com.example.test"',
   longestMs: 1,
 };

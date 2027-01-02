@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import {
   chmodSync,
@@ -37,8 +38,15 @@ import {
   httpStore,
   latestOffer,
 } from '../../apps/desktop/app/src/main/update-core/store.ts';
-import { makeOffer, signWith } from './offer.mjs';
-import { clean, offerNow, publish, verifyStore } from './pack.mjs';
+import { makeOffer, offerAgain, signWith } from './offer.mjs';
+import {
+  alone,
+  clean,
+  makeRoom,
+  offerNow,
+  publish,
+  verifyStore,
+} from './pack.mjs';
 import { createStoreServer } from './serve.mjs';
 
 const signAs =
@@ -55,9 +63,9 @@ const rule = {
   channel: 'dev',
   app: 'com.tuturuuu.desktop.dev',
   arch: 'arm64',
-  offerKey: pem(ours.publicKey, 'spki'),
+  offerKeys: [pem(ours.publicKey, 'spki')],
   requirement: 'anchor apple generic',
-  longestMs: 7 * 24 * HOUR,
+  longestMs: 24 * HOUR,
 };
 /** Looks like chance, and is the same in every run. */
 const noise = (length, seed) =>
@@ -451,6 +459,11 @@ test('cleaning keeps all that the kept lists need', async (t) => {
   assert.equal(listOf('lists'), 4);
   await verifyStore(at('store'), list);
   await go();
+  // Too little room: the offer stays, and the next one is not made.
+  await assert.rejects(makeRoom(at('store'), 1000), why('space'));
+  assert.equal(listOf('lists'), 3);
+  const { bytes } = await makeRoom(at('store'));
+  assert.ok(bytes > 1000);
   await clean(at('store'), 2);
   assert.equal(listOf('lists'), 2);
   await assert.rejects(go({ root: fresh(at) }), why('server'));
@@ -459,6 +472,53 @@ const fresh = (at) => {
   mkdirSync(at('root2'), { mode: 0o700 });
   return at('root2');
 };
+
+test('an offer is repeated only for its own app, also when its time is over', async (t) => {
+  const { at, record } = await setUp(t);
+  const facts = {
+    app: record.app,
+    build: record.build,
+    cdHash: record.cdHash,
+    seal: record.seal,
+  };
+  const file = readFileSync(join(at('store'), 'offer'));
+  for (const later of [HOUR, 72 * HOUR]) {
+    const now = record.issued + later;
+    const again = offerAgain(file, facts, rule, now);
+    assert.deepEqual(again, {
+      ...record,
+      issued: now,
+      expires: now + rule.longestMs,
+    });
+    readOffer(await makeOffer(again, signAs(ours), rule, now), rule, now);
+  }
+  const now = record.issued + HOUR;
+  for (const change of Object.keys(facts))
+    assert.throws(
+      () => offerAgain(file, { ...facts, [change]: '1' }, rule, now),
+      why('refused')
+    );
+  const changed = Buffer.from(file);
+  changed[changed.length - 3] ^= 1;
+  assert.throws(() => offerAgain(changed, facts, rule, now));
+  assert.throws(
+    () => offerAgain(file, facts, rule, record.issued),
+    why('refused')
+  );
+});
+
+test('only one program at a time changes the store', async (t) => {
+  const { at } = await setUp(t);
+  const busy = join(at('store'), '.busy');
+  writeFileSync(busy, String(process.ppid));
+  await assert.rejects(alone(at('store')), /Another program/);
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  writeFileSync(busy, String(gone));
+  await alone(at('store'));
+  assert.equal(readFileSync(busy, 'utf8'), String(process.pid));
+  await assert.rejects(alone(at('store')), /Another program/);
+  rmSync(busy);
+});
 
 test('a build that was made on this Mac does not travel at all', async (t) => {
   const { at, asked, close, go } = await setUp(t);
@@ -531,10 +591,12 @@ test('the program that signs gets only the record, and a refusal stops the offer
   // Stands in for signer.swift, which needs a Mac.
   writeFileSync(
     program,
-    `#!/bin/sh\n[ "$*" = "sign /an app" ] || exit 3\ncat > "${at('got')}"\nexit 1\n`,
+    `#!/bin/sh\n[ "$*" = "sign 1 /an app" ] || exit 3\ncat > "${at('got')}"\nexit 1\n`,
     { mode: 0o755 }
   );
-  await assert.rejects(makeOffer(record, signWith(program, '/an app'), rule));
+  await assert.rejects(
+    makeOffer(record, signWith(program, '1', '/an app'), rule)
+  );
   assert.equal(readFileSync(at('got'), 'utf8'), JSON.stringify(record));
 });
 

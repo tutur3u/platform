@@ -5,7 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readOffer } from '../../apps/desktop/app/src/main/update-core/offer.ts';
+import {
+  must,
+  readOffer,
+  SIGNATURE,
+} from '../../apps/desktop/app/src/main/update-core/offer.ts';
 
 const execute = promisify(execFile);
 
@@ -20,13 +24,27 @@ export async function makeOffer(record, sign, rule, now = Date.now()) {
   return file;
 }
 
+/**
+ * The record of this offer with new times, also when its time is over: the Mac
+ * that signs may have been off. Throws unless `facts` are those of its app.
+ */
+export function offerAgain(file, facts, rule, now = Date.now()) {
+  const { issued } = JSON.parse(file.subarray(SIGNATURE).toString('utf8'));
+  must(Number.isSafeInteger(issued) && issued < now);
+  // As it was on the day it was made, with every check of the app.
+  const offer = readOffer(file, rule, issued);
+  for (const name of ['app', 'build', 'cdHash', 'seal'])
+    must(offer[name] === facts[name]);
+  return { ...offer, issued: now, expires: now + rule.longestMs };
+}
+
 /** Asks our own program. It looks at the app itself before it signs. */
-export function signWith(signer, app) {
+export function signWith(signer, key, app) {
   return (record) =>
     new Promise((resolve, reject) => {
       const child = execFile(
         signer,
-        ['sign', app],
+        ['sign', key, app],
         { encoding: 'buffer', env: {}, timeout: 120_000, maxBuffer: 4096 },
         (error, out) => (error ? reject(error) : resolve(out))
       );

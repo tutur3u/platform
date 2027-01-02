@@ -10,8 +10,11 @@ export type Rule = {
   channel: Channel;
   app: string;
   arch: 'arm64' | 'x64';
-  /** The public half of the key that signs the offers of this channel. */
-  offerKey: string;
+  /**
+   * The public half of the key that signs the offers of this channel. Two only
+   * while one key takes the place of another, so that no Mac is left behind.
+   */
+  offerKeys: readonly string[];
   /** What macOS has to find in the signature of the app itself. */
   requirement: string;
   /** An offer that says it lives longer is not one of ours. */
@@ -89,19 +92,34 @@ const has = (value: unknown, fields: string): value is object =>
 const ONE_PUBLIC_KEY =
   /^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/]{59}=\n-----END PUBLIC KEY-----\n?$/;
 
+/** Whether one of our own keys signed this. The file never says which one. */
+function isOurs(record: Buffer, signature: Buffer, rule: Rule): boolean {
+  const { offerKeys } = rule;
+  must(Array.isArray(offerKeys));
+  must(offerKeys.length === 1 || offerKeys.length === 2);
+  const keys = offerKeys.map((text) => {
+    // Node would also take a private key here, and that must never be in an app.
+    must(typeof text === 'string' && ONE_PUBLIC_KEY.test(text));
+    const key = createPublicKey(text);
+    must(key.asymmetricKeyType === 'ed25519');
+    return key;
+  });
+  // The same key twice means that a replacement was prepared wrongly.
+  const [first, second] = keys;
+  must(!second || !first?.equals(second));
+  const text = signedText(record);
+  return keys.some((key) => verify(null, text, key, signature));
+}
+
 /**
  * The offer in this file, if we signed it for exactly this app. The file is the
  * signature and then the record, so both always belong together.
  */
 export function readOffer(file: Buffer, rule: Rule, now: number): Offer {
   must(file.length > SIGNATURE && file.length <= OFFER_LIMIT);
-  // Node would also take a private key here, and that must never be in an app.
-  must(ONE_PUBLIC_KEY.test(rule.offerKey));
-  const key = createPublicKey(rule.offerKey);
-  must(key.asymmetricKeyType === 'ed25519');
   const record = file.subarray(SIGNATURE);
   // Nothing of the record is read before this.
-  must(verify(null, signedText(record), key, file.subarray(0, SIGNATURE)));
+  must(isOurs(record, file.subarray(0, SIGNATURE), rule));
   let offer: Offer;
   try {
     offer = JSON.parse(record.toString('utf8'));
