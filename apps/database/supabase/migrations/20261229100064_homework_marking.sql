@@ -236,6 +236,7 @@ as $$
 $$;
 
 -- Saves a draft or hands the work in. Closed questions keep what was handed in.
+-- A file that neither the new work nor a returned attempt names is unused again.
 create or replace function private.save_partner_parent_homework(
   p_partner text, p_parent_id uuid, p_child_id uuid, p_release_id uuid,
   p_version integer, p_answers jsonb, p_submit boolean)
@@ -291,6 +292,12 @@ begin
   if p_submit then
     update private.homework_submission_files set used_at = coalesce(used_at, statement_timestamp())
     where id = any(named);
+    update private.homework_submission_files f set used_at = null
+    where f.post_id = day.post_id and f.contact_id = day.contact_id
+      and f.used_at is not null and f.id <> all(named)
+      and not exists (select from private.homework_returns r
+        where r.submission_id = work.id
+          and r.answers_content -> f.item_id::text -> 'files' ? f.id::text);
     update private.homework_submissions set version = version + 1, draft_content = null,
       answers_content = p_answers, submitted_at = statement_timestamp(), submitted_by = p_parent_id,
       updated_at = statement_timestamp()

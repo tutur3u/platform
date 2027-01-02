@@ -49,7 +49,8 @@ create table private.homework_submission_files (
   created_at timestamptz not null default statement_timestamp(),
   -- Set once the stored file was checked. Only then can an answer name it.
   ready_at timestamptz,
-  -- Set when it is handed in. It is kept from then on.
+  -- Set when it is handed in, and kept while an answer or a returned attempt
+  -- names it.
   used_at timestamptz,
   -- Set when an unused file is about to be deleted. No answer can take it.
   removing_at timestamptz,

@@ -163,6 +163,13 @@ select throws_ok($$update private.homework_submission_files set removing_at = no
   '23514', null, 'for good');
 select is(pg_temp.save(2, pg_temp.answer(array[81]), true, 3, 32) ->> 'version', '3',
   'either parent can change it');
+savepoint replaced;
+update private.homework_submission_files set created_at = now() - interval '3 days'
+where id in (pg_temp.pid(80), pg_temp.pid(81));
+select is((select jsonb_object_agg(c.id, true) from private.claim_unused_homework_files(pg_temp.pid(14)) c
+  where c.id in (pg_temp.pid(80), pg_temp.pid(81))), jsonb_build_object(pg_temp.pid(80), true),
+  'a file the new work replaced is given up, and one it names is not');
+rollback to savepoint replaced;
 
 -- Marking. Question 72 now takes a written answer too.
 savepoint marking;
@@ -207,6 +214,15 @@ from (values (pg_temp.mark(true, true, '11'), 'a score above the highest is refu
   (jsonb_set(pg_temp.mark(true, true), array[pg_temp.pid(72)::text, 'score'], '1'),
     'a question without marks takes no score')) t(review, label);
 select is(pg_temp.told(), 0::bigint, 'none of these told anyone');
+savepoint returned;
+select is(pg_temp.give(pg_temp.mark(false, false)) ->> 'status', 'returned', 'work is returned to do again');
+select is(pg_temp.save(5, pg_temp.answer(array[80]) || pg_temp.answer('{}', 72, 'It rained.'), true) ->> 'status',
+  'saved', 'and handed in with another file');
+update private.homework_submission_files set created_at = now() - interval '3 days'
+where id in (pg_temp.pid(80), pg_temp.pid(81));
+select is((select count(*) from private.claim_unused_homework_files(pg_temp.pid(14)) c
+  where c.id in (pg_temp.pid(80), pg_temp.pid(81))), 0::bigint, 'the returned attempt keeps its file');
+rollback to savepoint returned;
 
 select is(pg_temp.give(pg_temp.mark(true, false)) - 'returnedAt', '{"status":"returned","told":2}'::jsonb,
   'the work is returned to both parents');
