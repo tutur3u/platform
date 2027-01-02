@@ -12,6 +12,9 @@ on conflict (id) do nothing;
 insert into public.workspaces (id, name, creator_id) values
   ('7f200000-0000-4000-8000-000000000010', 'Office A', '7f200000-0000-4000-8000-000000000001'),
   ('7f200000-0000-4000-8000-000000000020', 'Office B', '7f200000-0000-4000-8000-000000000001');
+insert into public.workspace_members (ws_id, user_id, type)
+values ('7f200000-0000-4000-8000-000000000010', '7f200000-0000-4000-8000-000000000001', 'MEMBER')
+on conflict do nothing;
 
 select is(
   (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -93,57 +96,74 @@ select is((select content_schema from private.office_items where id = :'item_id'
 select is((select status from private.office_save_item(
   '7f200000-0000-4000-8000-000000000020', :'item_id', 1, '7f200000-0000-4000-8000-000000000001', '{}', 1)),
   'not_found', 'save is scoped to the workspace');
-select is((select revision from private.office_save_item(
+select is((select status || ':' || revision from private.office_save_item(
   '7f200000-0000-4000-8000-000000000010', :'item_id', 1, '7f200000-0000-4000-8000-000000000001', '{"n":2}', 2)),
-  2, 'the first autosave allocates a rolling revision');
+  'saved:2', 'a save takes the next revision');
 select ok((select is_checkpoint and content = '{"slides":[]}'::jsonb
   from private.office_item_revisions where item_id = :'item_id' and revision = 1),
-  'revision 1 is an immutable checkpoint');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000001', '{"n":20}', 2)),
-  2, 'same author coalesces into the same rolling revision number');
-select is((select revision from private.office_items where id = :'item_id'), 2,
-  'the item retains the rolling revision number');
-select is((select content from private.office_item_revisions where item_id = :'item_id' and revision = 2),
-  '{"n":20}'::jsonb, 'the rolling revision receives the updated content');
+  'revision 1 keeps the first content');
+-- Two editors of one person both loaded revision 2.
 select is((select status || ':' || revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 1, '7f200000-0000-4000-8000-000000000001', '{"n":0}', 1)),
-  'conflict:2', 'stale save returns the current revision');
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000001', '{"n":20}', 2)),
+  'saved:3', 'a second save right after takes the next revision too');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000001', '{"n":21}', 2, null, true)),
+  'conflict:3', 'a checkpoint from the older copy is a conflict');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000001', '{"n":21}', 2)),
+  'conflict:3', 'so is a plain save from the older copy');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000002', '{"n":21}', 2)),
+  'conflict:3', 'and a save by somebody else from the older copy');
 select is((select content from private.office_items where id = :'item_id'),
-  '{"n":20}'::jsonb, 'a stale save leaves content untouched');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 2, '7f200000-0000-4000-8000-000000000002', '{"n":3}', 3)),
-  3, 'an autosave by a different author creates its own revision');
-select ok((select created_by = '7f200000-0000-4000-8000-000000000001' and content = '{"n":20}'::jsonb
-  from private.office_item_revisions where item_id = :'item_id' and revision = 2),
-  'the other author cannot overwrite the rolling revision');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 3, '7f200000-0000-4000-8000-000000000002', '{"n":4}', 4, 'Checkpoint', true)),
-  4, 'a manual checkpoint gets a new revision within the rolling window');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 4, '7f200000-0000-4000-8000-000000000002', '{"n":5}', 5)),
-  5, 'autosave allocates a new revision after a manual checkpoint');
+  '{"n":20}'::jsonb, 'a refused save leaves the content untouched');
+select is((select content from private.office_item_revisions where item_id = :'item_id' and revision = 2),
+  '{"n":2}'::jsonb, 'the earlier save stays in the history');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 3, '7f200000-0000-4000-8000-000000000002', '{"n":3}', 3)),
+  'saved:4', 'another author continues from the current revision');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 4, '7f200000-0000-4000-8000-000000000002', '{"n":4}', 4, 'Checkpoint', true)),
+  'saved:5', 'a checkpoint takes the next revision');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 5, '7f200000-0000-4000-8000-000000000002', '{"n":5}', 5)),
+  'saved:6', 'a save after a checkpoint takes the next revision');
 select ok((select is_checkpoint and content = '{"n":4}'::jsonb and message = 'Checkpoint'
-  from private.office_item_revisions where item_id = :'item_id' and revision = 4),
-  'autosave leaves the manual checkpoint unchanged');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 5, '7f200000-0000-4000-8000-000000000002', p_restore_revision => 2)),
-  6, 'restore creates a new revision');
+  from private.office_item_revisions where item_id = :'item_id' and revision = 5),
+  'a later save leaves the checkpoint unchanged');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 6, '7f200000-0000-4000-8000-000000000002', p_restore_revision => 2)),
+  'saved:7', 'restore creates a new revision');
 select is((select content_schema_version from private.office_items where id = :'item_id'),
   2, 'restore reuses the stored schema version');
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 6, '7f200000-0000-4000-8000-000000000002', '{"n":7}', 7)),
-  7, 'autosave allocates a new revision after restore');
-select ok((select is_checkpoint and content = '{"n":20}'::jsonb
-  from private.office_item_revisions where item_id = :'item_id' and revision = 6),
-  'autosave leaves the restored checkpoint unchanged');
-update private.office_item_revisions set created_at = clock_timestamp() - interval '60 seconds'
-where item_id = :'item_id' and revision = 7;
-select is((select revision from private.office_save_item(
-  '7f200000-0000-4000-8000-000000000010', :'item_id', 7, '7f200000-0000-4000-8000-000000000002', '{"n":8}', 8)),
-  8, 'the window boundary creates a fresh row');
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 7, '7f200000-0000-4000-8000-000000000002', '{"n":7}', 7)),
+  'saved:8', 'a save after restore takes the next revision');
+select ok((select is_checkpoint and content = '{"n":2}'::jsonb
+  from private.office_item_revisions where item_id = :'item_id' and revision = 7),
+  'a later save leaves the restored content unchanged');
+-- A history row that an earlier version of the function shared between saves.
+update private.office_item_revisions set content = '{"n":70}'::jsonb
+where item_id = :'item_id' and revision = 8;
+update private.office_items set content = '{"n":70}'::jsonb where id = :'item_id';
+select is((select status || ':' || revision from private.office_save_item(
+  '7f200000-0000-4000-8000-000000000010', :'item_id', 8, '7f200000-0000-4000-8000-000000000002', '{"n":8}', 8)),
+  'saved:9', 'the first save after such a row takes the next revision');
+select is((select content from private.office_item_revisions where item_id = :'item_id' and revision = 8),
+  '{"n":70}'::jsonb, 'and leaves that row in the history');
 select is((select array_agg(revision order by revision) from private.office_item_revisions where item_id = :'item_id'),
-  array[1,2,3,4,5,6,7,8], 'observed revisions remain addressable');
+  array[1,2,3,4,5,6,7,8,9], 'every saved revision remains addressable');
+
+-- The save inside a meeting goes through the same function.
+select is((select status || ':' || revision from private.office_save_item_as_member(
+  '7f200000-0000-4000-8000-000000000010', 'slides', :'item_id', '7f200000-0000-4000-8000-000000000001', 9, '{"n":10}', 1, null)),
+  'saved:10', 'a member save takes the next revision');
+select is((select status || ':' || revision from private.office_save_item_as_member(
+  '7f200000-0000-4000-8000-000000000010', 'slides', :'item_id', '7f200000-0000-4000-8000-000000000001', 10, '{"n":11}', 1, null)),
+  'saved:11', 'so does the next one right after');
+select is((select status || ':' || revision from private.office_save_item_as_member(
+  '7f200000-0000-4000-8000-000000000010', 'slides', :'item_id', '7f200000-0000-4000-8000-000000000001', 10, '{"n":12}', 1, null)),
+  'conflict:11', 'an older copy is a conflict there as well');
 select is((select count(*)::int from private.office_list_items(
   '7f200000-0000-4000-8000-000000000010', '7f200000-0000-4000-8000-000000000002', false, false,
   array['slides'], false, null, null, null)),
