@@ -885,6 +885,8 @@ describe('auth proxy redirect helpers', () => {
       'https://nzamlzqfdwaaxdefwraj.supabase.co'
     );
     vi.stubGlobal('fetch', vi.fn());
+    // An expired session gets a one-second token, which a slow run outlives.
+    const nowSeconds = Math.floor(Date.now() / 1000);
     authUserById.mockImplementationOnce(async (id: string) => ({
       data: {
         user: {
@@ -898,8 +900,8 @@ describe('auth proxy redirect helpers', () => {
     mocks.updateSession.mockResolvedValueOnce({
       claims: {
         email: 'sr926-forged@attacker.example',
-        exp: 1_767_225_600,
-        iat: 1_767_222_000,
+        exp: nowSeconds + 3600,
+        iat: nowSeconds,
         session_id: 'session-1',
         sub: 'user-1',
       },
