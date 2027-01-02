@@ -180,8 +180,6 @@ export function Frame() {
         <header
           data-app-title=""
           className="flex h-[var(--top-room,52px)] shrink-0 items-center gap-2 border-b px-4"
-          // One pixel of the screen at every zoom, like the sidebar's line.
-          style={{ borderBottomWidth: 'var(--top-line, 1px)' }}
         >
           {Column && (
             <Button
