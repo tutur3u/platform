@@ -16,6 +16,7 @@ import type {
   UpdateDriver,
   UpdateFault,
   UpdateNews,
+  UpdateProgress,
 } from '../../shared/updates.ts';
 import { choice, selected } from './choices.ts';
 import type { AppWindow } from '../app-window.ts';
@@ -194,6 +195,7 @@ export function privateUpdates(plain: boolean, host: Host) {
   let notify: (() => void) | undefined;
   let step: NonNullable<UpdateNews['failed']> = 'check';
   let status: UpdateNews['is'] = 'idle';
+  let progress: UpdateNews['progress'] = null;
   let why: UpdateFault = 'unknown';
   /** The version that was found was tried here, and is not tried again. */
   let isSpent = false;
@@ -202,6 +204,11 @@ export function privateUpdates(plain: boolean, host: Host) {
   let pendingSettings = '';
   let enrolled = false;
   let committing = false;
+  const show = (now: UpdateProgress) => {
+    progress = now;
+    if (now.done === now.total && status === 'loading') status = 'preparing';
+    notify?.();
+  };
   const ready = () =>
     pending &&
     pending.record.expires > Date.now() &&
@@ -369,8 +376,9 @@ export function privateUpdates(plain: boolean, host: Host) {
         if (prefs.autoDownload || agreed) {
           step = 'download';
           status = 'loading';
+          progress = null;
           notify?.();
-          await receive(root, current, offer, unchanged, source(feed));
+          await receive(root, current, offer, unchanged, source(feed), show);
           enrolled = true;
         }
         if (!unchanged() || offer.record.expires <= Date.now()) return;
@@ -605,7 +613,7 @@ export function privateUpdates(plain: boolean, host: Host) {
             : (status === 'ready' || status === 'available') && !valid
               ? 'idle'
               : status,
-          progress: null,
+          progress,
           ...(end && { offerEndedAt: end }),
           failed: hasFailed ? step : null,
           why: hasFailed ? why : null,

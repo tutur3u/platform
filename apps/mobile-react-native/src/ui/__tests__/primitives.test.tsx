@@ -142,6 +142,26 @@ describe('Dialog & Sheet submit lock dismissal', () => {
     expect(onCancel).not.toHaveBeenCalled();
   });
 
+  test('a Dialog button keeps its width while it loads', async () => {
+    await wrap(
+      <Dialog
+        visible
+        confirmLoading
+        title="Sign out?"
+        confirmLabel="Sign out"
+        cancelLabel="Cancel"
+        onConfirm={jest.fn()}
+        onCancel={jest.fn()}
+      />
+    );
+    // The label still takes its room, and the spinner takes none.
+    expect(screen.getByText('Sign out')).toHaveStyle({ opacity: 0 });
+    expect(screen.getByTestId('button-spinner')).toHaveStyle({
+      position: 'absolute',
+    });
+    expect(screen.getByLabelText('Sign out')).toBeBusy();
+  });
+
   test('Sheet blocks close button while dismissDisabled is true', async () => {
     const onClose = jest.fn();
     await wrap(

@@ -19,6 +19,8 @@ export type TaskFailure =
   | 'idUnavailable'
   /** The board has no list a task could move to. */
   | 'noList'
+  /** The board has no list for finished tasks, so nothing was moved. */
+  | 'noDoneList'
   /** The account or workspace on screen changed. Nobody waits for this. */
   | 'stopped';
 

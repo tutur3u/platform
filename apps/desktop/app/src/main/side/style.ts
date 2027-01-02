@@ -37,7 +37,7 @@ export const SIDE_STYLE = `
 .side-row .words > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-row .line { color: var(--side-muted); font-size: .75rem; line-height: 1rem; }
 .side-row.new .words > span:first-child { font-weight: 600; }
-.side-row > .letters { flex: none; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: .25rem; background: var(--sidebar-accent); font-size: .5625rem; font-style: normal; font-weight: 700; }
+.side-row > .initials { flex: none; display: grid; place-items: center; width: 1rem; height: 1rem; border-radius: .25rem; background: var(--sidebar-accent); font-size: .5625rem; font-style: normal; font-weight: 700; }
 /* A calendar's or a priority's colour. Middle shades, to be seen on light and dark. */
 .side-row > .hue { flex: none; box-sizing: border-box; width: 1rem; height: 1rem; border: .25rem solid transparent; border-radius: 50%; background: currentColor padding-box; }
 .side-row > .hue[data-colour=blue] { color: #3b82f6; }
@@ -66,7 +66,7 @@ export const SIDE_STYLE = `
 .side button[aria-disabled=true] { opacity: .5; }
 :root[data-folded=yes] .side { align-items: center; }
 :root[data-folded=yes] .side-top { flex-direction: column; gap: .125rem; }
-:root[data-folded=yes] .side button { display: grid; place-items: center; width: 2rem; padding: 0; }
+:root[data-folded=yes] .side button { display: grid; place-items: center; width: 2rem; padding: 0 !important; }
 :root[data-folded=yes] .side :is(.side-find, .side-name, .side-note, .side-quiet, .side-end, .dots, .turn, .bare) { display: none; }
 :root[data-folded=yes] .side-row > .words { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 :root[data-folded=yes] .side-list { width: 3rem; padding-inline: .5rem; margin: 0; }`;

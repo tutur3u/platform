@@ -1,0 +1,43 @@
+name: Withdraw Canary
+run-name: Withdraw Canary
+
+# Takes back what the private Canary feed offers, at any moment. It waits for no
+# release and needs no value that is set by hand. Green means that the feed was
+# read again and offers nothing. Any other end means that it may still offer.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency group on purpose: a withdrawal must not wait for another run.
+# Two at once are safe, because each replaces only a state that it has read.
+jobs:
+  # No condition on purpose: a skipped job would leave a green run.
+  canary-withdraw:
+    permissions:
+      contents: read
+      actions: read
+    environment: desktop-owner-withdraw
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            apps/desktop/app/src
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Withdraw only the approved private feed tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
+          CANARY_FEED_HOST_KEY: ${{ secrets.CANARY_FEED_HOST_KEY }}
+          CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
+          CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
+          CANARY_FEED_WRITE_KEY: ${{ secrets.CANARY_FEED_WRITE_KEY }}
+        run: node scripts/desktop-canary/taken-back.mjs withdraw

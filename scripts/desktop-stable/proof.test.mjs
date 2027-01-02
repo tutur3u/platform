@@ -69,6 +69,51 @@ test('the local website has one list and one zip and nothing else', () => {
   assert.equal(fileFor(next, 'GET', HOST, latest), null);
 });
 
+test('a slow update stays on its way until the app breaks it off', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'stable-slow-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const size = 1e6;
+  writeFileSync(join(folder, 'Tuturuuu-macos-arm64.zip'), Buffer.alloc(size));
+  const notes = [];
+  const traces = [];
+  let isSlow = true;
+  const server = createServer(
+    answerFrom(
+      older,
+      folder,
+      (word) => notes.push(word),
+      (line) => traces.push(line),
+      () => isSlow
+    )
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const load = (ms) =>
+    new Promise((resolve, reject) => {
+      const { port } = server.address();
+      const from = { port, host: '127.0.0.1', path: zip };
+      request({ ...from, headers: { host: HOST } }, (answer) => {
+        let bytes = 0;
+        answer.on('data', (chunk) => {
+          bytes += chunk.length;
+        });
+        answer.on('error', () => {});
+        const end = () => setTimeout(() => resolve(bytes), 50);
+        answer.on('close', end);
+        if (ms) setTimeout(() => answer.destroy(), ms);
+      })
+        .on('error', reject)
+        .end();
+    });
+  const some = await load(1500);
+  assert.ok(some > size / 3 && some < size, String(some));
+  assert.deepEqual(notes, []);
+  assert.match(traces.at(-1), /^GET \S+\.zip breaks off after \d+ bytes$/u);
+  isSlow = false;
+  assert.equal(await load(), size);
+  assert.deepEqual(notes, ['Tuturuuu-macos-arm64.zip']);
+});
+
 test('only a whole answer to the app counts as an update', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'stable-feed-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

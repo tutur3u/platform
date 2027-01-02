@@ -79,7 +79,9 @@ const REFUSED = `^${PRODUCT} couldn’t be put in Applications$`;
 const FIRST = '^Start on this Mac$';
 const NEWEST = '^You have the newest version$';
 const NO_CHATS = '^No chats yet$';
-const CHAT_FAILED = 'chats couldn’t be read';
+/** An engine that did not start, or that did not give the chats. */
+const CHAT_FAILED =
+  'chats couldn’t be read|AI isn’t ready yet. Please try again.';
 const INSTALL = [PRODUCT, 'Updates', 'Install now'];
 
 /** The signed files that the website already gives out but offers nobody. */

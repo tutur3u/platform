@@ -1,3 +1,4 @@
+import { CHANNEL, type Channel } from '../../shared/news/entries.ts';
 import type { MeetState } from '../../shared/share-panel.ts';
 import { isMeetPage } from '../permissions.ts';
 
@@ -7,9 +8,16 @@ const isFrom = (version: string, major: number, minor: number): boolean => {
   return a > major || (a === major && b >= minor);
 };
 
-/** Older systems have no capture that leaves the app's own window out. */
-export const canShareScreen = (platform: string, version: string): boolean =>
-  platform === 'darwin' && isFrom(version, 13, 0);
+/**
+ * Older systems have no capture that leaves the app's own window out. Stable
+ * leaves it to the browser until it is proven in real calls.
+ */
+export const canShareScreen = (
+  platform: string,
+  version: string,
+  channel: Channel = CHANNEL
+): boolean =>
+  channel !== 'stable' && platform === 'darwin' && isFrom(version, 13, 0);
 
 /** The system lets an app hear the others, without itself, since 14.2. */
 export const canShareSound = (version: string): boolean =>

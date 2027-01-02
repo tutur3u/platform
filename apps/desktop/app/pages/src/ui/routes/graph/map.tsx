@@ -69,6 +69,7 @@ export { withYou } from './map-records';
 
 const ALL = '__all__';
 const VIEWS = ['map', 'matrix'] as const;
+const VIEW_ICONS = { map: 'Map', matrix: 'Grid3x3' } as const;
 type Edge = GraphContent['edges'][number];
 
 /** The map with its search, filters and layout, and beside it the record that is open. */
@@ -267,7 +268,7 @@ export function GraphMap({
     const rows = VIEWS.map((item) => ({
       id: item,
       text: t(`net.${item}`),
-      letters: t(`net.${item}`).slice(0, 1),
+      icon: VIEW_ICONS[item],
     }));
     const session = language === 'vi' ? 'Trong phiên này' : 'This session';
     return {
@@ -290,9 +291,9 @@ export function GraphMap({
           id: 'graph-filters',
           text: t('graph.filters'),
           rows: [
-            { id: 'graph-all', text: t('graph.clearFilters'), letters: '∞' },
-            { id: 'linked', text: t('graph.linkedOnly'), letters: '↔' },
-            { id: 'loose', text: t('graph.looseOnly'), letters: '○' },
+            { id: 'graph-all', text: t('graph.clearFilters'), icon: 'FunnelX' as const },
+            { id: 'linked', text: t('graph.linkedOnly'), icon: 'Link' as const },
+            { id: 'loose', text: t('graph.looseOnly'), icon: 'Unlink' as const },
           ],
         },
         {
@@ -300,13 +301,13 @@ export function GraphMap({
           text: t('graph.savedViews') + ' · ' + session,
           rows: [
             ...(view === 'map' && views.length < 12
-              ? [{ id: 'save-view', text: t('graph.saveView'), letters: '+' }]
+              ? [{ id: 'save-view', text: t('graph.saveView'), icon: 'plus' as const }]
               : []),
             ...views.map((item, at) => ({
               id: item.id,
               menu: 'saved',
               text: item.find || t('net.map') + ' ' + (at + 1),
-              letters: String(at + 1),
+              icon: 'Bookmark' as const,
             })),
           ],
         },

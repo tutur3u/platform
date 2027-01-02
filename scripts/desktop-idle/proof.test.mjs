@@ -38,8 +38,8 @@ test('missing, invalid or short system idle evidence fails closed', () => {
     assert.equal(quiet(seconds, 125_000), false);
 });
 
-test('only the three cases and reviewed release source are admitted', () => {
-  for (const IDLE_CASE of ['draft', 'clean', 'answer'])
+test('only the four cases and reviewed release source are admitted', () => {
+  for (const IDLE_CASE of ['draft', 'clean', 'answer', 'deleted'])
     assert.ok(supports({ ...env, IDLE_CASE }, source));
   for (const IDLE_CASE of [undefined, 'idle', 'constructor', 'CLEAN'])
     assert.equal(supports({ ...env, IDLE_CASE }, source), false);

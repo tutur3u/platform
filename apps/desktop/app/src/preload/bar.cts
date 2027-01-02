@@ -177,7 +177,7 @@ const turn = () => {
 };
 const dots = () => silent(make('i', 'dots', '⋯'));
 function theRow(row: SideRow, isOpen: boolean): HTMLElement {
-  const { text, line, icon, letters, end, depth = 0, isFolded, menu } = row;
+  const { text, line, icon, initials, end, depth = 0, isFolded, menu } = row;
   const { colour } = row;
   const node = make('button', 'side-row');
   node.dataset.row = row.id;
@@ -186,7 +186,7 @@ function theRow(row: SideRow, isOpen: boolean): HTMLElement {
   node.classList.toggle('new', end?.mark === 'new');
   // Folded, the sidebar has room for a picture only. A dot is none: without the
   // name beside it, only its colour would tell one row from another.
-  node.classList.toggle('bare', colour !== undefined || (!icon && !letters));
+  node.classList.toggle('bare', colour !== undefined || (!icon && !initials));
   if (isOpen) node.setAttribute('aria-current', 'page');
   if (depth) node.style.paddingLeft = `${0.625 + depth}rem`;
   if (isFolded !== undefined) {
@@ -198,7 +198,7 @@ function theRow(row: SideRow, isOpen: boolean): HTMLElement {
     dot.dataset.colour = colour;
     node.append(dot);
   } else if (icon) node.append(shape(icon));
-  else if (letters) node.append(silent(make('i', 'letters', letters)));
+  else if (initials) node.append(silent(make('i', 'initials', initials)));
   const words = make('span', 'words');
   words.append(make('span', '', text));
   if (line) words.append(make('span', 'line', line));

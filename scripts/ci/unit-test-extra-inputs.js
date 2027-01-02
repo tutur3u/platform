@@ -53,6 +53,7 @@ const extraInputs = {
     'apps/desktop/app/src/shared/apps/logos.ts',
     'packages/ui/package.json',
     'packages/ui/src/sorbet-tokens.json',
+    'packages/utils/src/task-finished-lists.ts',
   ],
   'apps/tasks': [
     ...aliases,

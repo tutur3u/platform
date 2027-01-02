@@ -91,6 +91,7 @@ jobs:
     uses: ./.github/workflows/docs-seo-check.yaml
     permissions:
       actions: read
+      checks: read
       contents: read
       deployments: read
 

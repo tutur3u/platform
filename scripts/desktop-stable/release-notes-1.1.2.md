@@ -10,8 +10,6 @@ Mira chats like a messenger now, and answers everyday messages much sooner. Each
 
 The message box is new. Pick a model from one list you can search, your own on this Mac first. Add up to five files, and see what the model can use and who gets them before you send.
 
-Share a window or your screen in a Meet call. The others stay in view in a small window, and a toolbar at the top of the screen changes the share as you go. Sharing stops when the app locks. Needs macOS 13 or later.
-
 Add, edit and delete records in Lumen. Undo brings a deleted record back.
 
 Add, edit and delete saved memories in Lumen. You can undo a delete for a short time.
@@ -27,6 +25,10 @@ App Lock can wait up to 24 hours, or any time you type. It still locks at once w
 ## What is fixed
 
 “Show thinking and tool details” stays as you set it after a restart, an update or a change of account.
+
+The app only sends you to the download page when it really can’t install an update by itself.
+
+If you cancel when macOS asks for a password during an update, you can now choose Try again. Before, the app said that the new version hadn’t passed the safety check.
 
 ## Going back to 1.1.1
 
@@ -44,8 +46,6 @@ Mira giờ trò chuyện như một ứng dụng nhắn tin và trả lời các
 
 Ô nhập tin nhắn mới. Chọn mô hình trong một danh sách tìm kiếm được, các mô hình trên máy Mac này đứng trước. Thêm tối đa năm tệp và xem mô hình dùng được gì, ai nhận tệp trước khi gửi.
 
-Chia sẻ một cửa sổ hoặc màn hình trong cuộc gọi Meet. Bạn vẫn thấy mọi người trong một cửa sổ nhỏ, và có thể thay đổi việc chia sẻ bằng thanh công cụ ở đầu màn hình. Khi ứng dụng bị khóa, việc chia sẻ sẽ dừng. Cần macOS 13 trở lên.
-
 Thêm, sửa và xóa bản ghi trong Lumen. Nút Hoàn tác khôi phục bản ghi vừa xóa.
 
 Thêm, sửa và xóa ghi nhớ trong Lumen. Bạn có thể hoàn tác việc xóa trong thời gian ngắn.
@@ -61,6 +61,10 @@ Khóa ứng dụng có thể chờ tối đa 24 giờ, hoặc bất kỳ khoản
 ## Những gì đã sửa
 
 “Hiện chi tiết suy nghĩ và công cụ” giữ nguyên như bạn đã chọn sau khi khởi động lại, cập nhật hoặc đổi tài khoản.
+
+Ứng dụng chỉ đưa bạn đến trang tải xuống khi thật sự không thể tự cài bản cập nhật.
+
+Nếu bạn hủy khi macOS hỏi mật khẩu trong lúc cập nhật, giờ bạn có thể chọn Thử lại. Trước đây, ứng dụng báo rằng phiên bản mới không qua được bước kiểm tra an toàn.
 
 ## Quay lại bản 1.1.1
 

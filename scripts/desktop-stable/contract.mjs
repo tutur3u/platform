@@ -86,15 +86,36 @@ export const SUCCESSOR = { version: '1.1.99', build: '10199' };
  * the deletion of files may come later, and it is red then.
  */
 export const LIMITS = {
-  make: '2027-01-03T11:00:00Z',
-  try: '2027-01-03T13:00:00Z',
-  close: '2027-01-03T14:00:00Z',
+  make: '2027-01-04T11:00:00Z',
+  try: '2027-01-04T13:00:00Z',
+  close: '2027-01-04T14:00:00Z',
 };
 // The trial-only window ends before the successor expires.
 export const RECHECK_LIMITS = {
-  try: '2027-01-04T10:00:00Z',
-  close: '2027-01-04T11:00:00Z',
+  try: '2027-01-05T10:00:00Z',
+  close: '2027-01-05T11:00:00Z',
 };
+/** Each is tried on a fresh Mac, which updates while nobody uses it, or may not. */
+export const IDLE_CASES = ['draft', 'answer', 'clean', 'deleted'];
+/**
+ * People on this version whose first project is in Recently deleted, each way on
+ * a Mac of its own. `deleted-trial.mjs` says what each of them does.
+ */
+export const DELETED = {
+  from: '1.1.1',
+  ways: ['restart', 'quit', 'idle', 'reopen'],
+  /**
+   * How the app ends, and when somebody opens it again: so many ms after the end,
+   * as soon as the exchange is seen, and shortly before its last known time.
+   */
+  opening: { by: 'restart', moments: [1000, 'exchange', 'before'] },
+};
+/** Every Mac that puts the next version in the place of an installed one. */
+export const UPGRADES = [
+  ...Object.keys(OLDER),
+  RELEASE.version,
+  ...DELETED.ways.map((way) => `${DELETED.from}-${way}`),
+];
 /** The jobs that have to be green before there is a receipt. */
 export const CHECKS = [
   'admit',
@@ -166,9 +187,11 @@ export function requestFrom(env) {
   return part === 'successor' ? { ...request, ...SUCCESSOR } : request;
 }
 
-/** The version that a check of the update starts with. */
+/** The version that a check of the update starts with, and its `way` if it has one. */
 export function olderFrom(env) {
-  const version = env.UPDATE_FROM;
+  const given = env.UPDATE_FROM;
+  const way = DELETED.ways.find((one) => given === `${DELETED.from}-${one}`);
+  const version = way ? DELETED.from : given;
   if (version === RELEASE.version)
     return {
       ...RELEASE,
@@ -179,5 +202,9 @@ export function olderFrom(env) {
     };
   assert.ok(Object.hasOwn(OLDER, version ?? ''), 'Unknown older version');
   const older = { isNative: false, ...OLDER[version], isRelease: false };
-  return { ...older, list: older.isNative ? LISTS.release : LISTS.older };
+  return {
+    ...older,
+    ...(way && { way }),
+    list: older.isNative ? LISTS.release : LISTS.older,
+  };
 }

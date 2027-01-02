@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { parseHTML } from 'linkedom';
 import type { ReactNode } from 'react';
-import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { type Stage, stepsOf, usedFor } from '../../src/shared/lumen-activity';
 import '../src/ui/components/markdown-renderer';
 import { I18nProvider } from '../src/ui/i18n';
 import { askedAt, sentOf, TimeOfDay } from '../src/ui/routes/chat/bubbles';
 import { Message, Unfinished } from '../src/ui/routes/chat/messages';
+import { lateMarkup } from './late-markup';
 
 const before = {
   document: globalThis.document,
@@ -27,12 +27,9 @@ afterAll(() => {
 });
 
 async function shown(part: ReactNode) {
-  const page = <I18nProvider>{part}</I18nProvider>;
-  await (
-    await renderToReadableStream(page)
-  ).allReady;
+  const markup = await lateMarkup(<I18nProvider>{part}</I18nProvider>);
   return parseHTML(
-    `<!doctype html><html><head></head><body>${renderToStaticMarkup(page)}</body></html>`
+    `<!doctype html><html><head></head><body>${markup}</body></html>`
   ).document;
 }
 const far = (more: object = {}) => ({

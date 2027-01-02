@@ -1,5 +1,8 @@
 import { TOP_ROOM } from './window-top.ts';
 
+/** See `top-room.ts`. */
+const ROOM = `var(--top-room, ${TOP_ROOM}px)`;
+
 /**
  * The look of the app's sidebar. Its colours, font and size come from the
  * theme, under the names that the shared design uses. All lengths are in rem,
@@ -15,8 +18,8 @@ export const BAR_STYLE = `
 :root[data-folded=yes] .more { display: none !important; }
 body { margin: 0; height: 100vh; background: var(--side-picture, none) var(--sidebar-background); color: var(--sidebar-foreground); font: 500 .75rem/1rem var(--font), system-ui; user-select: none; -webkit-user-select: none; cursor: default; }
 nav { height: 100%; padding: 0 .75rem .75rem; display: flex; flex-direction: column; gap: .5rem; border-right: 1px solid var(--sidebar-border); }
-/* The traffic lights and the drag edge reserve physical pixels at every text size. */
-.strip { flex: none; display: flex; align-items: center; height: ${TOP_ROOM}px; justify-content: flex-end; margin: 0 -.75rem -.5rem; padding: 0 .75rem 0 80px; app-region: drag; }
+/* The traffic lights and the drag edge reserve physical pixels at every text size and zoom. */
+.strip { flex: none; display: flex; align-items: center; height: ${ROOM}; justify-content: flex-end; margin: 0 -.75rem -.5rem; padding: 0 .75rem 0 80px; app-region: drag; }
 .strip button { app-region: no-drag; }
 button:enabled:not([aria-disabled=true]) { cursor: var(--control-cursor, pointer); }
 button { all: unset; flex: none; display: flex; align-items: center; border-radius: .5rem; }
@@ -63,11 +66,11 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 .member b { flex: none; min-width: 2rem; padding: 0 .375rem; border-radius: .5rem; background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); font-size: .75rem; text-align: center; }
 .member b:empty { visibility: hidden; }
 :root[data-folded=yes] nav { padding-inline: 4px; border-right-color: transparent; }
-:root[data-folded=yes] nav::after { content: ''; position: fixed; inset: ${TOP_ROOM}px 0 0 auto; border-right: 1px solid var(--sidebar-border); pointer-events: none; }
-:root[data-folded=yes] .strip::before { content: ''; position: fixed; inset: 0 0 auto; height: ${TOP_ROOM}px; background: var(--background); box-shadow: inset 0 -1px var(--border); pointer-events: none; }
+:root[data-folded=yes] nav::after { content: ''; position: fixed; inset: ${ROOM} 0 0 auto; border-right: 1px solid var(--sidebar-border); pointer-events: none; }
+:root[data-folded=yes] .strip::before { content: ''; position: fixed; inset: 0 0 auto; height: ${ROOM}; background: var(--background); box-shadow: inset 0 calc(-1 * var(--top-line, 1px)) var(--border); pointer-events: none; }
 /* The recovery button sits below the Mac controls if the title view fails. */
 :root[data-folded=yes] .strip { margin-inline: -4px; justify-content: center; padding: 0; }
-:root[data-folded=yes]:not([data-outside=yes]) .strip { height: ${TOP_ROOM + 40}px; padding-top: ${TOP_ROOM}px; }
+:root[data-folded=yes]:not([data-outside=yes]) .strip { height: calc(${ROOM} + 40px); padding-top: ${ROOM}; }
 /* Only the visible control belongs in keyboard and accessibility navigation. */
 :root[data-folded=yes][data-outside=yes] .fold { visibility: hidden; pointer-events: none; }
 :root[data-folded=yes] .search svg { width: 1.25rem; height: 1.25rem; }

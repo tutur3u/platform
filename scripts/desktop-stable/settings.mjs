@@ -12,12 +12,16 @@ const pages = [
   ['Chat display', '^Show thinking and tool details$'],
 ];
 
-// An earlier successful read can leave content beside an error.
-const failure = [
-  'This page stopped working',
-  'The list of your keys can’t be read',
-  'Tuturuuu couldn’t open the local data',
-].join('|');
+// An earlier successful read can leave content beside an error. Versions 1.1.0
+// and 1.1.1 have other words for an engine that did not start.
+const failureOf = (shown) =>
+  [
+    'This page stopped working',
+    'The list of your keys can’t be read',
+    shown === EARLIER_PAGES
+      ? 'Tuturuuu couldn’t open the local data'
+      : 'AI isn’t ready yet. Please try again.',
+  ].join('|');
 
 /** What versions 1.1.0 and 1.1.1 show. The first page is that of the keys. */
 export const EARLIER_PAGES = pages;
@@ -51,7 +55,7 @@ export async function settingsFirst(
   for (const [name, content] of shown) {
     press(started.hands('press', '^' + name + '$'), 'Open ' + name);
     if (content === null) continue;
-    const loaded = () => started.hasOnly(content, failure);
+    const loaded = () => started.hasOnly(content, failureOf(shown));
     if (name === keys)
       check(
         await engineReady(120),

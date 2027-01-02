@@ -59,7 +59,7 @@ export function contactsInSide(
                 id,
                 text: plain(name) || t('contacts.new'),
                 line: plain(line) || undefined,
-                letters: letters || undefined,
+                initials: letters || undefined,
                 icon: letters ? undefined : ('people' as const),
               };
             }),

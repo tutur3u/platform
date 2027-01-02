@@ -264,6 +264,8 @@ test('no other file reaches for the store of an account', () => {
   /** Stores of the app's own pages, which hold no sign-in. */
   const OWN = [
     'main/key-window/sheet.ts',
+    // One in memory for each try to sign in, gone with that try.
+    'main/native-login/panel.ts',
     'main/pages/closed-session.ts',
     'main/profile/picture.ts',
     'main/this-mac/view.ts',
@@ -282,6 +284,10 @@ test('no other file reaches for the store of an account', () => {
     if (file !== ACTIVE && !OWN.includes(file))
       assert.doesNotMatch(text, /fromPartition/, file);
   }
+  const login = readFileSync(join(root, 'main/native-login/panel.ts'), 'utf8');
+  assert.deepEqual(login.match(/fromPartition\(.*/g), [
+    'fromPartition(`login-attempt-${randomUUID()}`, {',
+  ]);
   const page = readFileSync(join(root, 'main/web-page.ts'), 'utf8');
   assert.match(page, /partition: account\.partition,/);
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');

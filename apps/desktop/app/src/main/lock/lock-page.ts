@@ -3,7 +3,7 @@ import { WebContentsView } from 'electron';
 import { appLocale } from '../language.ts';
 import { languageOf } from '../strings.ts';
 import { ownColour } from '../theme/theme.ts';
-import { MARK } from '../this-mac/welcome.ts';
+import { MARK } from '../../shared/mark.ts';
 import { DRAG_EDGE } from '../window-top.ts';
 import { lockText } from './text.ts';
 

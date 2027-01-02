@@ -3,10 +3,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -305,6 +308,130 @@ test('the gate also runs when it is started through a link', (t) => {
   });
   assert.equal(run.status, 1);
   assert.match(run.stdout, /^::error::.*cannot land directly/mu);
+});
+
+const { readWorkflow } = createRequire(import.meta.url)(
+  './workflow-yaml-test-helper'
+);
+const stepOf = () =>
+  readWorkflow('ci-plan.yaml', { raw: true }).jobs.plan.steps.find(
+    (step) => step.id === 'workflow_proof'
+  );
+
+test('the plan runs the gate of the base, never the one of the candidate', (t) => {
+  const r = repository(t);
+  const files = {};
+  for (const name of ['gate', 'rules']) {
+    const path = `scripts/ci/queue-workflow-${name}.mjs`;
+    files[path] = readFileSync(
+      new URL(`../../${path}`, import.meta.url),
+      'utf8'
+    );
+  }
+  r.base = r.commit('gate', files);
+  const other = { 'scripts/ci/x.js': 'b' };
+  const open = { 'scripts/ci/queue-workflow-gate.mjs': 'process.exit(0)' };
+  const run = (env, head = env.HEAD) => {
+    r.git('checkout', '-q', '--detach', head);
+    const temp = mkdtempSync(join(tmpdir(), 'queue-gate-run-'));
+    t.after(() => rmSync(temp, { recursive: true }));
+    const offline =
+      'globalThis.fetch = async () => new Response("", { status: 503 })';
+    const done = spawnSync('bash', ['-c', stepOf().run], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        BASE: '',
+        NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(offline)}`,
+        RUNNER_TEMP: temp,
+        ...env,
+      },
+    });
+    return [done.status, done.stdout];
+  };
+  const landing = { EVENT_NAME: 'push' };
+  assert.equal(run({ ...queued(r, [6, other]), ...landing })[0], 0);
+  assert.equal(run(queued(r, [6, other]))[0], 0);
+  for (const change of [{ [TEST]: 'b' }, open]) {
+    const [status, output] = run({ ...queued(r, [7, change]), ...landing });
+    assert.equal(status, 1);
+    assert.match(output, /^::error::.* cannot land directly/mu);
+    // Without an answer from GitHub, nothing counts as proven.
+    const queue = run(queued(r, [7, change]));
+    assert.equal(queue[0], 1);
+    assert.match(queue[1], /^::error::GitHub answered 503/mu);
+  }
+
+  // A pull request is a merge commit. Its first parent is the base.
+  r.git('checkout', '-q', '--detach', r.base);
+  const pull = r.commit('work', open);
+  r.git('checkout', '-q', '--detach', r.base);
+  r.git('merge', '-q', '--no-ff', '-m', 'merge', pull);
+  const merged = r.git('rev-parse', 'HEAD');
+  const request = {
+    EVENT_NAME: 'pull_request',
+    HEAD: merged,
+    PULL_REQUEST: '7',
+    PULL_HEAD: pull,
+  };
+  assert.match(run(request)[1], /GitHub answered 503/u);
+  // Another checkout than the requested commit.
+  assert.equal(run({ ...queued(r, [6, other]), ...landing }, r.base)[0], 1);
+});
+
+test('the plan asks for the proof wherever a verdict can turn green', () => {
+  const step = stepOf();
+  assert.equal(step['continue-on-error'], undefined);
+  const decide = (event, ref, selector, checkout) =>
+    Function(
+      'github',
+      'inputs',
+      'steps',
+      'startsWith',
+      `return ${step.if}`
+    )(
+      { event_name: event, ref },
+      { selector },
+      { verify_checkout: { outcome: checkout } },
+      (text, start) => text.startsWith(start)
+    );
+  const main = 'refs/heads/main';
+  const land = 'refs/heads/land/a-b';
+  for (const selector of ['test', 'typecheck'])
+    for (const checkout of ['success', 'failure']) {
+      assert.equal(decide('merge_group', 'x', selector, checkout), true);
+      assert.equal(decide('push', land, selector, checkout), true);
+      assert.equal(decide('push', main, selector, checkout), false);
+      assert.equal(
+        decide('pull_request', 'x', selector, checkout),
+        checkout === 'success'
+      );
+    }
+  assert.equal(decide('merge_group', 'x', 'lint', 'success'), false);
+  for (const name of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
+    const { jobs } = readWorkflow(name, { raw: true });
+    assert.ok(jobs['queue-verdict'].needs.includes('plan'));
+    assert.match(
+      JSON.stringify(jobs['queue-verdict'].steps),
+      /needs\.plan\.result == 'success' &&/u
+    );
+  }
+  // GitHub refuses to start a caller that grants less than the plan asks for.
+  const workflows = fileURLToPath(
+    new URL('../../.github/workflows/', import.meta.url)
+  );
+  const callers = readdirSync(workflows).filter((name) =>
+    readFileSync(join(workflows, name), 'utf8').includes(
+      'uses: ./.github/workflows/ci-plan.yaml'
+    )
+  );
+  assert.equal(callers.length, 4);
+  for (const name of ['ci-plan.yaml', ...callers])
+    assert.deepEqual(readWorkflow(name, { raw: true }).jobs.plan.permissions, {
+      actions: 'read',
+      checks: 'read',
+      contents: 'read',
+    });
 });
 
 test('an unfinished proof is awaited, a failed or repeated one is not', async (t) => {

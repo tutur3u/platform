@@ -15,6 +15,7 @@ import {
 import { en, vi } from '../src/ui/app/texts/vision';
 import { I18nProvider } from '../src/ui/i18n';
 import { Saver } from '../src/ui/office/saver';
+import { quiet } from './quiet';
 
 // The pages find their place in the address, and that file reads the address of its document when it is loaded.
 Object.defineProperty(globalThis, 'location', {
@@ -83,7 +84,7 @@ afterAll(() => {
     else Reflect.deleteProperty(globalThis, name);
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const settle = () => quiet(document);
 let root: Root | undefined;
 async function show(page: ReactNode) {
   const { createRoot } = await import('react-dom/client');

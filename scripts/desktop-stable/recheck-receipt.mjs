@@ -43,6 +43,7 @@ export function repeatReceipt(env, { value, results }) {
       draft: JSON.parse(env.DRAFT_FINDINGS),
       answer,
       clean: JSON.parse(env.CLEAN_FINDINGS),
+      deleted: JSON.parse(env.DELETED_FINDINGS),
     }),
   };
 }

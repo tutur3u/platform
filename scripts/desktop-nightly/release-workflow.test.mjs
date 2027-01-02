@@ -24,7 +24,6 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     const condition = job.match(/^ {4}if: (.+)$/mu)[1];
     assert.ok(condition.includes("github.event_name == 'workflow_dispatch'"));
     assert.ok(!condition.includes('||'));
-    assert.ok(condition.includes('&& !inputs.withdraw_owner &&'));
     assert.match(condition, /^inputs\.canary != true && /u);
     assert.match(condition, /github\.repository == 'tutur3u\/platform'/u);
     assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
@@ -41,9 +40,9 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     ...Array(3).fill('    runs-on: ${{ inputs.runner }}'),
     '    runs-on: ubuntu-latest',
     ...Array(2).fill('    runs-on: macos-15'),
-    ...Array(2).fill('    runs-on: ubuntu-latest'),
+    '    runs-on: ubuntu-latest',
   ]);
-  assert.equal(workflow.match(/permissions:/gu).length, 5);
+  assert.equal(workflow.match(/permissions:/gu).length, 4);
   assert.match(
     workflow,
     /canary-admission:\n    if: [^\n]+\n    permissions:\n      contents: read\n      actions: read\n      deployments: read\n    outputs:/u

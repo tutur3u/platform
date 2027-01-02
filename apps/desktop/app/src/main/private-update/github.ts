@@ -107,6 +107,8 @@ Timeout.timeout(mode == 'chunks' ? 480 : 35) do
         total = Integer(size)
         raise unless total.between?(1, 512 * 1024 * 1024)
         chunk = 64 * 1024 * 1024
+        # Only for the progress: the app reads the sizes of the files in there.
+        File.write(File.join(dest, 'place'), private_dir)
         ((total + chunk - 1) / chunk).times do |i|
           blob.call(hash + '/' + i.to_s, i.to_s, [chunk, total - i * chunk].min)
         end

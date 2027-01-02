@@ -118,6 +118,7 @@ export const OUTSIDE_FILES = new Set([
   'apps/mobile/pubspec.yaml',
   // The colours of the app, shared with the web.
   'packages/ui/src/sorbet-tokens.json',
+  'packages/utils/src/task-finished-lists.ts',
   'packages/utils/src/email/reviewer-domain.mjs',
   'packages/utils/src/release-note-policy-core.cjs',
   'packages/utils/src/release-note-policy.json',

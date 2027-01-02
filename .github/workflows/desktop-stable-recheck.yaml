@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2']
+        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2', '1.1.1-restart', '1.1.1-quit', '1.1.1-idle', '1.1.1-reopen']
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -224,7 +224,7 @@ jobs:
           mkdir "$RUNNER_TEMP/older"
           curl -qfsS --proto '=https' --retry 2 --max-time 300 \
             -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
-            "https://tuturuuu.com/desktop/download/$UPDATE_FROM/Tuturuuu-macos-arm64.zip"
+            "https://tuturuuu.com/desktop/download/${UPDATE_FROM%-*}/Tuturuuu-macos-arm64.zip"
       - name: Build the helper that reads and presses
         run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
       - name: Read the signed files
@@ -241,6 +241,7 @@ jobs:
         timeout-minutes: 2
         run: node tools/scripts/desktop-stable/address.mjs down
       - name: Start without a network
+        if: ${{ !contains(matrix.from, '-') }}
         timeout-minutes: 7
         env:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
@@ -251,7 +252,7 @@ jobs:
         timeout-minutes: 3
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
       - name: Go back to the public version
-        if: matrix.from != '1.1.2'
+        if: matrix.from != '1.1.2' && !contains(matrix.from, '-')
         timeout-minutes: 18
         env:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
@@ -283,7 +284,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [draft, answer, clean]
+        scenario: [draft, answer, clean, deleted]
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -297,6 +298,7 @@ jobs:
       draft: ${{ steps.trial.outputs.draft }}
       answer: ${{ steps.trial.outputs.answer }}
       clean: ${{ steps.trial.outputs.clean }}
+      deleted: ${{ steps.trial.outputs.deleted }}
     steps:
       # Decides from the commit that started the run, never from an input.
       - name: Read the gate from main
@@ -422,7 +424,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Require all three idle cases
+      - name: Require every idle case
         env:
           IDLE_RESULT: ${{ needs.idle.result }}
         run: test "$IDLE_RESULT" = success
@@ -433,6 +435,7 @@ jobs:
           DRAFT_FINDINGS: ${{ needs.idle.outputs.draft }}
           ANSWER_FINDINGS: ${{ needs.idle.outputs.answer }}
           CLEAN_FINDINGS: ${{ needs.idle.outputs.clean }}
+          DELETED_FINDINGS: ${{ needs.idle.outputs.deleted }}
         run: node main/scripts/desktop-stable/recheck-receipt.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

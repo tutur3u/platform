@@ -1,4 +1,5 @@
 // Usage: use.mjs check | upgrade | offline | back, on a hosted Mac only.
+// A `way` behind the version goes to deleted-trial.mjs instead of `upgrade`.
 // `check` reads the signed files. `upgrade` installs the version UPDATE_FROM,
 // uses it as a person does and puts the next one in its place. Version 1.0.0 is
 // replaced from the disk image, because that is how people get the release. The
@@ -42,7 +43,8 @@ import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
 import { planDesktop } from '../lumen-packs/desktop.stable.mjs';
 import { asked, traced, up } from './address.mjs';
 import { dragFrom, openDragged } from './by-hand.mjs';
-import { olderFrom, PUBLIC, requestFrom } from './contract.mjs';
+import { DELETED, olderFrom, PUBLIC, requestFrom } from './contract.mjs';
+import { deletedTrial } from './deleted-trial.mjs';
 import { engine } from './engine.mjs';
 import { inspectRelease, sha256 } from './inspect.mjs';
 import { checkApp, readApp } from './licence-check.mjs';
@@ -318,6 +320,17 @@ async function replaceByHand(old, entries) {
 }
 
 async function upgrade() {
+  if (from.way)
+    return deletedTrial(from.way, {
+      from: {
+        version: from.version,
+        app: join(temp, 'older-app', `${PRODUCT}.app`),
+        words: OLDER,
+      },
+      to: { version: request.version, app: candidate, words: NEWER },
+      release: [request.version, paths[part], from.list],
+      opening: DELETED.opening,
+    });
   let started;
   let entries;
   await step(`install ${from.version}`, async () => {
