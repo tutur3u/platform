@@ -40,7 +40,7 @@ export const enConnected = {
   connectedSignOutBody:
     'Your session on this phone ends. Entries kept from the previous version stay.',
   connectedSignOutLoses:
-    'This phone still keeps {items}, and could not save it. Signing out deletes it.',
+    'This phone still keeps {items}. Not everything could be saved, and signing out deletes what is not.',
   connectedSignOutSending: 'Saving what only this phone has…',
   connectedSignOutUnknown:
     'This phone cannot tell whether everything is saved. Signing out deletes what is not.',
