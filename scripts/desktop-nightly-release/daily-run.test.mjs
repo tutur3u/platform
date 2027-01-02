@@ -240,6 +240,9 @@ test('the checks stop while Stable uses their environment', async () => {
   // Also alone, and never again with an old answer.
   for (const id of ['chat', 'share'])
     looksFirst(jobOf(workflow(`desktop-nightly-${id}.yaml`), id));
+  looksFirst(jobOf(signing, 'verify'));
+  // And before anything is built, without that environment.
+  assert.match(jobOf(signing, 'admit'), /check-room\.mjs runs\n/u);
 
   const github = (runs, name = OTHERS[0]) => {
     return async (path) => {

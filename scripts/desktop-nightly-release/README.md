@@ -50,7 +50,10 @@ It refuses every run until `policy.json` holds both engine checksums and
    ```
 
 3. Start the workflow on main with the commit and the build number. A number
-   works once, also after a failure. The next try takes the next number.
+   works once, also after a failure. The next try takes the next number. It stops
+   at once while Stable is checked or published, because its last job reads the app
+   back in the environment of Stable's checks. That job looks again, so a Stable
+   check that starts meanwhile costs this build.
 4. The run ends with one encrypted file, `Nightly.zip.age`. It holds a tar with
    `Nightly.zip` and `Nightly.dmg`, both notarized. The run prints the checksums
    of the zip and of the encrypted file.
