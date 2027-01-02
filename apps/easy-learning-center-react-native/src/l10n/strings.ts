@@ -207,6 +207,12 @@ const en = {
   noticeInvoices: '{count} new invoices',
   noticeInvoicesUpdated: '{count} invoices updated',
   announcement: 'Message from the center',
+  image: 'Image',
+  video: 'Video',
+  openImage: 'Open the image full screen',
+  playVideo: 'Play the video',
+  imageMissing: 'This image cannot be shown right now.',
+  videoMissing: 'This video cannot be shown right now.',
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -421,6 +427,12 @@ const vi: Record<StringKey, string> = {
   noticeInvoices: '{count} hóa đơn mới',
   noticeInvoicesUpdated: '{count} hóa đơn được cập nhật',
   announcement: 'Tin nhắn từ trung tâm',
+  image: 'Hình ảnh',
+  video: 'Video',
+  openImage: 'Mở hình ảnh toàn màn hình',
+  playVideo: 'Phát video',
+  imageMissing: 'Hiện chưa xem được hình ảnh này.',
+  videoMissing: 'Hiện chưa xem được video này.',
 };
 
 export const strings = { en, vi } satisfies Record<

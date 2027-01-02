@@ -20,6 +20,33 @@ vi.mock('./class-portal', () => ({
     </button>
   ),
 }));
+// message-body-editor.test.tsx covers the real one, which jsdom cannot type in.
+vi.mock('./message-body-editor', () => ({
+  MessageBodyEditor: ({
+    body,
+    labelledBy,
+    onChange,
+  }: {
+    body: string;
+    labelledBy: string;
+    onChange: (words: object) => void;
+  }) => (
+    <textarea
+      aria-labelledby={labelledBy}
+      defaultValue={body}
+      onChange={({ target }) =>
+        onChange(
+          target.value.startsWith('{')
+            ? { body: 'Look', content: JSON.parse(target.value) }
+            : { body: target.value, content: null }
+        )
+      }
+    />
+  ),
+}));
+vi.mock('@tuturuuu/internal-api/storage', () => ({
+  uploadFileWithSignedUrl: vi.fn(),
+}));
 vi.mock('@tuturuuu/ui/tabs', async () => {
   const { createContext, useContext } = await import('react');
   const Tab = createContext({ value: '', set: (_: string) => {} });
@@ -319,6 +346,52 @@ describe('messages to parents', () => {
         expect.objectContaining({ revision: 3, title: 'Trip' }),
       ],
     ]);
+  });
+
+  it('sends formatted text and files, and shows them before sending', async () => {
+    const file = uuid(40);
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Look' }],
+        },
+        {
+          type: 'media',
+          attrs: { mediaId: file, kind: 'image', width: 8, height: 6 },
+        },
+      ],
+    };
+    answers[`GET /media?ids=${file}`] = () => ({
+      media: [{ id: file, url: 'https://files.example.test/a' }],
+    });
+    answers['POST '] = () => ({ id: uuid(30), recipients: 2 });
+    await start('Holiday');
+    await screen.findByText(goes(2));
+    type('messages.body', JSON.stringify(content));
+    // Not before the file is there.
+    expect(button('messages.send').disabled).toBe(true);
+    await waitFor(() => expect(button('messages.send').disabled).toBe(false));
+    press('messages.send');
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByRole('heading', { name: 'Look' })).toBeTruthy();
+    expect(
+      dialog.getByRole('img', { name: 'messages.media.image' })
+    ).toHaveAttribute('src', 'https://files.example.test/a');
+    fireEvent.click(dialog.getByRole('button', { name: 'messages.send' }));
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    expect(calls()[0]?.[1]).toMatchObject({ body: 'Look', content });
+  });
+
+  it('keeps a message that is too long from being saved', async () => {
+    await start('messages.new');
+    type('messages.body', 'a'.repeat(2001));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'messages.too_long:{"count":2001,"limit":2000}'
+    );
+    expect(button('messages.save').disabled).toBe(true);
   });
 
   it('sends a sent message to more parents, and only to them', async () => {

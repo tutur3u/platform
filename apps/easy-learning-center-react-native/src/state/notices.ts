@@ -1,20 +1,29 @@
-import type { Notice } from '../data/notices';
+import { type Message, plainBlocks } from '../data/message';
+import type { AnnouncementNotice, Notice } from '../data/notices';
 import { ApiError, type ApiFailure, type ParentApi } from '../data/parent-api';
 import type { Language } from '../l10n/strings';
 import type { PushClient, PushPermission } from '../push/push-client';
 import type { LoadStatus } from './parent-controller';
 import { Store } from './store';
 
+/** The message on screen. Without one or a failure it is still loading. */
+export type OpenedMessage = {
+  notice: AnnouncementNotice;
+  message: Message | null;
+  failure: ApiFailure | null;
+};
+
 export type NoticesState = {
   notices: Notice[];
   status: LoadStatus;
   failure: ApiFailure | null;
   push: PushPermission;
+  opened: OpenedMessage | null;
 };
 
 export type NoticeApi = Pick<
   ParentApi,
-  'notices' | 'markNoticesRead' | 'saveDevice' | 'removeDevice'
+  'notices' | 'message' | 'markNoticesRead' | 'saveDevice' | 'removeDevice'
 >;
 
 const empty: NoticesState = {
@@ -22,10 +31,18 @@ const empty: NoticesState = {
   status: 'idle',
   failure: null,
   push: 'unavailable',
+  opened: null,
 };
 
 export const unreadCount = ({ notices }: NoticesState): number =>
   notices.filter(({ read }) => !read).length;
+
+const plainMessage = (notice: AnnouncementNotice): Message => ({
+  id: notice.id,
+  createdAt: notice.createdAt,
+  title: notice.title,
+  blocks: plainBlocks(notice.body),
+});
 
 /** How long a sign-out waits for the phone to say where its alerts go. */
 const ASK_MS = 500;
@@ -134,6 +151,43 @@ export class Notices extends Store<NoticesState> {
     await this.api
       .markNoticesRead(unread.map(({ id }) => id))
       .catch(() => undefined);
+  };
+
+  readonly openMessage = async (notice: AnnouncementNotice): Promise<void> => {
+    void this.markRead([notice.id]);
+    this.patch({
+      opened: {
+        notice,
+        message: notice.rich ? null : plainMessage(notice),
+        failure: null,
+      },
+    });
+    await this.reloadMessage();
+  };
+
+  readonly closeMessage = (): void => this.patch({ opened: null });
+
+  /** Also gives its files new links, which work for a limited time. */
+  readonly reloadMessage = async (): Promise<void> => {
+    const { opened } = this.getSnapshot();
+    if (!opened?.notice.rich) return;
+    const { notice } = opened;
+    if (opened.failure) this.patch({ opened: { ...opened, failure: null } });
+    const show = (change: Partial<OpenedMessage>) => {
+      const now = this.getSnapshot().opened;
+      // The parent may have left it, or opened another, in the meantime.
+      if (now?.notice === notice) this.patch({ opened: { ...now, ...change } });
+    };
+    try {
+      show({ message: await this.api.message(notice.id), failure: null });
+    } catch (error) {
+      if (this.disposed) return;
+      const failure = error instanceof ApiError ? error.failure : 'malformed';
+      if (failure === 'unauthenticated') await this.onSessionLost();
+      // Withdrawn since the list was read: its words are already on the phone.
+      else if (failure === 'notFound') show({ message: plainMessage(notice) });
+      else show({ failure });
+    }
   };
 
   readonly markAllRead = (): Promise<void> =>

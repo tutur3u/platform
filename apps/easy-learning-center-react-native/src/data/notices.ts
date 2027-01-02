@@ -29,7 +29,10 @@ export type AnnouncementNotice = {
   read: boolean;
   kind: 'announcement';
   title: string;
+  /** The words without formatting. */
   body: string;
+  /** The message has formatting, pictures or videos to ask for. */
+  rich: boolean;
 };
 export type Notice = ItemNotice | AnnouncementNotice;
 
@@ -52,6 +55,8 @@ function parseNotice(json: Json): Notice | null {
       kind,
       title: requireString(json, 'title'),
       body: requireString(json, 'body'),
+      // Only formatted messages say so.
+      rich: json.rich === true,
     };
   }
   // A kind added later must not hide the notices this version knows.

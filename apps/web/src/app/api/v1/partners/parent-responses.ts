@@ -5,6 +5,7 @@ export type PortalParams = {
   childId?: string;
   reportId?: string;
   invoiceId?: string;
+  noticeId?: string;
 };
 
 /** The verified parent and the center `parentRoute` chose for the account. */

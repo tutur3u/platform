@@ -95,11 +95,13 @@ export function ConfirmDialog({
 
 /** Asks what to do with the unsaved changes of a draft before leaving it. */
 export function LeaveDialog({
+  canSave = true,
   onClose,
   onDiscard,
   onSave,
   pending,
 }: {
+  canSave?: boolean;
   onClose: () => void;
   onDiscard: () => void;
   onSave: () => void;
@@ -117,7 +119,7 @@ export function LeaveDialog({
           <Button disabled={pending} onClick={onDiscard} variant="ghost">
             {t('messages.discard')}
           </Button>
-          <Button disabled={pending} onClick={onSave}>
+          <Button disabled={pending || !canSave} onClick={onSave}>
             {t(pending ? 'messages.saving' : 'messages.save')}
           </Button>
         </DialogFooter>

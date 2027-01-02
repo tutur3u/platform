@@ -38,6 +38,8 @@ const notices = z.strictObject({
           kind: z.literal('announcement'),
           title: z.string().min(1),
           body: z.string().min(1),
+          /** Has formatted text, images or videos to read in full. */
+          rich: z.literal(true).optional(),
         }),
       ])
     )

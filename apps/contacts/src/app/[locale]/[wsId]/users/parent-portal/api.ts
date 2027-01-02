@@ -431,6 +431,11 @@ export function isDraftLimitError(error: unknown) {
   return errorInfo(error).code === 'draft_limit';
 }
 
+/** The workspace has no room left for another file. */
+export function isStorageFullError(error: unknown) {
+  return errorInfo(error).code === 'storage_full';
+}
+
 /** No verified guardian account can receive a message now. */
 export function isNoRecipientsError(error: unknown) {
   return errorInfo(error).code === 'no_recipients';

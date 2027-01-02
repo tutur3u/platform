@@ -6,6 +6,7 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { getRequestBearerToken } from '@/lib/auth/mobile-client-credential';
+import { readMessage } from './parent-message';
 import {
   listNotices,
   markNoticesRead,
@@ -306,6 +307,7 @@ export const getEasyReport = parentPortalGet('report');
 export const getEasyInvoice = parentPortalGet('invoice');
 
 export const listEasyNotices = parentRoute(listNotices);
+export const getEasyMessage = parentRoute(readMessage);
 export const markEasyNoticesRead = parentRoute(markNoticesRead, {
   appWrite: true,
 });

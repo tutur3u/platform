@@ -396,6 +396,25 @@ there, and messages from staff.
   with access to the page sees and edits the same drafts, at most 200 per
   workspace. A draft that someone else changed, sent or deleted since it was
   opened is neither overwritten nor sent.
+- **Formatting:** bold, italic, underline, one heading size, bulleted and numbered
+  lists, and links to web, mail and phone addresses. The server refuses anything
+  else. The app shows a message in its own fonts and colors.
+- **Pictures and videos** stand between the words, where staff put them. One message
+  holds up to 10 images of 10 MB (JPEG, PNG, WebP or GIF), one uploaded video of
+  100 MB (MP4 or MOV) and five YouTube videos. Text is limited to 2,000 characters.
+  The browser makes large photos smaller and removes their camera data before
+  upload. A YouTube player loads only after the parent taps it.
+- **Where the files are:** in the workspace's storage under
+  `.tuturuuu/parent-messages/`, which Drive does not show. Parents and staff get links
+  that work for an hour. Uploads that no message or draft has used for two days are
+  deleted at a later upload. The storage project's own file size limit also applies; the local one is
+  50 MiB.
+- **Opening a message:** a tap on a message opens it on its own page in the app,
+  with images that open full screen. The list shows its first lines. An app
+  version without this page shows the text, with `[Hình ảnh]` and `[Video]` where
+  the files are. The app reads the page from
+  `GET /api/v1/partners/easy/parent/notifications/{noticeId}`, which answers 404
+  for a message that parent cannot see.
 - **Who gets it:** all parents, classes, single parents or a mix. A parent gets a
   message once, however many children or classes match. Classes and **All
   parents** are looked up when the message is sent, not when the draft is saved.
@@ -420,6 +439,11 @@ there, and messages from staff.
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-notices.sql`,
 `apps/database/supabase/tests/partner-parent-messages.sql`,
+`apps/database/supabase/tests/partner-parent-rich-messages.sql`,
+`packages/users-core/src/lib/message-content.test.ts`,
+`apps/web/src/app/api/v1/partners/parent-message.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-message-media.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/message-body-editor.test.tsx`,
 `apps/web/src/app/api/v1/partners/parent-notices.test.ts`,
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-announcements.test.ts`,
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/announcements.test.tsx`,

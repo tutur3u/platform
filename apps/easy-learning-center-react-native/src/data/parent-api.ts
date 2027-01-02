@@ -7,6 +7,7 @@ import {
   parseChildDetail,
   parseChildren,
 } from './models';
+import { type Message, parseMessage } from './message';
 import { type Notice, parseNotices } from './notices';
 import {
   parseReport,
@@ -176,6 +177,16 @@ export class ParentApi {
   /** What the center shared or announced, newest first. */
   notices(): Promise<Notice[]> {
     return this.get(NOTICES_PATH, parseNotices);
+  }
+
+  /** One message with its formatting and links to its files. */
+  async message(noticeId: string): Promise<Message> {
+    if (!uuid.test(noticeId)) throw new ApiError('invalidRequest');
+    const message = await this.get(`${NOTICES_PATH}/${noticeId}`, parseMessage);
+    if (message.id.toLowerCase() !== noticeId.toLowerCase()) {
+      throw new ApiError('malformed');
+    }
+    return message;
   }
 
   markNoticesRead(ids: string[]): Promise<void> {

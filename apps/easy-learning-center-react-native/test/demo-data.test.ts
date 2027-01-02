@@ -1,10 +1,12 @@
 import { parseInvoiceDetails } from '../src/data/invoices';
 import { parseChildDetail } from '../src/data/models';
+import { parseMessage } from '../src/data/message';
 import { parseNotices } from '../src/data/notices';
 import { parseReport, parseReports } from '../src/data/reports';
 import {
   demoDetail,
   demoInvoice,
+  demoMessage,
   demoNotices,
   demoRecords,
   demoReports,
@@ -44,5 +46,6 @@ describe.each(['en', 'vi'] as const)('%s demo family', (language) => {
 
   test('every notice parses', () => {
     expect(parseNotices(demoNotices(language))).toHaveLength(4);
+    expect(parseMessage(demoMessage(language)).blocks).toHaveLength(3);
   });
 });

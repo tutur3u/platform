@@ -49,6 +49,8 @@ const copy = {
     address: '1 Sample Street',
     holiday: 'Holiday',
     closed: 'The center is closed on Friday.',
+    before: 'Before the holiday',
+    bring: ['Bring home the reading book', 'Finish Unit 3'],
   },
   vi: {
     reading: {
@@ -85,6 +87,8 @@ const copy = {
     address: 'Số 1 Đường Mẫu',
     holiday: 'Thông báo nghỉ lễ',
     closed: 'Kính gửi Quý phụ huynh, trung tâm nghỉ học vào thứ Sáu.',
+    before: 'Trước kỳ nghỉ',
+    bring: ['Con mang sách đọc về nhà', 'Con làm xong Unit 3'],
   },
 } satisfies Record<Language, object>;
 
@@ -287,6 +291,49 @@ export function demoInvoice(id: string, language: Language) {
   };
 }
 
+const messageWords = (text: {
+  closed: string;
+  before: string;
+  bring: string[];
+}) =>
+  [text.closed, text.before, ...text.bring.map((item) => `• ${item}`)].join(
+    '\n'
+  );
+
+export function demoMessage(language: Language) {
+  const { text } = profile(childA, language);
+  const words = (value: string, bold = false) => [
+    { type: 'text', text: value, ...(bold && { marks: [{ type: 'bold' }] }) },
+  ];
+  return {
+    message: {
+      id: noticeIds.announcement,
+      createdAt: '2026-12-28T03:00:00Z',
+      title: text.holiday,
+      body: messageWords(text),
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: words(text.closed, true) },
+          {
+            type: 'heading',
+            attrs: { level: 2 },
+            content: words(text.before),
+          },
+          {
+            type: 'bulletList',
+            content: text.bring.map((item) => ({
+              type: 'listItem',
+              content: [{ type: 'paragraph', content: words(item) }],
+            })),
+          },
+        ],
+      },
+      media: [],
+    },
+  };
+}
+
 export function demoNotices(language: Language) {
   const { text, child } = profile(childA, language);
   const item = {
@@ -308,7 +355,8 @@ export function demoNotices(language: Language) {
         read: false,
         kind: 'announcement',
         title: text.holiday,
-        body: text.closed,
+        body: messageWords(text),
+        rich: true,
       },
       {
         ...item,

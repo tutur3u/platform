@@ -7,7 +7,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
-import { Textarea } from '@tuturuuu/ui/textarea';
+import { MESSAGE_LIMITS } from '@tuturuuu/users-core/lib/message-content';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId, useRef, useState } from 'react';
 import {
@@ -20,14 +20,15 @@ import { LoadingRows } from './loading-rows';
 import {
   deleteMessageDraft,
   listMessagePeople,
-  MESSAGE_BODY_LIMIT,
-  MESSAGE_TITLE_LIMIT,
   saveMessageDraft,
   sendMessage,
   sendMessageToMore,
   withdrawMessage,
 } from './message-api';
-import { NOBODY, type OpenMessage, reached } from './message-model';
+import { MessageBodyEditor } from './message-body-editor';
+import { MessageContentView } from './message-content-view';
+import { MessageFilesProvider, useMessageFiles } from './message-files';
+import { NOBODY, type OpenMessage, problemOf, reached } from './message-model';
 import { formatMessageTime } from './message-time';
 import { RecipientPicker } from './recipient-picker';
 import { ConfirmDialog, LeaveDialog } from './send-dialogs';
@@ -63,7 +64,11 @@ export function MessageEditor({
   const field = useId();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<'send' | 'remove' | null>(null);
-  const { audience, body, sent, title } = message;
+  const { audience, body, content = null, sent, title } = message;
+  const { files, ready, upload } = useMessageFiles(wsId, content);
+  // An upload ends long after it began, when more was written.
+  const latest = useRef(message);
+  latest.current = message;
   const queryKey = ['parent-portal', wsId, 'announcements'];
   const refresh = () => queryClient.invalidateQueries({ queryKey });
   const directory = useQuery({
@@ -171,204 +176,222 @@ export function MessageEditor({
     },
   });
   const busy = save.isPending || send.isPending || remove.isPending;
+  const problem = problemOf(message);
+  const sound = ready && problem === null;
   const blank = title.trim() === '' && body.trim() === '';
   const complete = title.trim() !== '' && body.trim() !== '';
   const edit = (change: Partial<OpenMessage>) =>
-    onChange({ ...message, ...change, dirty: !sent });
+    onChange({ ...latest.current, ...change, dirty: !sent });
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button
-          className="-ml-3"
-          disabled={busy}
-          onClick={() => onOpen(null)}
-          size="sm"
-          variant="ghost"
-        >
-          <ArrowLeft />
-          {t('messages.all')}
-        </Button>
-        <div className="flex flex-wrap gap-2">
-          {sent && (
-            <Button
-              disabled={busy}
-              onClick={() =>
-                onOpen({
-                  id: crypto.randomUUID(),
-                  revision: 0,
-                  title,
-                  body,
-                  audience: NOBODY,
-                  dirty: true,
-                })
-              }
-              size="sm"
-              variant="outline"
-            >
-              <Copy />
-              {t('messages.copy')}
-            </Button>
-          )}
-          {!sent?.withdrawn && (sent || message.revision > 0) && (
-            <Button
-              disabled={busy}
-              onClick={() => setAsking('remove')}
-              size="sm"
-              variant="outline"
-            >
-              {sent ? <Undo2 /> : <Trash2 />}
-              {t(sent ? 'withdraw' : 'messages.delete')}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {sent ? (
-          <article className="space-y-2">
-            <h2 className="wrap-anywhere font-semibold text-lg">{title}</h2>
-            <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-              {t('messages.sent_at', {
-                time: formatMessageTime(sent.sentAt, locale),
-              })}
-              {sent.withdrawn && (
-                <Badge variant="outline">{t('state.revoked')}</Badge>
-              )}
-            </p>
-            <p className="wrap-anywhere whitespace-pre-wrap text-sm">{body}</p>
-          </article>
-        ) : (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor={`${field}-title`}>{t('messages.title')}</Label>
-              <Input
-                disabled={busy}
-                id={`${field}-title`}
-                maxLength={MESSAGE_TITLE_LIMIT}
-                onChange={(event) => edit({ title: event.target.value })}
-                value={title}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor={`${field}-body`}>{t('messages.body')}</Label>
-              <Textarea
-                className="min-h-56"
-                disabled={busy}
-                id={`${field}-body`}
-                maxLength={MESSAGE_BODY_LIMIT}
-                onChange={(event) => edit({ body: event.target.value })}
-                value={body}
-              />
-            </div>
-          </div>
-        )}
-        <section aria-labelledby={`${field}-to`} className="space-y-2">
-          <h2 className="font-medium text-sm" id={`${field}-to`}>
-            {t(sent ? 'messages.people' : 'messages.send_to')}
-          </h2>
-          {directory.data ? (
-            <RecipientPicker
-              audience={audience}
-              directory={directory.data}
-              disabled={busy || Boolean(sent?.withdrawn)}
-              onChange={(next) => edit({ audience: next })}
-            />
-          ) : directory.isPending ? (
-            <LoadingRows />
-          ) : (
-            <div className="flex flex-wrap items-center gap-3" role="alert">
-              <p className="text-destructive text-sm">
-                {t('messages.people_failed')}
-              </p>
+    <MessageFilesProvider files={files}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            className="-ml-3"
+            disabled={busy}
+            onClick={() => onOpen(null)}
+            size="sm"
+            variant="ghost"
+          >
+            <ArrowLeft />
+            {t('messages.all')}
+          </Button>
+          <div className="flex flex-wrap gap-2">
+            {sent && (
               <Button
-                disabled={directory.isFetching}
-                onClick={() => void directory.refetch()}
+                disabled={busy}
+                onClick={() =>
+                  onOpen({
+                    id: crypto.randomUUID(),
+                    revision: 0,
+                    title,
+                    body,
+                    content,
+                    audience: NOBODY,
+                    dirty: true,
+                  })
+                }
                 size="sm"
                 variant="outline"
               >
-                {t('records.retry')}
-              </Button>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {!sent?.withdrawn && (
-        <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4 shadow-sm">
-          <p aria-live="polite" className="text-sm">
-            {count > 0
-              ? t('messages.recipients', { count })
-              : t(sent ? 'messages.more_hint' : 'messages.nobody')}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {!sent && (
-              <Button
-                disabled={busy || blank || !message.dirty}
-                onClick={() => save.mutate()}
-                variant="outline"
-              >
-                {t(
-                  save.isPending
-                    ? 'messages.saving'
-                    : message.dirty || message.revision === 0
-                      ? 'messages.save'
-                      : 'messages.saved'
-                )}
+                <Copy />
+                {t('messages.copy')}
               </Button>
             )}
-            <Button
-              disabled={busy || !complete || count === 0}
-              onClick={() => setAsking('send')}
-            >
-              {t('messages.send')}
-            </Button>
+            {!sent?.withdrawn && (sent || message.revision > 0) && (
+              <Button
+                disabled={busy}
+                onClick={() => setAsking('remove')}
+                size="sm"
+                variant="outline"
+              >
+                {sent ? <Undo2 /> : <Trash2 />}
+                {t(sent ? 'withdraw' : 'messages.delete')}
+              </Button>
+            )}
           </div>
         </div>
-      )}
 
-      {asking === 'send' && (
-        <ConfirmDialog
-          confirm={t(send.isPending ? 'messages.sending' : 'messages.send')}
-          description={t('messages.confirm_hint')}
-          onClose={() => setAsking(null)}
-          onConfirm={() => send.mutate()}
-          open
-          pending={send.isPending}
-          title={t('messages.confirm', { count })}
-        >
-          {/* As it first appears in the parent app, which cuts long text. */}
-          <div className="space-y-1 rounded-md border p-3 text-sm">
-            <p className="wrap-anywhere font-medium">{title.trim()}</p>
-            <p className="text-muted-foreground">{t('messages.from_center')}</p>
-            <p className="wrap-anywhere line-clamp-3 whitespace-pre-wrap">
-              {body.trim()}
-            </p>
-          </div>
-        </ConfirmDialog>
-      )}
-      {asking === 'remove' && (
-        <ConfirmDialog
-          confirm={t(sent ? 'withdraw' : 'messages.delete')}
-          description={t(
-            sent ? 'messages.withdraw_hint' : 'messages.delete_hint'
+        <div className="grid gap-6 lg:grid-cols-2">
+          {sent ? (
+            <article className="space-y-2">
+              <h2 className="wrap-anywhere font-semibold text-lg">{title}</h2>
+              <p className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+                {t('messages.sent_at', {
+                  time: formatMessageTime(sent.sentAt, locale),
+                })}
+                {sent.withdrawn && (
+                  <Badge variant="outline">{t('state.revoked')}</Badge>
+                )}
+              </p>
+              <MessageContentView body={body} content={content} />
+            </article>
+          ) : (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor={`${field}-title`}>{t('messages.title')}</Label>
+                <Input
+                  disabled={busy}
+                  id={`${field}-title`}
+                  maxLength={MESSAGE_LIMITS.title}
+                  onChange={(event) => edit({ title: event.target.value })}
+                  value={title}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label id={`${field}-body`}>{t('messages.body')}</Label>
+                <MessageBodyEditor
+                  body={body}
+                  content={content}
+                  disabled={busy}
+                  key={message.id}
+                  labelledBy={`${field}-body`}
+                  onChange={edit}
+                  upload={upload}
+                />
+                {problem && (
+                  <p className="text-destructive text-sm" role="alert">
+                    {problem === 'too_long'
+                      ? t('messages.too_long', {
+                          count: body.trim().length,
+                          limit: MESSAGE_LIMITS.text,
+                        })
+                      : t('messages.unsupported')}
+                  </p>
+                )}
+              </div>
+            </div>
           )}
-          destructive
-          onClose={() => setAsking(null)}
-          onConfirm={() => remove.mutate()}
-          open
-          pending={remove.isPending}
-          title={t(sent ? 'messages.withdraw_title' : 'messages.delete_title')}
-        />
-      )}
-      {leaving && (
-        <LeaveDialog
-          onClose={onStay}
-          onDiscard={onLeave}
-          onSave={() => save.mutate(undefined, { onSuccess: onLeave })}
-          pending={save.isPending}
-        />
-      )}
-    </div>
+          <section aria-labelledby={`${field}-to`} className="space-y-2">
+            <h2 className="font-medium text-sm" id={`${field}-to`}>
+              {t(sent ? 'messages.people' : 'messages.send_to')}
+            </h2>
+            {directory.data ? (
+              <RecipientPicker
+                audience={audience}
+                directory={directory.data}
+                disabled={busy || Boolean(sent?.withdrawn)}
+                onChange={(next) => edit({ audience: next })}
+              />
+            ) : directory.isPending ? (
+              <LoadingRows />
+            ) : (
+              <div className="flex flex-wrap items-center gap-3" role="alert">
+                <p className="text-destructive text-sm">
+                  {t('messages.people_failed')}
+                </p>
+                <Button
+                  disabled={directory.isFetching}
+                  onClick={() => void directory.refetch()}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t('records.retry')}
+                </Button>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {!sent?.withdrawn && (
+          <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background p-4 shadow-sm">
+            <p aria-live="polite" className="text-sm">
+              {count > 0
+                ? t('messages.recipients', { count })
+                : t(sent ? 'messages.more_hint' : 'messages.nobody')}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!sent && (
+                <Button
+                  disabled={busy || blank || !message.dirty || !sound}
+                  onClick={() => save.mutate()}
+                  variant="outline"
+                >
+                  {t(
+                    save.isPending
+                      ? 'messages.saving'
+                      : message.dirty || message.revision === 0
+                        ? 'messages.save'
+                        : 'messages.saved'
+                  )}
+                </Button>
+              )}
+              <Button
+                disabled={busy || !complete || count === 0 || (!sent && !sound)}
+                onClick={() => setAsking('send')}
+              >
+                {t('messages.send')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {asking === 'send' && (
+          <ConfirmDialog
+            confirm={t(send.isPending ? 'messages.sending' : 'messages.send')}
+            description={t('messages.confirm_hint')}
+            onClose={() => setAsking(null)}
+            onConfirm={() => send.mutate()}
+            open
+            pending={send.isPending}
+            title={t('messages.confirm', { count })}
+          >
+            <div className="max-h-96 space-y-1 overflow-y-auto rounded-md border p-3 text-sm">
+              <p className="wrap-anywhere font-medium">{title.trim()}</p>
+              <p className="text-muted-foreground">
+                {t('messages.from_center')}
+              </p>
+              <MessageContentView body={body.trim()} content={content} />
+            </div>
+          </ConfirmDialog>
+        )}
+        {asking === 'remove' && (
+          <ConfirmDialog
+            confirm={t(sent ? 'withdraw' : 'messages.delete')}
+            description={t(
+              sent ? 'messages.withdraw_hint' : 'messages.delete_hint'
+            )}
+            destructive
+            onClose={() => setAsking(null)}
+            onConfirm={() => remove.mutate()}
+            open
+            pending={remove.isPending}
+            title={t(
+              sent ? 'messages.withdraw_title' : 'messages.delete_title'
+            )}
+          />
+        )}
+        {leaving && (
+          <LeaveDialog
+            canSave={sound}
+            onClose={onStay}
+            onDiscard={onLeave}
+            onSave={() => save.mutate(undefined, { onSuccess: onLeave })}
+            pending={save.isPending}
+          />
+        )}
+      </div>
+    </MessageFilesProvider>
   );
 }

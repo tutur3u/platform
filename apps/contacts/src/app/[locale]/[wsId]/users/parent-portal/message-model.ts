@@ -1,3 +1,7 @@
+import {
+  MESSAGE_LIMITS,
+  type MessageContent,
+} from '@tuturuuu/users-core/lib/message-content';
 import { NO_CLASS } from './class-api';
 import { plain } from './class-model';
 import type { MessagePeople, MessagePerson, SentMessage } from './message-api';
@@ -21,7 +25,12 @@ export type OpenMessage = {
   /** 0 until the draft is saved. */
   revision: number;
   title: string;
+  /** The plain text of the message. */
   body: string;
+  /** Its formatted text and files; null when the plain text says it all. */
+  content?: MessageContent | null;
+  /** The editor holds something a message cannot have, such as too many files. */
+  unsupported?: boolean;
   audience: Audience;
   /** Has changes that are not saved. */
   dirty: boolean;
@@ -30,8 +39,19 @@ export type OpenMessage = {
 };
 
 /** Words that would be lost by leaving. */
-export const isUnsaved = ({ body, dirty, title }: OpenMessage) =>
-  dirty && (title.trim() !== '' || body.trim() !== '');
+export const isUnsaved = ({ body, dirty, title, unsupported }: OpenMessage) =>
+  dirty && (unsupported === true || title.trim() !== '' || body.trim() !== '');
+
+/** Why the words cannot be saved as they are. */
+export const problemOf = ({
+  body,
+  unsupported,
+}: OpenMessage): 'unsupported' | 'too_long' | null =>
+  unsupported
+    ? 'unsupported'
+    : body.trim().length > MESSAGE_LIMITS.text
+      ? 'too_long'
+      : null;
 
 export type Target = 'everyone' | { classId: string } | { parentId: string };
 

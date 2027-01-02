@@ -11,6 +11,7 @@ import { GET as list } from './easy/parent/children/route';
 import { POST as removeDevice } from './easy/parent/devices/remove/route';
 import { POST as saveDevice } from './easy/parent/devices/route';
 import { POST as markRead } from './easy/parent/notifications/read/route';
+import { GET as message } from './easy/parent/notifications/[noticeId]/route';
 import { GET as notices } from './easy/parent/notifications/route';
 import { GET as servers } from './easy/parent/servers/route';
 
@@ -73,6 +74,7 @@ const routes: [string, Handler, body?: object][] = [
   ['report', report],
   ['invoice', invoice],
   ['notices', notices],
+  ['message', message],
   ['mark read', markRead, { ids: [itemId] }],
   ['save phone', saveDevice, { token, platform: 'ios', language: 'vi' }],
   ['remove phone', removeDevice, { token }],
@@ -106,7 +108,12 @@ async function open(
       ...(body && { body: JSON.stringify(body) }),
     }),
     {
-      params: Promise.resolve({ childId, reportId: itemId, invoiceId: itemId }),
+      params: Promise.resolve({
+        childId,
+        reportId: itemId,
+        invoiceId: itemId,
+        noticeId: itemId,
+      }),
     }
   );
 }
@@ -212,6 +219,7 @@ describe('the server a parent account reads', () => {
       report: { child: null },
       invoice: { child: null },
       notices: { notices: [] },
+      message: { message: null },
       'save phone': false,
     };
     for (const route of routes) {

@@ -1,4 +1,9 @@
 import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
+import {
+  MESSAGE_LIMITS,
+  messageText,
+  parseMessageContent,
+} from '@tuturuuu/users-core/lib/message-content';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 import {
@@ -21,8 +26,18 @@ const audience = {
   classIds: z.array(id).max(500),
   parentIds: z.array(chosenId).max(5000),
 };
-const title = z.string().trim().max(120);
-const text = z.string().trim().max(2000);
+const title = z.string().trim().max(MESSAGE_LIMITS.title);
+const text = z.string().trim().max(MESSAGE_LIMITS.text);
+/** Formatted text, images and videos; absent for a message of plain text. */
+const content = z
+  .unknown()
+  .transform((value, context) => {
+    const parsed = parseMessageContent(value);
+    if (parsed) return parsed;
+    context.addIssue({ code: 'custom', message: 'Unsupported content' });
+    return z.NEVER;
+  })
+  .optional();
 const announceBody = z.strictObject({
   /** The draft's ID, so a repeated request sends once. */
   requestId: id,
@@ -30,6 +45,7 @@ const announceBody = z.strictObject({
   revision: count,
   title: title.min(1),
   body: text.min(1),
+  content,
   ...audience,
 });
 const draftBody = z.strictObject({
@@ -37,6 +53,7 @@ const draftBody = z.strictObject({
   revision: count,
   title,
   body: text,
+  content,
   ...audience,
 });
 const legacyBody = z.strictObject({
@@ -75,6 +92,7 @@ const listed = z.strictObject({
       revision: count,
       savedAt: time,
       savedBy: z.string().nullable(),
+      content,
     })
   ),
   announcements: z.array(
@@ -89,6 +107,7 @@ const listed = z.strictObject({
       chosen: z.boolean(),
       recipients: count,
       read: count,
+      content,
     })
   ),
 });
@@ -123,18 +142,11 @@ export type StaffAnnouncementAction =
   | { type: 'send_more'; announcementId: string }
   | { type: 'withdraw'; announcementId: string };
 
-/**
- * Messages to the verified families of the workspace: drafts, and sending to
- * everyone, to classes or to single parents. Needs the same access as the
- * parent portal page: manage_users, view_users_private_info and at least one
- * kind of shared item.
- */
-export async function handleStaffAnnouncements(
+/** The workspace, for staff who may write to its families, or the refusal. */
+export async function messageAccess(
   request: Request,
   user: { id: string; email?: string | null },
-  rawWsId: string,
-  action: StaffAnnouncementAction,
-  rpcFactory: () => Promise<StaffRpc> = defaultRpc
+  rawWsId: string
 ) {
   if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
   const permissions = await getPermissions({
@@ -150,6 +162,24 @@ export async function handleStaffAnnouncements(
   ) {
     return reply({ error: 'forbidden' }, 403);
   }
+  return { wsId: permissions.wsId };
+}
+
+/**
+ * Messages to the verified families of the workspace: drafts, and sending to
+ * everyone, to classes or to single parents. Needs the same access as the
+ * parent portal page: manage_users, view_users_private_info and at least one
+ * kind of shared item.
+ */
+export async function handleStaffAnnouncements(
+  request: Request,
+  user: { id: string; email?: string | null },
+  rawWsId: string,
+  action: StaffAnnouncementAction,
+  rpcFactory: () => Promise<StaffRpc> = defaultRpc
+) {
+  const access = await messageAccess(request, user, rawWsId);
+  if (access instanceof Response) return access;
   // Only the list of people takes a query: the message to compare with.
   const query = new URL(request.url).searchParams;
   const v2 =
@@ -169,7 +199,7 @@ export async function handleStaffAnnouncements(
   }
   const base = {
     p_partner: STAFF_PARENT_PORTAL_PARTNER,
-    p_ws_id: permissions.wsId,
+    p_ws_id: access.wsId,
   };
   const answer = async <T extends z.ZodType>(
     fn: string,
@@ -234,14 +264,18 @@ export async function handleStaffAnnouncements(
     if (!draftId.success) return reply({ error: 'not_found' }, 404);
     const body = draftBody.safeParse(input);
     if (!body.success) return reply({ error: 'invalid_request' }, 400);
+    const words = wordsOf(body.data);
+    if (!words) return reply({ error: 'invalid_request' }, 400);
     return answer(
-      'staff_parent_portal_save_draft',
+      words.p_content
+        ? 'staff_parent_portal_save_draft_v2'
+        : 'staff_parent_portal_save_draft',
       {
         p_actor: user.id,
         p_id: draftId.data,
         p_revision: body.data.revision,
         p_title: body.data.title,
-        p_body: body.data.body,
+        ...words,
         ...audienceArgs(body.data),
       },
       saved
@@ -281,19 +315,38 @@ export async function handleStaffAnnouncements(
   }
   const body = announceBody.safeParse(input);
   if (!body.success) return reply({ error: 'invalid_request' }, 400);
+  const words = wordsOf(body.data);
+  if (!words?.p_body) return reply({ error: 'invalid_request' }, 400);
   return answer(
-    'staff_parent_portal_announce_v2',
+    words.p_content
+      ? 'staff_parent_portal_announce_v3'
+      : 'staff_parent_portal_announce_v2',
     {
       p_actor: user.id,
       p_request_id: body.data.requestId,
       p_revision: body.data.revision,
       p_title: body.data.title,
-      p_body: body.data.body,
+      ...words,
       ...audienceArgs(body.data),
     },
     sent,
     201
   );
+}
+
+/**
+ * The plain text is read from the formatted text, so the two never differ.
+ * Null when it is too long.
+ */
+function wordsOf(message: {
+  body: string;
+  content?: z.infer<typeof content>;
+}): { p_body: string; p_content?: unknown } | null {
+  if (!message.content) return { p_body: message.body };
+  const body = messageText(message.content);
+  return body.length > MESSAGE_LIMITS.text
+    ? null
+    : { p_body: body, p_content: message.content };
 }
 
 const audienceArgs = (chosen: {

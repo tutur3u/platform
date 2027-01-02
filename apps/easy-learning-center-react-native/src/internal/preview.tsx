@@ -2,6 +2,7 @@ import type { AuthResult, AuthService, ParentUser } from '../auth/auth-service';
 import { disabledSecurityChallenge } from '../auth/security-check';
 import { parseInvoiceDetails } from '../data/invoices';
 import { parseChildDetail, parseChildren } from '../data/models';
+import { parseMessage } from '../data/message';
 import { parseNotices } from '../data/notices';
 import { parseReport, parseReports } from '../data/reports';
 import { AppSession } from '../state/app-session';
@@ -11,6 +12,7 @@ import {
   demoChildren,
   demoDetail,
   demoInvoice,
+  demoMessage,
   demoNotices,
   demoRecords,
   demoReports,
@@ -73,6 +75,7 @@ export function createPreview(
         ...item,
         read: item.read || read.has(item.id),
       })),
+    message: async () => parseMessage(demoMessage(language)),
     markNoticesRead: async (ids) => {
       for (const id of ids) read.add(id);
     },
