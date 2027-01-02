@@ -54,8 +54,9 @@ cd "$app"
 bun install --frozen-lockfile --ignore-scripts
 bun run type-check
 bun run build
-bun run build:pages
+# The list of licences that build:pages writes has to see the engine.
 install -m 0755 "$program" engine/lumen
+bun run build:pages
 node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --x64 --publish never -c.electronDist="$work/electron-dist"
 
 node "$here/start-test.mjs" "$app" "$work/electron/Electron.app/Contents/MacOS/Electron" "$out"
