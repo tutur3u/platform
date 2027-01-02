@@ -1465,6 +1465,29 @@ Columns within boards (e.g., "To Do", "In Progress", "Done").
 
 Task boards may contain multiple `closed` lists when teams need distinct terminal buckets such as `Abandoned`, `Not Planned`, or `Duplicate`. Treat `closed` as a status group for sorting/reporting, not a singleton board column.
 
+**Ticking a task (decision; every app, no setting).** The list decides, by
+`packages/utils/src/task-finished-lists.ts`, which has no imports so that web,
+desktop and phone load the same file.
+
+- **Open** is `not_started`, `active` and `review`. A `documents` list holds no
+  work.
+- A tick moves the task to the board's default done list, or else to its first
+  `done` list. It never picks a `closed` list, which often means "won't do".
+- A board without a `done` list moves nothing. The app says so and offers to mark
+  the task as done for that person only. A command or an assistant, which has no
+  button, changes nothing and gives the reason.
+- Taking the tick back returns the task to the list it came from while that is
+  open, or else to the first `not_started`, then `active`, then `review` list.
+- Archived and deleted lists are never picked.
+
+An app that still picks a list by itself moves to these functions in its own
+change. Until then it may fall back to a `closed` list, or mark the task as done
+where it is.
+
+Separate **Close** and **Archive** actions still move a task to a `closed` list,
+and a task placed on a personal board is finished on that board. Cases:
+`packages/utils/src/task-finished-lists.test.ts`.
+
 **Access rule:** direct task-table access is server-owned; request-scoped
 clients have no task read or write grants. Authorized routes verify the actor,
 workspace membership or share before using the admin client. Task-list RLS
