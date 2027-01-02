@@ -98,7 +98,6 @@ export class Sidebar {
   readonly #slide: BarSlide;
   readonly #fold: BarFold;
   readonly #profile: ProfilePart;
-  readonly #side: SideFrame | null;
   readonly #hint: HintView;
   readonly #expand: ExpandView;
   readonly #stopNames: (() => void) | undefined;
@@ -238,16 +237,17 @@ export class Sidebar {
       closed: () => void setTimeout(() => this.#afterMenu(), BACK_MS),
     });
     const { side: lists, focus: toPage } = options;
-    this.#side = lists
-      ? new SideFrame({
-          ...{ window, lists, toPage, bar: this.#bar.view.webContents },
-          unfold: () => {
-            if (!this.#isFolded) return;
-            this.#peek = true;
-            moved();
-          },
-        })
-      : null;
+    // It lives by what it listens to; nothing here calls it.
+    if (lists) {
+      new SideFrame({
+        ...{ window, lists, toPage, bar: this.#bar.view.webContents },
+        unfold: () => {
+          if (!this.#isFolded) return;
+          this.#peek = true;
+          moved();
+        },
+      });
+    }
     this.#slide = new BarSlide(window, this.#bar.view, choosing, moved);
     this.#stopZoom = onZoom(() => {
       if (this.#fitTop()) moved();
