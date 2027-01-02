@@ -1,0 +1,109 @@
+name: Try the pages of the next Stable
+run-name: Try the pages of the next Stable
+
+# Builds the public app and its engine from this branch and the engine's public
+# commit, and goes through its pages with made-up entries. It has no secret and
+# no environment. The app has no certificate, so it stays on the runner. Only
+# pictures and texts of its pages are kept, for two days.
+on:
+  push:
+    branches: [chore/stable-112-sign-trial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-stable-sign
+  cancel-in-progress: true
+
+env:
+  # The commit of main whose app both jobs use, and the tree of that app.
+  APP_COMMIT: 635c589fbef32cae96663f32df553406bed41530
+  APP_TREE: 0df05682a692b47606e2e3a188e48e28bb67daa4
+
+jobs:
+  look:
+    name: Try ${{ matrix.part }}
+    if: github.repository == 'tutur3u/platform'
+    runs-on: macos-26
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sign]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 347208d2692fcfb74b4d090ca9a9dcbd47674db7
+          path: lumen
+          sparse-checkout: apps/lumen/app
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Name the app that is tried
+        run: |
+          [ "$(git rev-parse HEAD:apps/desktop/app)" = "$APP_TREE" ]
+          echo "APP $APP_COMMIT"
+      - name: Fetch the pinned tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist for-engine for-app
+          fetch for-engine/bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          fetch for-app/bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  for-engine/bun.zip
+          f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  for-app/bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          (cd for-engine && unzip -q bun.zip)
+          (cd for-app && unzip -q bun.zip)
+      - name: Build the engine
+        working-directory: lumen/apps/lumen/app
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/for-engine/bun-darwin-aarch64:$PATH"
+          bun install --frozen-lockfile --ignore-scripts
+          bun release/service.ts lumen-darwin-arm64
+      - name: Build the app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          export PATH="$RUNNER_TEMP/for-app/bun-darwin-aarch64:$PATH"
+          node scripts/trial-stable/app.mjs source "$RUNNER_TEMP/stable"
+          node scripts/desktop-stable/news.mjs "$RUNNER_TEMP/stable"
+          cd "$RUNNER_TEMP/stable/apps/desktop/app"
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build
+          bun run build:pages
+          node "$GITHUB_WORKSPACE/scripts/desktop-stable/licences.mjs"
+          cp "$GITHUB_WORKSPACE/lumen/apps/lumen/app/dist/service/lumen-darwin-arm64" engine/lumen
+          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+      - name: Put the engine in and sign without a certificate
+        run: node scripts/trial-stable/app.mjs sign "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" lumen/apps/lumen/app/dist/service/lumen-darwin-arm64
+      - name: Compare the licences with the public version
+        if: matrix.part == 'way'
+        continue-on-error: true
+        run: node scripts/trial-stable/licences.mjs "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" "$RUNNER_TEMP/stable/apps/desktop/app/pages" "$PWD/lumen/apps/lumen/app"
+      - name: Build the helpers that read and press
+        run: |
+          node scripts/desktop-canary/signed-use/open.mjs hands
+          swiftc -O scripts/trial-stable/dump.swift -o "$RUNNER_TEMP/dump"
+      - name: Use the app
+        timeout-minutes: 27
+        run: node "scripts/trial-stable/${{ matrix.part }}.mjs" "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app" "$RUNNER_TEMP/dump"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stable-pages-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use/shown
+          if-no-files-found: ignore
+          retention-days: 2
