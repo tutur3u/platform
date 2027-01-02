@@ -202,8 +202,8 @@ test('End-to-end live exemptions: zero exempted apps get selected, planned, enqu
   assert.ok(allExempted.includes('pay'));
   assert.ok(allExempted.includes('playground'));
   // Held although a shared workflow releases it.
-  assert.equal(APP_WORKFLOWS.calendar, 'wave1-native-production.yaml');
-  assert.ok(allExempted.includes('calendar'));
+  assert.equal(APP_WORKFLOWS.cms, 'satellite-workers-production.yaml');
+  assert.ok(allExempted.includes('cms'));
   assert.ok(allExempted.includes('tasks'));
   assert.ok(allExempted.includes('coordination'));
   assert.ok(allExempted.includes('cron-control'));

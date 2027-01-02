@@ -576,7 +576,6 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: '600e795ff0',
   },
-  calendar: untilChangesApproved(),
   cms: untilChangesApproved(),
   storefront: untilChangesApproved(),
   workspace: untilChangesApproved(),

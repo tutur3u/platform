@@ -49,6 +49,7 @@ function routesAt(root, apps) {
 // Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
   apps: 'main-dispatch',
+  calendar: 'main-dispatch',
   chat: 'main-dispatch',
   'docs-app': 'main-dispatch',
   drive: 'main-dispatch',
@@ -389,7 +390,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
           .map(
             (app) =>
               `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; ${
-                ['apps', 'external', 'mail'].includes(app)
+                ['apps', 'calendar', 'external', 'mail'].includes(app)
                   ? 'the planner runs only on production, which no production environment admits'
                   : 'no automatic production publisher exists'
               })`

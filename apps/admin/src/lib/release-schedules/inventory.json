@@ -555,7 +555,7 @@
       "lane": "calendar",
       "follow": "calendar",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-mail",
