@@ -199,6 +199,94 @@ test('customizing Home hides a card and restores it after leaving Home', async (
   await loaded();
 });
 
+const withWeekAhead: NonNullable<
+  import('../src/data/workspace-access').ServerAccess['homeLayout']
+> = (_user, _workspace, initial) => ({
+  scope: 'test',
+  initial,
+  load: async () => [...initial, { id: 'week-ahead', wide: false }],
+});
+
+test('the next days count events, an event over two days once', async () => {
+  const server = new HomeServer();
+  server.calendar.events = [
+    eventRow('soon', minutes(0), minutes(30), { title: 'Planning' }),
+    eventRow('night', minutes(60 * 30), minutes(60 * 40)),
+    eventRow('too-late', minutes(60 * 24 * 8), minutes(60 * 24 * 8 + 30)),
+  ];
+  server.calendar.preferences = { own: { timezone: 'UTC' } };
+  await open(server, 'en', withWeekAhead);
+  const days = await screen.findByTestId('home-week-ahead-days');
+  expect(days.props.accessibilityLabel).toMatch(/^Next 7 days\. 2 events\. /);
+  expect(screen.getAllByTestId('home-week-ahead-bar')).toHaveLength(7);
+  const label: string = days.props.accessibilityLabel;
+  expect(label.match(/: 1 event(?!s)/g)).toHaveLength(3);
+  expect(label.match(/: 0 events/g)).toHaveLength(4);
+  expect(label).not.toContain('Planning');
+  await fireEvent.press(days);
+  expect(await screen.findByTestId('tab-calendar')).toBeOnTheScreen();
+});
+
+test('the next days reach into the next month', async () => {
+  jest.setSystemTime(new Date('2026-06-28T12:00:00Z'));
+  const server = new HomeServer();
+  server.calendar.events = [
+    eventRow('soon', minutes(0), minutes(30)),
+    eventRow('july', '2026-07-03T12:00:00Z', '2026-07-03T13:00:00Z'),
+  ];
+  server.calendar.preferences = { own: { timezone: 'UTC' } };
+  await open(server, 'en', withWeekAhead);
+  const days = await screen.findByTestId('home-week-ahead-days');
+  expect(days.props.accessibilityLabel).toContain('Friday, July 3: 1 event');
+});
+
+test('the next days say when they are empty and when they failed', async () => {
+  const server = new HomeServer();
+  server.calendar.events = [];
+  breakPart.calendar!(server, true);
+  await open(server, 'vi', withWeekAhead);
+  await screen.findByTestId('home-week-ahead-retry');
+  expect(screen.queryByText('Chưa có lịch trong 7 ngày tới.')).toBeNull();
+  breakPart.calendar!(server, false);
+  await press('home-week-ahead-retry');
+  expect(
+    await screen.findByText('Chưa có lịch trong 7 ngày tới.')
+  ).toBeOnTheScreen();
+});
+
+const emptyWeek = 'Nothing planned in the next 7 days.';
+
+test('events that could not be read do not make an empty week', async () => {
+  const server = new HomeServer();
+  server.calendar.events = [];
+  server.calendar.rule = ({ part }) =>
+    part === 'events' ? json({ data: [{ id: 'unreadable' }], count: 1 }) : null;
+  await open(server, 'en', withWeekAhead);
+  expect(await screen.findByTestId('home-week-ahead-retry')).toBeOnTheScreen();
+  expect(screen.queryByText(emptyWeek)).toBeNull();
+});
+
+test('a failed refresh after an empty week does not call it empty', async () => {
+  jest.useFakeTimers({ now: NOON });
+  try {
+    const server = new HomeServer();
+    server.calendar.events = [];
+    await open(server, 'en', withWeekAhead);
+    const tick = (ms: number) =>
+      act(async () => {
+        await jest.advanceTimersByTimeAsync(ms);
+      });
+    await tick(0);
+    expect(screen.getByText(emptyWeek)).toBeOnTheScreen();
+    breakPart.calendar!(server, true);
+    await tick(RELOAD_EVERY_MS + 2 * CARD_GAP_MS);
+    expect(screen.getByTestId('home-week-ahead-retry')).toBeOnTheScreen();
+    expect(screen.queryByText(emptyWeek)).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('has nothing that does not work yet', async () => {
   await open();
   await loaded();

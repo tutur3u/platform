@@ -18,7 +18,7 @@ import {
 import type { TasksState } from '../../state/tasks-controller';
 import type { ScreenStatus } from '../../ui';
 import { toDayEvents } from '../calendar/calendarItems';
-import { calendarStatus, shownEvents } from '../calendar/calendarView';
+import { shownEvents } from '../calendar/calendarView';
 import { toHabitItem } from '../habits/habitItems';
 import { habitReadProblem } from '../habits/habitMessages';
 import { withLastLoaded } from '../lastLoaded';
@@ -27,8 +27,14 @@ import { screenStatus as habitsStatus } from '../requestMessages';
 import { shortText } from '../shortText';
 import { toTaskItems } from '../taskItems';
 import { useAccountTasks } from '../tasks/TasksContext';
+import { calendarRead } from './calendarRead';
 import type { HomeCardRow, HomeCardState } from './HomeCard';
 import { useCardReload } from './useCardReload';
+import {
+  weekAheadCard,
+  weekAheadMonths,
+  type WeekAheadState,
+} from './weekAhead';
 
 /** The phone's own zone until the calendar knows the person's. */
 const zoneOf = ({ timeZone }: CalendarState) =>
@@ -117,29 +123,20 @@ export function eventsCard(
     ...allDay,
     ...timed.sort((a, b) => a.startMinutes - b.startMinutes),
   ].filter(({ isPast }) => !isPast);
-  const { status, banner, offline, reason } = calendarStatus(
-    state,
-    months,
-    months,
-    rows.length > 0,
-    locale
-  );
+  const read = calendarRead(state, months, rows.length > 0, locale);
   const m = getMessages(locale);
-  const pages = [state.events.get(month), state.series.get(month)];
-  const times = pages.flatMap((page) => page?.loadedAt ?? []);
-  const hasFailed = pages.some((page) => page?.failure);
-  return cardState(
-    status,
-    status === 'ready' ? (offline ? reason : banner) : reason,
-    rows.map(({ id, title, isAllDay, timeRangeLabel }) => ({
-      id,
-      title,
-      detail: isAllDay ? m.calendarAllDay : timeRangeLabel,
-      icon: 'calendar-outline',
-    })),
-    hasFailed && times.length > 0 ? Math.min(...times) : null,
-    locale
-  );
+  return {
+    ...read,
+    rows:
+      read.status === 'ready'
+        ? rows.map(({ id, title, isAllDay, timeRangeLabel }) => ({
+            id,
+            title: shortText(title, TITLE),
+            detail: isAllDay ? m.calendarAllDay : timeRangeLabel,
+            icon: 'calendar-outline',
+          }))
+        : [],
+  };
 }
 
 /** How many habits are done, without naming any. The names are in Habits. */
@@ -191,7 +188,10 @@ export function useEventsCard(
   workspaceId: string,
   locale: Locale,
   turn: number
-): HomeCardData & { readonly today: WallDateTime } {
+): HomeCardData & {
+  readonly today: WallDateTime;
+  readonly week: WeekAheadState;
+} {
   const controller = calendarOf(api, workspaceId);
   const state = useSyncExternalStore(
     controller.subscribe,
@@ -199,17 +199,23 @@ export function useEventsCard(
   );
   const now = new Date();
   const today = todayIn(state, now);
-  const month = monthOf(today);
+  // Both cards come from one read, also when the week ends in another month.
+  const [month, last] = weekAheadMonths(today);
   const reload = useCardReload(
-    () => controller.show([month, month], true),
+    () => controller.show([month, last], true),
     turn
   );
   // Another zone or midnight can lead to a month that was not read yet. What
   // the reload is reading is left to it.
   useEffect(() => {
-    void controller.show([month, month]);
-  }, [controller, month]);
-  return { ...reload, state: eventsCard(state, locale, now), today };
+    void controller.show([month, last]);
+  }, [controller, month, last]);
+  return {
+    ...reload,
+    state: eventsCard(state, locale, now),
+    today,
+    week: weekAheadCard(state, today, zoneOf(state), locale),
+  };
 }
 
 export const phoneClock = (): HabitClock => ({
