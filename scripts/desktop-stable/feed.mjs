@@ -20,6 +20,7 @@ import { createServer } from 'node:https';
 import { isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { answerByMap } from '../desktop-update-trials/map.mjs';
 import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { LISTS, PUBLIC } from './contract.mjs';
 
@@ -57,6 +58,7 @@ export function answerFrom(release, folder, note, trace = () => {}) {
   return (request, response) => {
     const { method, url, headers, socket } = request;
     if (!isHere(socket.remoteAddress)) return socket.destroy();
+    if (answerByMap(folder, request, response, trace)) return;
     const known = fileFor(release, method, headers.host, url);
     const isMissing =
       known?.startsWith(`${NIGHTLY}/`) && !existsSync(join(folder, known));
