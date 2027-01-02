@@ -70,9 +70,12 @@ It refuses every run until `policy.json` holds both engine checksums and
    both checksums. The version that people have has to update itself on two Macs,
    from the menu and by quitting, and its task and the chat have to be there. The
    log names the step that stopped. `FAIL`: withdraw the version at once.
-   `NOT TESTED`, or no word at all: the check got stuck, so run it again. The same
-   workflow with `stable` and its public version shows beforehand that the check
-   itself works. Each run uploads its pictures encrypted, for 3 days.
+   `NOT TESTED`, or no word at all, before `the new version takes its place` has
+   passed: the check got stuck, so run it again. After that: look at the pictures
+   at once, and withdraw the version unless they show that only the check got
+   stuck. The same workflow with `stable` and its public version shows beforehand
+   that the check itself works. Each run uploads its pictures encrypted, for 3
+   days.
 
 ## The version
 
