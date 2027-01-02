@@ -1,0 +1,32 @@
+name: Desktop Intel build and start check
+on:
+  push:
+    branches: [feat/desktop-intel-check]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-intel-check
+  cancel-in-progress: true
+jobs:
+  intel:
+    if: github.repository == 'tutur3u/platform'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+      - name: Install the pinned Node runtime
+        run: bash scripts/desktop-targets/intel/beta/node.sh
+      - name: Build the unsigned Intel app and try it
+        run: bash scripts/desktop-targets/intel/check/build.sh
+      - name: Keep the picture of the first start
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-first-start
+          path: ${{ runner.temp }}/seen/*.png
+          retention-days: 3
+          if-no-files-found: ignore
