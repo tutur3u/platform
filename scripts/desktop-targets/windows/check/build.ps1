@@ -8,6 +8,7 @@ if (!$IsWindows -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted
 $here = $PSScriptRoot
 $targets = Split-Path (Split-Path $here)
 $work = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'w')).FullName
+node --test "$targets\store\system-store.test.mjs" "$targets\source.test.mjs"
 $source, $engine = (node "$here\commits.mjs").Split(' ')
 
 function Get-Pinned([string]$Name, [string]$Url, [string]$Sha256, [string]$To) {

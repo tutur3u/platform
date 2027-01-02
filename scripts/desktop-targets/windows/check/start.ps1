@@ -1,23 +1,42 @@
-# Opens the built app as a new standard user, which the app requires, takes a
-# picture, closes the window and opens it again. The account is thrown away.
+# Runs the journey of user.ps1 as a new standard user, which the app requires.
+# For that journey it takes pictures of the screen and changes the scaling. The
+# account is thrown away.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted Windows only' }
 $seen = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'seen')).FullName
-Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Continue
+# Only server Windows can set the size of the screen this way.
+if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+    Set-DisplayResolution -Width 1920 -Height 1080 -Force
+}
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Path "$PSScriptRoot\scaling.cs"
+[Scaling]::Aware()
+# Only the desktop and the app belong in the pictures.
+(New-Object -ComObject Shell.Application).MinimizeAll()
+
+function Save-Picture([string]$Name) {
+    $size = [Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = [Drawing.Bitmap]::new($size.Width, $size.Height)
+    $graphics = [Drawing.Graphics]::FromImage($picture)
+    try {
+        $graphics.CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
+        $picture.Save((Join-Path $seen "$Name.png"))
+    } finally { $graphics.Dispose(); $picture.Dispose() }
+}
 
 $name = 'Desk' + [guid]::NewGuid().ToString('N').Substring(0, 12)
 $folder = (New-Item -ItemType Directory -Path (Join-Path $env:ProgramData $name)).FullName
 $password = ConvertTo-SecureString ('Aa1!' + [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))) -AsPlainText -Force
 $account = New-LocalUser -Name $name -Password $password -AccountExpires (Get-Date).AddHours(1)
-$child = $null
+$results = @()
 try {
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
     if (!(Get-LocalGroupMember -Group $users | Where-Object { $_.SID -eq $account.SID })) {
         Add-LocalGroupMember -Group $users -Member $account
     }
     Copy-Item -Recurse $env:TUTURUUU_BUILT "$folder\app"
-    Copy-Item "$PSScriptRoot\user.ps1" $folder
+    Copy-Item "$PSScriptRoot\user.ps1", "$PSScriptRoot\input.cs" $folder
     $report = (New-Item -ItemType Directory -Path "$folder\report").FullName
     icacls.exe $folder /grant "*$($account.SID.Value):(OI)(CI)RX" | Out-Null
     icacls.exe $report /grant "*$($account.SID.Value):(OI)(CI)M" | Out-Null
@@ -27,38 +46,27 @@ try {
         -WorkingDirectory $folder -LoadUserProfile -UseNewEnvironment -PassThru
     $null = $child.Handle
 
-    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-    function Save-Picture([string]$File) {
-        $size = [Windows.Forms.SystemInformation]::VirtualScreen
-        $picture = [Drawing.Bitmap]::new($size.Width, $size.Height)
-        $graphics = [Drawing.Graphics]::FromImage($picture)
-        try {
-            $graphics.CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
-            $picture.Save((Join-Path $seen $File))
-        } finally { $graphics.Dispose(); $picture.Dispose() }
-    }
-    foreach ($start in 'first-start', 'second-start') {
-        $until = (Get-Date).AddSeconds(150)
-        while (!(Test-Path "$report\$start")) {
-            if ($child.HasExited -or (Get-Date) -gt $until) {
-                Save-Picture "$start-failed.png"
-                if (Test-Path "$report\why") { Get-Content "$report\why" | Write-Host }
-                throw "The $start did not show a window"
-            }
-            Start-Sleep -Seconds 2
+    # The journey asks with a file and waits for the answer.
+    $until = (Get-Date).AddMinutes(12)
+    do {
+        $ended = $child.HasExited
+        foreach ($want in Get-ChildItem $report -Filter 'want-*') {
+            $ask = $want.Name.Substring(5)
+            $got = "$folder\got-$ask"
+            if (Test-Path $got) { continue }
+            $answer = 'ok'
+            if ($ask -match '\Ascale-(\d+)\z') { $answer = [Scaling]::Set([int]$Matches[1]) }
+            else { Save-Picture $ask }
+            Set-Content $got $answer
         }
-        Start-Sleep -Seconds 20
-        Save-Picture "$start.png"
-        $running = @(Get-Process -Name Tuturuuu -ErrorAction SilentlyContinue)
-        if (!$running) { throw "The app ended after the $start" }
-        Write-Host "The app opened and stayed open ($start)"
-        New-Item -ItemType File -Path "$folder\$start-seen" | Out-Null
-    }
-    if (!$child.WaitForExit(90000)) { throw 'The app did not end' }
-    if (Test-Path "$report\why") { Get-Content "$report\why" | Write-Host }
-    if ($child.ExitCode -ne 0) { throw 'The app did not end cleanly' }
-    Write-Host 'Closing the window ended the app'
+        if ((Get-Date) -gt $until) { Save-Picture 'too-long'; throw 'The journey did not end' }
+        Start-Sleep -Milliseconds 500
+    } until ($ended)
+    if (Test-Path "$report\results") { $results = @(Get-Content "$report\results" -Encoding UTF8) }
+    $results | ForEach-Object { Write-Host $_; Add-Content $env:GITHUB_STEP_SUMMARY "- $_" }
+    if ($child.ExitCode -ne 0 -or ($results -match '\AFAIL')) { throw 'The journey has failures' }
 } finally {
+    $null = [Scaling]::Set(100)
     Get-Process -IncludeUserName | Where-Object { $_.UserName -eq "$env:COMPUTERNAME\$name" } |
         Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
