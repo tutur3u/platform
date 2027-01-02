@@ -59,8 +59,9 @@ It refuses every run until `policy.json` holds both engine checksums and
    that never had it and on Macs that had the version before. Its chat has to come,
    answer a question and still be there after a new start. A made-up key that the
    version before has saved has to be found, and one that the finished app has
-   saved, after a new start. The summary says how the older key was saved. Offer no
-   build without this green check.
+   saved, after a new start. Both are then removed in the app's own way and have to
+   stay gone after one more start. The summary says how the older key was saved.
+   Offer no build without this green check.
 6. Then make the public folder, from a checkout of the main
    commit that the run used: `prepare` in `scripts/lumen-packs/README.md`. The
    check in it refuses a build that `history/` already has, and the encrypted file

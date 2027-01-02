@@ -13,7 +13,7 @@
 // the task and the chat have to be there.
 // A made-up key has to be found as well: one that the older version saved, after
 // the new one is in its place, and one that the new version saved, after a new
-// start.
+// start. Then both are removed, and have to stay gone after one more start.
 // No app starts unless the preparation has ended well: a keychain made for this
 // run opens with its password and keeps an entry, and macOS asks nothing.
 import { createHash } from 'node:crypto';
@@ -293,12 +293,27 @@ async function useChat(started, older) {
   await step('every saved key is found after a new start', async () => {
     for (const one of [older, newer]) if (one) await keys.find(session, one);
     assertNoPrompt();
-    const [save, find] = [`save ${NEWER_KEY}`, `find ${NEWER_KEY}`];
-    const [saveOlder, findOlder] = [`save ${OLDER_KEY}`, `find ${OLDER_KEY}`];
+  });
+  const removed = [];
+  await step('every saved key is removed', async () => {
+    for (const one of [older, newer])
+      if (one) removed.push(await keys.remove(session, one));
+    assertNoPrompt();
+  });
+  await step('the removed keys are gone after a new start', async () => {
+    await quit(started);
+    started = await Started.open(TARGET);
+    await started.home();
+    await assertChat(started, title);
+    session = await assertEngine();
+    for (const one of removed) await keys.gone(session, one);
+    assertNoPrompt();
+    const all = OLDER_ZIP ? [OLDER_KEY, NEWER_KEY] : [NEWER_KEY];
+    const each = (what) => all.map((provider) => `${what} ${provider}`);
     keys.assertRan(
-      ...(OLDER_ZIP
-        ? [saveOlder, findOlder, save, findOlder, find]
-        : [save, find])
+      ...(OLDER_ZIP ? [`save ${OLDER_KEY}`, `find ${OLDER_KEY}`] : []),
+      ...[`save ${NEWER_KEY}`, ...each('find')],
+      ...[...each('remove'), ...each('gone')]
     );
   });
   await step('quit', () => quit(started));

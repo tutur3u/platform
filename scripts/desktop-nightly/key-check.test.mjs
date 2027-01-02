@@ -35,6 +35,9 @@ async function pretend(t) {
     slots: {},
     /** What is wrong with the engine, by the part that is asked for. */
     fault: {},
+    /** What a removal says, and what it leaves behind. */
+    removed: { keychainChecked: true },
+    leaves: [],
     default: `    "${CHAIN}"\n`,
     list: `    "${CHAIN}"\n`,
     dump: null,
@@ -42,8 +45,8 @@ async function pretend(t) {
   const server = createServer(async (request, response) => {
     let body = '';
     for await (const part of request) body += part;
-    const [, , , provider, part] = request.url.split('/');
-    const asked = part ?? 'keys';
+    const [, , , provider, part, slot] = request.url.split('/');
+    const asked = slot ? 'remove' : (part ?? 'keys');
     const answer = (status, value) =>
       response.writeHead(status).end(value === '' ? '' : JSON.stringify(value));
     if (it.fault[asked]) return answer(...it.fault[asked]);
@@ -56,6 +59,16 @@ async function pretend(t) {
           slots: it.slots[name] ? [{ id: it.slots[name], set: true }] : [],
         })),
       });
+    if (asked === 'remove') {
+      assert.equal(request.method, 'DELETE');
+      assert.equal(slot, it.slots[provider]);
+      if (!it.leaves.includes('slot')) delete it.slots[provider];
+      if (!it.leaves.includes('entry'))
+        it.chain = it.chain.filter(
+          ({ account }) => !account.includes(`:${provider}.${slot}:`)
+        );
+      return answer(200, it.removed);
+    }
     if (asked === 'slots') {
       it.given.push(JSON.parse(body).value);
       it.slots[provider] = `id${it.given.length}`;
@@ -298,6 +311,84 @@ test('nothing is saved outside a hosted Mac with its own keychain', async (t) =>
   }
 });
 
+test('a removed key is gone, and the other one stays', async (t) => {
+  const it = await pretend(t);
+  const keys = it.keys();
+  const older = await keys.save(it.session(1), OLDER_KEY);
+  const newer = await keys.save(it.session(1), NEWER_KEY);
+  const first = await keys.remove(it.session(2), older);
+  await keys.find(it.session(2), newer);
+  const second = await keys.remove(it.session(2), newer);
+  await keys.gone(it.session(3), first);
+  await keys.gone(it.session(3), second);
+  assert.deepEqual(it.chain, []);
+  const ran = [
+    ...[`save ${OLDER_KEY}`, `save ${NEWER_KEY}`, `remove ${OLDER_KEY}`],
+    ...[`find ${NEWER_KEY}`, `remove ${NEWER_KEY}`, `gone ${OLDER_KEY}`],
+  ];
+  assert.throws(() => keys.assertRan(...ran), { word: 'RED' });
+  keys.assertRan(...ran, `gone ${NEWER_KEY}`);
+  for (const key of it.given)
+    assert.ok(!JSON.stringify([first, second]).includes(key));
+});
+
+test('a key that is not removed, or still answers, is red', async (t) => {
+  const waits = { keychainChecked: false, removal: 'made-up' };
+  for (const [change, said] of [
+    [{ fault: { remove: [409, { error: 'key_in_use' }] } }, /409 key_in_use/u],
+    [{ fault: { remove: [500, ''] } }, /not removed: 500/u],
+    [{ fault: { remove: [200, ''] } }, /does not confirm/u],
+    [{ removed: {} }, /does not confirm/u],
+    [{ removed: waits }, /does not confirm/u],
+    [{ removed: { keychainChecked: true, removed: false } }, /not confirm/u],
+    [{ leaves: ['slot', 'entry'] }, /still in use/u],
+    [{ leaves: ['slot'] }, /still in use/u],
+    [{ leaves: ['entry'] }, /still in the keychain/u],
+    [{ fault: { allow: [200, { ok: true }] } }, /still answers: 200/u],
+    [{ fault: { allow: [200, ''] } }, /still answers: 200/u],
+    [{ fault: { allow: [503, ''] } }, /still answers: 503/u],
+    [{ slots: {} }, /no key to remove/u],
+    [{ chain: [] }, /no key to remove/u],
+  ]) {
+    const it = await pretend(t);
+    const keys = it.keys();
+    const kept = await keys.save(it.session(1), OLDER_KEY);
+    Object.assign(it, change);
+    await refuses(it, keys.remove(it.session(2), kept), 'RED', said);
+    assert.throws(() => keys.assertRan('save openai', 'remove openai'), {
+      word: 'RED',
+    });
+  }
+});
+
+test('a key that comes back after a new start is red', async (t) => {
+  const slot = { id: 'id1', set: false };
+  const listed = { name: OLDER_KEY, active: null, slots: [slot] };
+  for (const [change, said] of [
+    [(it, old) => Object.assign(it, old), /still in use/u],
+    [(it, { chain }) => (it.chain = chain), /still in the keychain/u],
+    [
+      (it) =>
+        (it.fault.keys = [200, { store: 'keychain', providers: [listed] }]),
+      /still in the list/u,
+    ],
+    [(it) => (it.fault.keys = [200, '']), /does not say which keys/u],
+    [(it) => (it.fault.allow = [200, { ok: true }]), /still answers: 200/u],
+  ]) {
+    const it = await pretend(t);
+    const keys = it.keys();
+    const kept = await keys.save(it.session(1), OLDER_KEY);
+    const old = { slots: { ...it.slots }, chain: [...it.chain] };
+    const removed = await keys.remove(it.session(2), kept);
+    // The engine that removed it is no proof, and neither is a saved key.
+    await refuses(it, keys.gone(it.session(2), removed), 'RED', /same engine/u);
+    await refuses(it, keys.gone(it.session(3), kept), 'RED', /No key was/u);
+    await refuses(it, keys.gone(it.session(3)), 'RED', /No key was/u);
+    change(it, old);
+    await refuses(it, keys.gone(it.session(3), removed), 'RED', said);
+  }
+});
+
 test('only codes of the engine are repeated, and only its keys are read', () => {
   assert.equal(plain('409 key_denied'), '409 key_denied');
   for (const other of ['', '200 sk-made-up-1', '200 a b', 'undefined'])
@@ -389,7 +480,7 @@ test('the check of Nightly looks for both keys, before and after', () => {
     );
   assert.match(
     from('useChat'),
-    /keys\.find\(session, older\)[^]*keys\.save\(session, NEWER_KEY\)[^]*Started\.open[^]*session = await assertEngine\(\)[^]*for \(const one of \[older, newer\]\)[^]*keys\.assertRan\(/u
+    /keys\.find\(session, older\)[^]*keys\.save\(session, NEWER_KEY\)[^]*Started\.open[^]*session = await assertEngine\(\)[^]*for \(const one of \[older, newer\]\)[^]*keys\.remove\(session, one\)[^]*Started\.open[^]*session = await assertEngine\(\)[^]*keys\.gone\(session, one\)[^]*keys\.assertRan\(/u
   );
   assert.match(
     from('prepare'),

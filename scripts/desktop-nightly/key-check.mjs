@@ -1,5 +1,5 @@
-// Saves a made-up key in the engine of a signed app and finds it again after a
-// new start. The checks of Nightly and Canary share this. An answer that is
+// Saves a made-up key in the engine of a signed app, finds it again after a new
+// start, removes it and proves that it is gone, also after one more start. The checks of Nightly and Canary share this. An answer that is
 // missing, empty or unclear is red. The engine never gives a key back, so the
 // same key means the same number and the same entry in the keychain. An entry is
 // written once: each save, also of the same key, makes another one.
@@ -21,6 +21,9 @@ const need = (isDone, what, word = RED) => {
 /** A number and a word of the engine's own. Anything else is not repeated. */
 export const plain = (code) =>
   /^\d{3}(?: [a-z_]{1,40})?$/u.test(code) ? code : 'an unclear answer';
+
+/** What the engine says when it has no key. */
+const MISSING = /^4\d\d key_missing$/u;
 
 /**
  * The saved keys in `security dump-keychain`. Without `-d` it reads no secret and
@@ -79,7 +82,21 @@ export function createKeyCheck({
     const isSet = found.slots.some(
       ({ id, set }) => id === found.active && set === true
     );
-    return { store: value.store, slot: found.active, isSet };
+    const slots = found.slots.map(({ id }) => id);
+    return { store: value.store, slot: found.active, slots, isSet };
+  }
+  /** Neither the engine nor the keychain has this key, or another of its service. */
+  async function assertNone(session, { provider, slot }) {
+    const now = await state(session, provider);
+    need(!now.isSet && now.slot !== slot, 'The removed key is still in use');
+    need(now.store === 'keychain', 'The keys are in another place');
+    need(!now.slots.includes(slot), 'The removed key is still in the list');
+    need(
+      !entries().some(isOf(provider)),
+      'The removed key is still in the keychain'
+    );
+    const read = plain(await readKey(session, provider));
+    need(MISSING.test(read), `The removed key still answers: ${read}`);
   }
   async function guarded(action) {
     try {
@@ -106,10 +123,7 @@ export function createKeyCheck({
         const before = await state(session, provider);
         need(!before.isSet, 'The engine has a key before one was saved');
         const none = plain(await readKey(session, provider));
-        need(
-          /^4\d\d key_missing$/u.test(none),
-          `Without a key, the engine says: ${none}`
-        );
+        need(MISSING.test(none), `Without a key, the engine says: ${none}`);
         const old = entries();
         need(!old.some(isOf(provider)), 'The keychain has such a key already');
         const saved = plain(
@@ -150,6 +164,44 @@ export function createKeyCheck({
         const read = plain(await readKey(session, provider));
         need(read === '200', `The saved key cannot be read: ${read}`);
         ran.push(`find ${provider}`);
+      }),
+    /** Removes it as the app does. Returns what `gone` needs. */
+    remove: (session, kept) =>
+      guarded(async () => {
+        assertOwn();
+        need(kept?.entry, 'No key was saved before');
+        const { provider, slot } = kept;
+        need(Number.isSafeInteger(session.pid), 'Which engine is not known');
+        // Otherwise it would be gone without having been removed.
+        const before = await state(session, provider);
+        need(before.isSet && before.slot === slot, 'There is no key to remove');
+        need(entries().includes(kept.entry), 'There is no key to remove');
+        const path = `keys/${provider}/slots/${slot}`;
+        const answer = await call(session, 'DELETE', path);
+        const code = plain(codeOf(answer));
+        need(code === '200', `The key was not removed: ${code}`);
+        // The engine also answers while a removal waits for the keychain.
+        const { keychainChecked, removal, removed } = answer.value ?? {};
+        need(
+          keychainChecked === true && !removal && removed !== false,
+          'The engine does not confirm that the key is removed'
+        );
+        await assertNone(session, kept);
+        ran.push(`remove ${provider}`);
+        return { provider, slot, removedBy: session.pid };
+      }),
+    /** After one more start, and only then. */
+    gone: (session, removed) =>
+      guarded(async () => {
+        assertOwn();
+        need(Number.isSafeInteger(removed?.removedBy), 'No key was removed');
+        need(
+          Number.isSafeInteger(session.pid) &&
+            session.pid !== removed.removedBy,
+          'It is the same engine as when the key was removed'
+        );
+        await assertNone(session, removed);
+        ran.push(`gone ${removed.provider}`);
       }),
     /** A look that was left out is as red as one that failed. */
     assertRan(...expected) {
