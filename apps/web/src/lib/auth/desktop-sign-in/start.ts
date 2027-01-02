@@ -9,9 +9,10 @@ import {
   digest,
   type DesktopSignInRequest,
   returnPort,
+  ways,
 } from './attempt';
-import { channelNames, channels, verifierFor } from './channels';
-import { PAGE_TTL_SECONDS } from './config';
+import { channelNames, mayBegin, verifierFor } from './channels';
+import { logDesktopSignIn, PAGE_TTL_SECONDS } from './config';
 import {
   APP_KEY_TTL_SECONDS,
   appKeyName,
@@ -25,15 +26,18 @@ const prefix = 'desktop-sign-in:v2:';
 const base = {
   channel: z.enum(channelNames),
   version: z.string().min(1).max(64),
-  installation: digest,
   challenge: digest,
   state: digest,
   port: returnPort,
+  way: z.enum(ways),
 };
+const proven = { ...base, installation: digest };
 const body = z.discriminatedUnion('action', [
-  z.strictObject({ ...base, action: z.literal('challenge') }),
+  // A channel that needs no proof. With any part of one it is refused.
+  z.strictObject({ ...base, action: z.literal('begin') }),
+  z.strictObject({ ...proven, action: z.literal('challenge') }),
   z.strictObject({
-    ...base,
+    ...proven,
     action: z.literal('prove'),
     nonce: digest,
     attestation: z.string().min(1).max(32768).optional(),
@@ -57,10 +61,13 @@ redis.call('SET', KEYS[2], ARGV[5], 'EX', ARGV[6])
 return 1`;
 
 const headers = { 'Cache-Control': 'private, no-store' };
-const refuse = (status = 403) => new Response(null, { status, headers });
+function refuse(reason: string, status = 403) {
+  logDesktopSignIn('start', reason);
+  return new Response(null, { status, headers });
+}
 
 export async function startDesktopSignIn(request: Request) {
-  if (!isAppCall(request, path)) return refuse();
+  if (!isAppCall(request, path)) return refuse('not-the-app');
   try {
     const source = guardSourceBucket(extractIPFromRequest(request.headers));
     const limit = await checkRateLimitRedis(
@@ -68,44 +75,63 @@ export async function startDesktopSignIn(request: Request) {
       { maxRequests: 30, windowMs: 60_000 },
       { failClosed: true }
     );
-    if (!limit.allowed) return refuse(429);
+    if (!limit.allowed) return refuse('limit', 429);
     const raw = await readSmallBody(request, 56_320);
-    if (!raw) return refuse();
-    const input = body.parse(JSON.parse(raw));
-    const { channel, version, installation, challenge, state, port } = input;
-    const verifier = verifierFor(channel, version);
+    const input = raw ? body.safeParse(JSON.parse(raw)).data : null;
+    if (!input) return refuse('invalid', 400);
+    const { channel, version, challenge, state, port, way } = input;
+    const attempt = random();
+    const common = { attempt, channel, version, challenge, state, port, way };
     const db = await getUpstashRatelimitRedisClient();
-    if (!db) return refuse(503);
+    if (!db) return refuse('unavailable', 503);
+    if (input.action === 'begin') {
+      if (!mayBegin(channel, version, false)) return refuse('build');
+      const record: DesktopSignInRequest = {
+        ...common,
+        installation: null,
+        startedAt: Date.now(),
+      };
+      const stored = await db.set(attemptKey(attempt), JSON.stringify(record), {
+        nx: true,
+        ex: PAGE_TTL_SECONDS,
+      });
+      return stored === 'OK'
+        ? Response.json({ attempt }, { headers })
+        : refuse('unavailable', 503);
+    }
+    const { installation } = input;
+    if (!mayBegin(channel, version, true)) return refuse('build');
+    const verifier = verifierFor(channel, version);
     const nonce = input.action === 'challenge' ? random() : input.nonce;
     const requestHash = proofHash('start', path, input, nonce);
     const nonceKey = prefix + 'nonce:' + requestHash;
     if (input.action === 'challenge') {
       const stored = await db.set(nonceKey, '1', { nx: true, ex: 60 });
-      if (stored !== 'OK') return refuse(503);
+      if (stored !== 'OK') return refuse('unavailable', 503);
       return Response.json({ nonce }, { headers });
     }
     if (
       (await db.eval("return redis.call('DEL', KEYS[1])", [nonceKey], [])) !== 1
     )
-      return refuse();
+      return refuse('expired');
 
     const key = appKeyName(channel, installation);
     const stored = await db.get(key);
     let publicKey: string;
     let counter: number;
     if (stored === null) {
-      if (!input.attestation) return refuse();
+      if (!input.attestation) return refuse('no-key');
       const proof = await verifier.attest({
         attestation: input.attestation,
         keyId: installation,
         requestHash: proofHash('enroll', path, input, nonce),
       });
       if (proof.platform !== 'macos' || proof.environment !== 'production')
-        return refuse();
+        return refuse('proof');
       publicKey = proof.publicKey;
       counter = 0;
     } else {
-      if (input.attestation) return refuse();
+      if (input.attestation) return refuse('known-key');
       ({ publicKey, counter } = readKeyRecord(stored));
     }
     const next = await verifier.assert({
@@ -115,15 +141,9 @@ export async function startDesktopSignIn(request: Request) {
       requestHash,
       platform: 'macos',
     });
-    const attempt = random();
     const record: DesktopSignInRequest = {
-      attempt,
-      channel,
-      version,
+      ...common,
       installation,
-      challenge,
-      state,
-      port,
       startedAt: Date.now(),
     };
     const result = await db.eval(
@@ -138,8 +158,10 @@ export async function startDesktopSignIn(request: Request) {
         PAGE_TTL_SECONDS,
       ]
     );
-    return result === 1 ? Response.json({ attempt }, { headers }) : refuse();
+    return result === 1
+      ? Response.json({ attempt }, { headers })
+      : refuse('repeated');
   } catch {
-    return refuse();
+    return refuse('failed');
   }
 }

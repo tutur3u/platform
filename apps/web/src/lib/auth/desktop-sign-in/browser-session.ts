@@ -26,7 +26,7 @@ export type BrowserSignIn = {
 export type BrowserSignInResult =
   | { status: 'ready'; signIn: BrowserSignIn }
   | {
-      status: 'again' | 'second-factor';
+      status: 'again' | 'other-way' | 'second-factor';
       email: string;
       sessionId: string;
       userId: string;
@@ -96,7 +96,8 @@ export async function readBrowserSignIn(
 
     const person = { email: user.email, sessionId, userId: user.id };
     if (!isInteractiveSignIn(claims)) {
-      return { ...person, status: 'again' };
+      // An email code or a company's sign-in: again the same way never helps.
+      return { ...person, status: 'other-way' };
     }
     const primaryVerifiedAt = primaryProofTime(claims, now);
     if (

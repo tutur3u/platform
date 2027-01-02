@@ -75,6 +75,7 @@ function begin() {
     challenge: digest(),
     state: digest(),
     port: 50123,
+    way: 'google' as const,
     startedAt: Date.now(),
   };
   mocks.store.set(attemptKey(values.attempt), JSON.stringify(values));

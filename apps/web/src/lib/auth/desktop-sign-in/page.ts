@@ -11,7 +11,7 @@ import { DESKTOP_PAGE_HEADERS, DESKTOP_SIGN_IN_PATH } from './page-headers';
 import type { DesktopSignInRequest } from './attempt';
 import { channels } from './channels';
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value
     .replace(/&/gu, '&amp;')
     .replace(/</gu, '&lt;')
@@ -36,6 +36,9 @@ export function pageAddress({ attempt }: DesktopSignInRequest) {
   return `${DESKTOP_SIGN_IN_PATH}?${new URLSearchParams({ attempt })}`;
 }
 
+/** The ways that the login page can begin by itself. */
+const BY_ITSELF: readonly string[] = ['google', 'apple', 'github'];
+
 /** The login page, which comes back to this page. */
 export function loginAddress(
   values: DesktopSignInRequest,
@@ -43,6 +46,8 @@ export function loginAddress(
 ) {
   const login = new URL('/login', DESKTOP_SIGN_IN_ORIGIN);
   if (secondFactor) login.searchParams.set('mfa', 'totp');
+  else if (BY_ITSELF.includes(values.way))
+    login.searchParams.set('provider', values.way);
   login.searchParams.set('nextUrl', pageAddress(values));
   return login.href;
 }
@@ -58,14 +63,19 @@ const PAGE_CSS = `${STATUS_PAGE_CSS}
 @keyframes desktop-continue{from{visibility:hidden}to{visibility:visible}}`;
 
 type PageContent =
-  | {
-      kind: 'continue' | 'again';
-      approval: string;
-      email: string;
-    }
+  | { kind: 'continue'; approval: string; email: string }
+  | { kind: 'again'; approval: string; email: string; isOtherWay: boolean }
   | { kind: 'second-factor'; email: string }
   | { kind: 'return'; address: string }
   | { kind: 'failed' | 'unavailable' | 'cancelled' };
+
+export const pageLocale = (request: NextRequest): 'en' | 'vi' =>
+  resolveStatusPageLocale(
+    request.cookies.get(LOCALE_COOKIE_NAME)?.value,
+    request.headers.get('accept-language')?.split(/[,;]/u)[0]
+  ) === 'vi'
+    ? 'vi'
+    : 'en';
 
 export async function renderDesktopSignInPage(
   request: NextRequest,
@@ -73,10 +83,7 @@ export async function renderDesktopSignInPage(
   values: DesktopSignInRequest | null,
   status = 200
 ) {
-  const locale = resolveStatusPageLocale(
-    request.cookies.get(LOCALE_COOKIE_NAME)?.value,
-    request.headers.get('accept-language')?.split(/[,;]/u)[0]
-  );
+  const locale = pageLocale(request);
   const t = await getTranslations({ locale, namespace: 'desktop-sign-in' });
   const text = (key: Parameters<typeof t>[0]) => escapeHtml(t(key));
   const line = (value: string) => `<p class="ttr-sp__desc">${value}</p>`;
@@ -135,7 +142,7 @@ export async function renderDesktopSignInPage(
     title = text('again_title');
     body = [
       account(content.email),
-      line(text('again_description')),
+      line(text(content.isOtherWay ? 'again_way' : 'again_description')),
       form('again', content.approval),
     ].join('');
   } else if (content.kind === 'return') {

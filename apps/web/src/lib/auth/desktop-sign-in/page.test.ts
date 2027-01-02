@@ -28,6 +28,7 @@ const values = {
   startedAt: Date.UTC(2026, 11, 29, 12, 34, 56),
   version: 'fixture',
   channel: 'dev' as const,
+  way: 'google' as const,
 };
 
 it('keeps only the handle in the login and second factor return', () => {
@@ -38,6 +39,31 @@ it('keeps only the handle in the login and second factor return', () => {
     expect(login.origin).toBe('https://tuturuuu.com');
     expect(login.searchParams.get('nextUrl')).toBe(path);
     expect(login.searchParams.has('mfa')).toBe(second);
+    expect(login.searchParams.get('provider')).toBe(second ? null : 'google');
+  }
+  // The page can't begin these by itself. The person picks them there.
+  for (const way of ['microsoft', 'passkey'] as const)
+    expect(loginAddress({ ...values, way })).not.toContain('provider');
+});
+
+it('names another way when the same one would never be enough', async () => {
+  for (const isOtherWay of [true, false]) {
+    const response = await renderDesktopSignInPage(
+      new NextRequest(loginAddress(values)),
+      {
+        ...{ kind: 'again', email: 'person@example.org' },
+        ...{ approval: digest(), isOtherWay },
+      },
+      values
+    );
+    const html = await response.text();
+    const words = en['desktop-sign-in'];
+    const [said, other] = isOtherWay
+      ? [words.again_way, words.again_description]
+      : [words.again_description, words.again_way];
+    const plain = html.replaceAll('&#39;', "'");
+    expect(plain).toContain(said);
+    expect(plain).not.toContain(other);
   }
 });
 

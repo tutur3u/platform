@@ -6,6 +6,7 @@ import {
 import { isBrowserSessionId, isSignInSessionActive } from '../sign-in-handoff';
 import { eligible } from './channels';
 import type { ApprovedAttempt } from './code';
+import { sendSignInNotice } from './notice';
 import { noteMadeSession } from './store';
 
 /** From a token that the sign-in service has just handed to this server. */
@@ -22,11 +23,12 @@ function sessionIdOf(accessToken: string) {
  * Gives the app a session of its own, in the cookies of this answer. It stands
  * in the person's list of devices and ends apart from the browser's. It has no
  * second factor yet: an account with an authenticator still has that step
- * before it, in the app. False when the account may no longer sign in.
+ * before it, in the app. The person gets an email each time, and without one
+ * nobody is signed in. False when the account may no longer sign in.
  */
 export async function openAppSession(
   request: Request,
-  { channel, sessionId, userId }: ApprovedAttempt,
+  { channel, locale, sessionId, userId }: ApprovedAttempt,
   address: string
 ): Promise<boolean> {
   // Signing out of the browser after the press takes the press back.
@@ -59,6 +61,13 @@ export async function openAppSession(
     if (session.user.id !== userId || !id) throw new Error('another session');
     // First the note: this session must never approve the next sign-in.
     await noteMadeSession(userId, id, address);
+    await sendSignInNotice({
+      channel,
+      email: user.email,
+      locale,
+      userAgent: request.headers.get('user-agent') ?? '',
+      userId,
+    });
     const cookies = await createClient(request);
     const kept = await cookies.auth.setSession({
       access_token: session.access_token,

@@ -6,7 +6,12 @@ import { readBrowserSignIn } from './browser-session';
 import { DESKTOP_SIGN_IN_ORIGIN, logDesktopSignIn } from './config';
 import { type DesktopSignInRequest, readAttempt } from './attempt';
 import { issueCode, returnAddress } from './code';
-import { loginAddress, pageAddress, renderDesktopSignInPage } from './page';
+import {
+  loginAddress,
+  pageAddress,
+  pageLocale,
+  renderDesktopSignInPage,
+} from './page';
 import { isOwnFormPress, readApproveValues } from './request';
 import { isMadeSession, mayApprove, mayPress } from './store';
 
@@ -89,7 +94,7 @@ export async function approveDesktopSignIn(request: NextRequest) {
       })
     )
       return refuse(request, 'expired');
-    const code = await issueCode(claimed, person);
+    const code = await issueCode(claimed, person, pageLocale(request));
     return renderDesktopSignInPage(
       request,
       { kind: 'return', address: returnAddress(claimed, code) },

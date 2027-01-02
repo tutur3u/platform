@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { POST as approve } from '@/app/api/v1/auth/desktop-sign-in/approve/route';
 import { POST as exchange } from '@/app/api/v1/auth/desktop-sign-in/exchange/route';
 import { POST as start } from '@/app/api/v1/auth/desktop-sign-in/start/route';
+import { GET as ways } from '@/app/api/v1/auth/desktop-sign-in/ways/route';
 import { GET as page } from '@/app/native-integrity/desktop-sign-in/route';
 import { DESKTOP_APPROVE_PATH, DESKTOP_SIGN_IN_ORIGIN } from './config';
 import { isDesktopSignInOpen } from './offer';
@@ -25,6 +26,12 @@ it('keeps the page, approval and exchange closed without touching sessions', asy
       new NextRequest(
         DESKTOP_SIGN_IN_ORIGIN + '/api/v1/auth/desktop-sign-in/start',
         { method: 'POST' }
+      )
+    ),
+    ways(
+      new NextRequest(
+        DESKTOP_SIGN_IN_ORIGIN +
+          '/api/v1/auth/desktop-sign-in/ways?channel=dev&version=1'
       )
     ),
     page(new NextRequest(DESKTOP_SIGN_IN_ORIGIN + DESKTOP_SIGN_IN_PATH)),

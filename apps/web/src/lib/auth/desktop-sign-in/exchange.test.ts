@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   setSession: vi.fn(),
   note: vi.fn(),
+  mail: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/internal-api/native-integrity', () => ({
@@ -61,6 +62,13 @@ vi.mock('../sign-in-handoff', async (original) => ({
   ...(await original<typeof import('../sign-in-handoff')>()),
   isSignInSessionActive: mocks.active,
 }));
+vi.mock('@tuturuuu/email-service', () => ({ sendSystemEmail: mocks.mail }));
+vi.mock('next-intl/server', () => ({
+  getTranslations:
+    async () =>
+    (key: string, given = {}) =>
+      [key, ...Object.values(given)].join(' '),
+}));
 vi.mock('./store', () => ({
   mayExchange: mocks.allowed,
   noteMadeSession: mocks.note,
@@ -90,25 +98,31 @@ const call = (body: object, extra = {}) =>
     body: JSON.stringify(body),
   });
 
-async function approved() {
+async function approved(isProven = true) {
   const verifier = digest();
   const values = {
     attempt: digest(),
     channel: 'dev' as const,
     version: 'fixture',
-    installation: digest(),
+    installation: isProven ? digest() : null,
     challenge: hash(verifier),
     state: digest(),
     port: 50123,
+    way: 'google' as const,
     startedAt: Date.now(),
   };
   const key = { publicKey: 'public', counter: 4 };
-  mocks.store.set(appKeyName('dev', values.installation), JSON.stringify(key));
-  const code = await issueCode(values, { userId, sessionId: randomUUID() });
   const { installation, state } = values;
+  if (installation)
+    mocks.store.set(appKeyName('dev', installation), JSON.stringify(key));
+  const person = { userId, sessionId: randomUUID() };
+  const code = await issueCode(values, person, 'en');
   return {
     values,
-    body: { code, verifier, state, installation, assertion: digest() },
+    body: {
+      ...{ code, verifier, state },
+      ...(installation && { installation, assertion: digest() }),
+    },
   };
 }
 
@@ -133,6 +147,7 @@ beforeEach(() => {
   });
   mocks.signOut.mockResolvedValue({ error: null });
   mocks.setSession.mockResolvedValue({ error: null });
+  mocks.mail.mockResolvedValue({ success: true });
 });
 
 it('gives the app its own session once, and never in the text', async () => {
@@ -183,6 +198,50 @@ it.each(['verifier', 'state', 'installation'] as const)(
   }
 );
 
+it('needs no proof where the channel asks for none', async () => {
+  const { body } = await approved(false);
+  const answer = await exchangeDesktopSignIn(
+    call(body, { 'sec-fetch-site': 'none' })
+  );
+  expect(answer.status).toBe(200);
+  expect(mocks.assert).not.toHaveBeenCalled();
+});
+
+it('never takes a proof, or half of one, as none', async () => {
+  for (const more of [
+    { installation: digest(), assertion: digest() },
+    { installation: digest() },
+    { assertion: digest() },
+  ]) {
+    const { body } = await approved(false);
+    const wrong = call({ ...body, ...more });
+    expect((await exchangeDesktopSignIn(wrong)).status).toBe(403);
+  }
+  const { code, state, verifier } = (await approved()).body;
+  const without = call({ code, state, verifier });
+  expect((await exchangeDesktopSignIn(without)).status).toBe(403);
+  expect(mocks.generateLink).not.toHaveBeenCalled();
+});
+
+it('tells the person by email before the app gets the session', async () => {
+  const { body } = await approved(false);
+  const agent = 'Mozilla/5.0 (Macintosh; Intel) <b>made up</b> Chrome/156';
+  await exchangeDesktopSignIn(call(body, { 'user-agent': agent }));
+  const [[mail] = []] = mocks.mail.mock.calls;
+  expect(mail.recipients).toEqual({ to: [person.email] });
+  const { html, text } = mail.content;
+  expect(text).toContain('Tuturuuu (Dev) mail_mac');
+  expect(text).toMatch(/\d:\d\d.* UTC/u);
+  for (const words of [html, text]) {
+    expect(words).toContain('settingsTab=sessions');
+    for (const secret of ['made up', 'refresh', token, ...Object.values(body)])
+      expect(words).not.toContain(secret);
+  }
+  expect(mocks.mail.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.setSession.mock.invocationCallOrder[0] ?? 0
+  );
+});
+
 it('refuses a code after its minute', async () => {
   const { body } = await approved();
   vi.useFakeTimers({ now: Date.now() + 60_000 });
@@ -215,7 +274,7 @@ it('refuses a wrong, missing or repeated proof', async () => {
   mocks.assert.mockRejectedValueOnce(new Error('made up'));
   expect((await exchangeDesktopSignIn(call(wrong.body))).status).toBe(403);
   const gone = await approved();
-  mocks.store.delete(appKeyName('dev', gone.values.installation));
+  mocks.store.delete(appKeyName('dev', gone.values.installation ?? ''));
   expect((await exchangeDesktopSignIn(call(gone.body))).status).toBe(403);
   const repeated = await approved();
   mocks.assert.mockResolvedValueOnce(4);
@@ -244,6 +303,8 @@ it('ends a session that it can not hand over', async () => {
   const breaks = [
     () => mocks.note.mockRejectedValueOnce(new Error('made up')),
     () => mocks.setSession.mockResolvedValueOnce({ error: new Error('no') }),
+    () => mocks.mail.mockResolvedValueOnce({ success: false }),
+    () => mocks.mail.mockRejectedValueOnce(new Error('made up')),
     () =>
       mocks.verifyOtp.mockResolvedValueOnce({
         data: {

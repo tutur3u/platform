@@ -25,14 +25,18 @@ export function readPageValues(params: URLSearchParams) {
   return pageValues.safeParse(singleValues(params)).data ?? null;
 }
 
-/** What only the app sends. A page always names its origin, or its cookies. */
+/**
+ * What only the app sends. A page always names its origin, or its cookies, and
+ * its browser says which site it is from. For the app Chromium says `none`.
+ */
 export function isAppCall(request: Request, path: string) {
   return (
     request.method === 'POST' &&
     request.url === DESKTOP_SIGN_IN_ORIGIN + path &&
-    !['authorization', 'cookie', 'origin', 'sec-fetch-site'].some((name) =>
+    !['authorization', 'cookie', 'origin'].some((name) =>
       request.headers.has(name)
     ) &&
+    (request.headers.get('sec-fetch-site') ?? 'none') === 'none' &&
     hasMediaType(request, 'application/json')
   );
 }

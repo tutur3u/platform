@@ -21,6 +21,9 @@ export function desktopSignInNotFound() {
 }
 
 /** A fixed word only: never a code, secret, mark, token, cookie or address. */
-export function logDesktopSignIn(part: 'approve' | 'exchange', reason: string) {
+export function logDesktopSignIn(
+  part: 'start' | 'approve' | 'exchange',
+  reason: string
+) {
   console.warn('[desktop-sign-in]', { part, reason });
 }

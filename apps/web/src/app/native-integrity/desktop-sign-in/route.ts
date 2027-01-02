@@ -79,7 +79,12 @@ export async function GET(request: NextRequest) {
   );
   return renderDesktopSignInPage(
     request,
-    { approval, email: person.email, kind: action },
+    action === 'continue'
+      ? { approval, email: person.email, kind: action }
+      : {
+          ...{ approval, email: person.email, kind: action },
+          isOtherWay: result.status === 'other-way',
+        },
     values
   );
 }

@@ -15,6 +15,8 @@ const approvedAttempt = attemptRecord.extend({
   /** The browser session that pressed the button. */
   sessionId: z.uuid(),
   approvedAt: z.number().int().positive(),
+  /** The language of the page with the button, for the email. */
+  locale: z.enum(['en', 'vi']),
 });
 
 export type ApprovedAttempt = z.infer<typeof approvedAttempt>;
@@ -25,13 +27,15 @@ const codeKey = (code: string) => `desktop-sign-in:v2:code:${hash(code)}`;
 /** One code for an attempt that approve has just used up. */
 export async function issueCode(
   values: DesktopSignInRequest,
-  person: { userId: string; sessionId: string }
+  person: { userId: string; sessionId: string },
+  locale: 'en' | 'vi'
 ) {
   const record = approvedAttempt.parse({
     ...values,
     userId: person.userId,
     sessionId: person.sessionId,
     approvedAt: Date.now(),
+    locale,
   });
   const redis = await getUpstashRatelimitRedisClient();
   if (!redis) throw new Error('code store unavailable');

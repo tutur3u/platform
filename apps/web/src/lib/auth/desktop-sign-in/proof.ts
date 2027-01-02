@@ -29,7 +29,7 @@ export const appKeyName = (channel: Channel, installation: string) =>
 export function proofHash(
   purpose: 'enroll' | 'start' | 'exchange',
   path: string,
-  input: Omit<DesktopSignInRequest, 'attempt' | 'startedAt'>,
+  input: Omit<DesktopSignInRequest, 'attempt' | 'startedAt' | 'way'>,
   once: string
 ) {
   return hash(

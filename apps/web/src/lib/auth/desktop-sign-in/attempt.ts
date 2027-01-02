@@ -1,20 +1,31 @@
 import { createHash } from 'node:crypto';
 import { getUpstashRatelimitRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { z } from 'zod';
-import { channelNames, channels } from './channels';
+import { channelNames, mayBegin } from './channels';
 import { PAGE_TTL_SECONDS } from './config';
 
 export const digest = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 
-// Only the attested start service may write this namespace. The browser
-// never supplies the channel, signing version, key, time, state or challenge.
+// Only the start service may write this namespace. The browser
+// never supplies the channel, version, key, time, state or challenge.
 export const returnPort = z.number().int().min(1024).max(65535);
+
+/** What the person has chosen in the app. */
+export const ways = [
+  'google',
+  'apple',
+  'github',
+  'microsoft',
+  'passkey',
+] as const;
 
 export const attemptRecord = z.strictObject({
   attempt: digest,
   channel: z.enum(channelNames),
   version: z.string().min(1).max(64),
-  installation: digest,
+  /** The app's own key. Null when the channel asks for no proof. */
+  installation: digest.nullable(),
+  way: z.enum(ways),
   challenge: digest,
   state: digest,
   /** On 127.0.0.1, opened by the app for this attempt only. */
@@ -28,9 +39,9 @@ export type DesktopSignInRequest = z.infer<typeof attemptRecord>;
 export function isTrusted({
   channel,
   version,
-}: Pick<DesktopSignInRequest, 'channel' | 'version'>) {
-  const versions: readonly string[] = channels[channel].versions;
-  return versions.includes(version);
+  installation,
+}: Pick<DesktopSignInRequest, 'channel' | 'version' | 'installation'>) {
+  return mayBegin(channel, version, installation !== null);
 }
 
 export function currentAttempt(record: unknown, id: string, now: number) {

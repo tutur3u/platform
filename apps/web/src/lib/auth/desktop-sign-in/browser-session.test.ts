@@ -56,9 +56,14 @@ it.each(['password', 'oauth', 'passkey'])(
 );
 
 it('requires a new interactive sign-in for an old or recovery session', async () => {
-  for (const proof of [claims('oauth', 301), claims('recovery')]) {
+  for (const [proof, status] of [
+    [claims('oauth', 301), 'again'],
+    [claims('recovery'), 'other-way'],
+    [claims('otp'), 'other-way'],
+    [claims('sso/saml'), 'other-way'],
+  ] as const) {
     auth.getClaims.mockResolvedValue({ data: { claims: proof } });
-    expect((await readBrowserSignIn(request, 'stable')).status).toBe('again');
+    expect((await readBrowserSignIn(request, 'stable')).status).toBe(status);
   }
 });
 

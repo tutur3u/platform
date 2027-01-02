@@ -8,10 +8,12 @@ const db = vi.hoisted(() => ({ get: vi.fn(), eval: vi.fn() }));
 vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRatelimitRedisClient: async () => db,
 }));
-vi.mock('./channels', () => ({
-  channelNames: ['dev', 'stable'],
-  channels: { dev: { versions: ['1'] }, stable: { versions: [] } },
-}));
+vi.mock('./channels', async (original) => {
+  const actual = await original<typeof import('./channels')>();
+  for (const channel of ['dev', 'canary'] as const)
+    Object.assign(actual.channels[channel], { versions: ['1'] });
+  return actual;
+});
 
 const digest = () => randomBytes(32).toString('base64url');
 const values = {
@@ -20,6 +22,7 @@ const values = {
   challenge: digest(),
   state: digest(),
   port: 50123,
+  way: 'google' as const,
   startedAt: Date.now(),
   version: '1',
   channel: 'dev',
@@ -47,7 +50,9 @@ it('requires a live, approved record for this exact handle', () => {
     { channel: 'unknown' },
     { channel: 'stable' },
     { version: '2' },
-    { installation: null },
+    { installation: 'short' },
+    // This channel needs the key that began it.
+    { channel: 'canary', installation: null },
     { port: 80 },
     { port: '50123' },
     { redirect: 'https://example.org' },
@@ -56,6 +61,11 @@ it('requires a live, approved record for this exact handle', () => {
       currentAttempt({ ...values, ...change }, attempt, startedAt)
     ).toBeNull();
   }
+});
+
+it('needs no key where the channel asks for no proof', () => {
+  const plain = { ...values, installation: null };
+  expect(currentAttempt(plain, attempt, startedAt)).toEqual(plain);
 });
 
 it('reads without consuming, then claims once and refuses a missing store', async () => {

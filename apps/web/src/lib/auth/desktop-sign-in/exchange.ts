@@ -24,8 +24,9 @@ const body = z.strictObject({
   /** The secret behind the challenge. Only the app that began has it. */
   verifier: digest,
   state: digest,
-  installation: digest,
-  assertion: z.string().min(1).max(21848),
+  /** Only for an attempt that began with a proof, and then both. */
+  installation: digest.optional(),
+  assertion: z.string().min(1).max(21848).optional(),
 });
 
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -53,9 +54,13 @@ return 1`;
 /** The key that began this sign-in also ends it. The code is its one use. */
 async function isSameApp(
   values: ApprovedAttempt,
-  code: string,
-  assertion: string
+  { code, installation, assertion }: z.infer<typeof body>
 ) {
+  // Without a proof at the start, one that comes now counts for nothing.
+  if (values.installation === null)
+    return installation === undefined && assertion === undefined;
+  if (!installation || !assertion) return false;
+  if (!isSame(installation, values.installation)) return false;
   const redis = await getUpstashRatelimitRedisClient();
   if (!redis) throw new Error('key store unavailable');
   const name = appKeyName(values.channel, values.installation);
@@ -99,12 +104,10 @@ export async function exchangeDesktopSignIn(request: Request) {
     if (!values) return refuse('expired');
     if (
       !isSame(hash(input.verifier), values.challenge) ||
-      !isSame(input.state, values.state) ||
-      !isSame(input.installation, values.installation)
+      !isSame(input.state, values.state)
     )
       return refuse('another-attempt');
-    if (!(await isSameApp(values, input.code, input.assertion)))
-      return refuse('proof');
+    if (!(await isSameApp(values, input))) return refuse('proof');
     if (!(await openAppSession(request, values, address)))
       return refuse('account');
     return Response.json({ success: true }, { headers });

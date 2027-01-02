@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { channelNames, channels, eligible } from './channels';
+import { channelNames, channels, eligible, mayBegin } from './channels';
 
 const member = {
   id: 'person',
@@ -13,6 +13,11 @@ it('keeps every signing identity separate and closed', () => {
   const apps = Object.values(channels);
   expect(new Set(apps.map((app) => app.id)).size).toBe(4);
   for (const app of apps) expect(app.versions).toHaveLength(0);
+  // Each other channel waits for a security reading of its own.
+  const open = channelNames.filter((name) => mayBegin(name, 'any', false));
+  expect(open).toEqual(['dev']);
+  for (const name of channelNames)
+    expect(mayBegin(name, 'any', true)).toBe(false);
 });
 
 it.each(channelNames)('checks %s eligibility', (channel) => {
