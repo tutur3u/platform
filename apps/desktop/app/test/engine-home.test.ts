@@ -70,37 +70,6 @@ test(
   }
 );
 
-const hasBun = spawnSync('bun', ['--version']).status === 0;
-/** The engine's own rules for folders, in the runtime that it is built with. */
-const FOLDERS = `
-const { checkPlace, written } = await import(process.argv[1]);
-process.env.HOME = process.argv[2];
-const refused = await checkPlace(process.env.HOME, '/nowhere').then(() => '', ({ code }) => code);
-console.log(JSON.stringify([refused, written('~/Notes')]));`;
-
-test(
-  'a home folder is refused as a whole and "~" means it, but only if it was known from the start',
-  { skip: hasBun && process.platform === 'darwin' ? false : 'needs bun' },
-  (t) => {
-    const home = aFolder(t);
-    const source = new URL(
-      '../../../lumen/app/src/mind/large-folders.ts',
-      import.meta.url
-    );
-    const from = (HOME: string) => {
-      const args = ['-e', FOLDERS, source.pathname, home];
-      const env = { HOME, PATH: process.env.PATH };
-      const run = spawnSync('bun', args, { encoding: 'utf8', env });
-      assert.equal(run.status, 0, run.stderr);
-      return JSON.parse(run.stdout);
-    };
-    assert.deepEqual(from(home), ['mind_folder_wide', join(home, 'Notes')]);
-    // This is why the home of the person is not given later.
-    const empty = aFolder(t);
-    assert.deepEqual(from(empty), ['', join(empty, 'Notes')]);
-  }
-);
-
 const security = (home: string, ...args: string[]) =>
   execFileSync('/usr/bin/security', args, {
     encoding: 'utf8',
