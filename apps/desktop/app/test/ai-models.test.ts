@@ -283,6 +283,24 @@ test('no window opens unless the key would go into the keychain', async (t) => {
   assert.deepEqual([now.windows, changesSent()], [[], []]);
 });
 
+test('without a keychain of macOS no key is asked for, sent or removed', async (t) => {
+  const { call, changesSent, now } = await aModelsApp(t);
+  const code = 'keychain_missing';
+  now.keychains = [false];
+  assert.deepEqual(await call('keys.add', ADD), { code });
+  const old = { provider: 'openai', id: 'default' };
+  assert.deepEqual(await call('keys.replace', { ...ADD, ...old }), { code });
+  assert.deepEqual(await call('keys.remove', old), { code });
+  assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
+  // It went away while somebody was typing or reading the question.
+  now.keychains = [true, false];
+  assert.deepEqual(await call('keys.add', ADD), { code });
+  now.keychains = [true, false];
+  assert.deepEqual(await call('keys.remove', old), { code });
+  assert.deepEqual([now.windows.length, now.removals.length], [1, 1]);
+  assert.deepEqual(changesSent(), []);
+});
+
 test('the place is looked at again right before the key goes, and after it', async (t) => {
   for (const second of ['file', null] as const) {
     const { call, changesSent, now } = await aModelsApp(t);

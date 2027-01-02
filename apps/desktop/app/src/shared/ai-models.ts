@@ -81,6 +81,8 @@ export const AI_MODELS_CODES = [
   ...['own_key_unreadable', 'workspace_deleted', 'invalid_request'],
   /** Nobody can tell where a key would go, or it would go into a file. */
   'keys_refused',
+  /** macOS has no keychain for this person. Nothing was sent. */
+  'keychain_missing',
   /** This app saves no keys. */
   'keys_never',
   /** Keys go to another place than the person was told. Nothing was sent. */

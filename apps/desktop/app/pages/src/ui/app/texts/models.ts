@@ -71,6 +71,8 @@ export const en = {
     'The list of your keys can’t be read, so no key is used and none can be changed.',
   'aiModels.keychain_unavailable':
     'The keychain didn’t answer. Unlock your Mac’s keychain and try again.',
+  'aiModels.keychain_missing':
+    'macOS can’t find your keychain, so nothing was changed. Any keys in it are still there.',
   'aiModels.keychain_off':
     'Lumen doesn’t use the keychain now, so nothing was changed.',
   'aiModels.key_removal_pending':
@@ -174,6 +176,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Không đọc được danh sách khóa của bạn, nên không khóa nào được dùng và chưa thay đổi được khóa nào.',
   'aiModels.keychain_unavailable':
     'Chuỗi khóa không trả lời. Hãy mở khóa chuỗi khóa của máy Mac rồi thử lại.',
+  'aiModels.keychain_missing':
+    'macOS không tìm thấy chuỗi khóa của bạn, nên chưa có gì thay đổi. Các khóa trong đó vẫn còn.',
   'aiModels.keychain_off':
     'Lumen hiện không dùng chuỗi khóa, nên chưa có gì thay đổi.',
   'aiModels.key_removal_pending':

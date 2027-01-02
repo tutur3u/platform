@@ -44,6 +44,8 @@ export type AiModelsHost = LumenHost & {
   lockTurn(): number;
   /** Where the engine puts a key now, null if that can't be told. */
   keyPlace(): KeyPlace | null;
+  /** Whether macOS has a keychain for this person. Only asks, in no window. */
+  hasKeychain(): Promise<boolean>;
   /** Null when the person closed the window. No page ever gets the key. */
   askKey(
     question: KeyQuestion,
@@ -149,10 +151,20 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
     };
     const slots = (provider: KeyProvider, id?: string) =>
       `/api/keys/${provider}/slots${id === undefined ? '' : `/${id}`}`;
+    /**
+     * Without a keychain, macOS would offer a new one in a window of its own
+     * as soon as a key is saved, and the engine would take a key that it can't
+     * find for one that is deleted. So nothing is sent then.
+     */
+    const needsKeychain = async () => {
+      if (!(await host.hasKeychain())) throw new Failed('keychain_missing');
+      still();
+    };
     /** The service, if a new key would go into the keychain for sure. */
     const serviceOf = async () => {
       // First: before the window opens, and as the engine itself says it.
       if (host.keyPlace() !== 'keychain') throw new Failed('keys_refused');
+      await needsKeychain();
       const { store, providers } = await readKeys();
       if (store !== 'keychain') throw new Failed('keys_refused');
       const found = providers?.find((one) => one.provider === given.provider);
@@ -170,7 +182,7 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       still();
       if (!(await host.maySendKey())) throw new Failed('failed');
       if (!(await host.maySend())) throw new Failed('failed');
-      still();
+      await needsKeychain();
       // Locked meanwhile, also if it is open again.
       if (host.lockTurn() !== turn) throw new Failed('cancelled');
       // Second: right before it is sent, with no wait in between.
@@ -307,10 +319,12 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       }
       case 'keys.remove': {
         const { service, key } = await savedKey();
+        if (host.keyPlace() !== 'file') await needsKeychain();
         const isUsed = service.active === key.id;
         const question = { service: service.label, label: key.label, isUsed };
         if (!(await host.askRemoval(question))) throw new Failed('cancelled');
         still();
+        if (host.keyPlace() !== 'file') await needsKeychain();
         await change(
           { method: 'DELETE', path: slots(given.provider, key.id) },
           removed
