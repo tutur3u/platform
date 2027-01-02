@@ -4,6 +4,17 @@
 // it up; security-route-shared-reviews.json pins that file. An edit to a pinned
 // file flags it for another review.
 const REVIEWED_PUBLIC_ROUTES = {
+  'apps/web/src/app/api/email/post-media/[mediaId]/route.ts': {
+    digest: 'aa18eddae779a139271e1a1e1fe3331a30ac5127c8bfb495dd83a5dc0cb48daa',
+    reason:
+      'GET checks an HMAC-SHA256 signature made for this one file before it reads anything. Emails open these links without a session.',
+    returns:
+      'A redirect to a link to the file that lasts an hour, or an empty 404 or 503.',
+    also: [
+      'apps/web/src/lib/post-email-media.ts',
+      'apps/web/src/lib/rich-media/files.ts',
+    ],
+  },
   'apps/web/src/legacy-api-routes/auth/dev-session/route.ts': {
     digest: 'c9fd612ab6e8bdd54896f2224961f8c9871b311a7a51029aad1bfeccecaeec05',
     reason:
