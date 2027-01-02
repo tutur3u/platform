@@ -1,6 +1,6 @@
 import { isHidden } from '../shared/apps/native-availability.ts';
 import { nativeTheme, type WebContents } from 'electron';
-import { isAppId, isOwn, needsOf } from '../shared/apps/list.ts';
+import { isAppId, isOwn } from '../shared/apps/list.ts';
 import {
   type BarItem,
   barAddress,
@@ -37,12 +37,13 @@ import { placedPages } from './places/window.ts';
 import { windowSearch } from './search/in-window.ts';
 import { Over } from './settings/over.ts';
 import { Sidebar } from './sidebar.ts';
+import { signInWays } from './sign-in-ways.ts';
 import { languageOf } from './strings.ts';
 import { localDestination } from './deep-link.ts';
 import { isMiraLink } from './own-links.ts';
 import { Desk } from './this-mac/desk.ts';
 import { Turns } from './turns.ts';
-import { decideNavigation, isFirstPartyUrl } from './url-policy.ts';
+import { decideNavigation } from './url-policy.ts';
 import { ownColour } from './theme/theme.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
@@ -413,37 +414,6 @@ export function windowContext(options: AppWindowOptions) {
     if (app) toOwnPage(`/${app}`);
   };
 
-  /** Only after a click: until then nothing is loaded from the website. */
-  const startSignIn = (address?: string) => {
-    if (isStopped()) return;
-    // Someone who has begun to sign in finds that page as they left it.
-    // An app that opens in the browser is no page to sign in on.
-    const given = address && isFirstPartyUrl(address) ? address : null;
-    way.begins(given !== null, ownApp());
-    leaveCover();
-    const url = given ?? (hasBegun() ? null : START_URL);
-    isGuest = false;
-    if (atDesk) toWeb(url, 'user');
-    else if (url !== null && state.signedIn === false) openWeb(url, 'user');
-  };
-
-  const openSignedOut = (app: BarItem) => {
-    if (app === 'user') {
-      // The sign-in begins from this Mac, not from a page without an account.
-      if (isGuest) toDesk();
-      return desk.signIn();
-    }
-    const screen = OWN_SCREENS[app];
-    if (!screen && isWebItem(app)) {
-      if (isAppId(app) && needsOf(app) === 'web')
-        return openWeb(barAddress(app, null), app);
-      if (ownPages) return toOwnPage(`/apps/${app}/sign-in`);
-      if (isBarApp(app))
-        desk.askToSignIn(app, text[app], barAddress(app, null));
-    } else desk.show(screen ?? 'home');
-    toDesk();
-  };
-
   /** The window shows no other host, and no check of a link sees this one. */
   const wentOutside = (address: string): boolean => {
     const from = { window, text, pendingLogin, refresh() {} };
@@ -576,13 +546,20 @@ export function windowContext(options: AppWindowOptions) {
     language: languageOf(locale),
     colour: ownColour(),
     isSignedIn: () => state.signedIn !== false,
-    signIn: startSignIn,
+    signIn: (address) => startSignIn(address),
     openTasks: (at) => toOwnPage(at ? `/tasks/${at}` : '/tasks'),
     openLumen: lumen && (() => toCover(lumen)),
     changed: () => showBar(),
     home: () => ownHomeHere.state(),
   });
   stage.addChildView(desk.view, 0);
+
+  const { startSignIn, openSignedOut } = signInWays({
+    ...{ state, way, desk, text, ownPages, isStopped, hasBegun, ownApp },
+    isAtDesk: () => atDesk,
+    guest: { isThere: () => isGuest, ends: () => void (isGuest = false) },
+    ...{ leaveCover, toDesk, toOwnPage, toWeb, openWeb },
+  });
 
   const { opensLumen, coverHome } = websiteLinks({
     ...{ state, home, hasLumen, isHere, toOwnHome, openApp },
