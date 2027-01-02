@@ -1,6 +1,7 @@
 -- Install after desktop_canary_access. Keep the old RPC signatures available
 -- during the rollout. All callers take account and permission locks first,
 -- then the single policy row, then individual invitations and exceptions.
+begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
@@ -11,7 +12,7 @@ lock table auth.users in share row exclusive mode;
 -- tuturuuu: no-grant (internal)
 create function private.canary_denial_key(mail text)
 returns text language sql immutable strict set search_path = pg_catalog, pg_temp as $$
-  select regexp_replace(lower(mail),'^([^+@]+)[+][^@]*@tuturuuu[.]com$', E'\\1@tuturuuu.com')
+  select regexp_replace(lower(mail),'^([^+@]+)[+][^@]*@tuturuuu[.]com$', '\1@tuturuuu.com')
 $$;
 revoke all on function private.canary_denial_key(text) from public, anon, authenticated, service_role;
 
@@ -693,3 +694,4 @@ grant execute on function private.canary_install_list(uuid,text,uuid) to service
 revoke all on function private.canary_cleanup(integer) from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.canary_cleanup(integer) review=canary-admin
 grant execute on function private.canary_cleanup(integer) to service_role;
+commit;
