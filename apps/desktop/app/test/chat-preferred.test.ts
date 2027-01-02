@@ -147,6 +147,26 @@ test('missing or disabled defaults never fall back to an online model', async (t
   assert.deepEqual(app.sent(), []);
 });
 
+test('without any model, Send says so, and one that comes later answers', async (t) => {
+  const app = await start(t);
+  const all = app.say.models.splice(0);
+  const { chat, question, locale, seen } = await app.question();
+  const values = { chat, question, locale, seen, resolve: true, picked: null };
+  app.now.clicks = 1;
+  assert.deepEqual(await app.call('ask', values), { code: 'no_model' });
+  assert.deepEqual(app.sent(), []);
+  // Nothing was started again in between.
+  app.say.models.push(all[0]!);
+  app.now.clicks = 1;
+  assert.ok((await app.call('ask', values))?.value);
+  assert.equal(app.sent().length, 1);
+  // Off is another matter: it is no reason to get a model.
+  app.say.models.splice(0);
+  app.choice.settings = off;
+  app.now.clicks = 1;
+  assert.deepEqual(await app.call('ask', values), { code: 'place_changed' });
+});
+
 test('a default changed during confirmation cancels the pending send', async (t) => {
   const app = await start(t);
   app.choice.chosen = { provider: 'google', model: 'large' };

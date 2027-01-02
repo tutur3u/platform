@@ -30,8 +30,10 @@ test('an update is told of once in the corner, and leads to what is new', async 
   await sleep(20);
   app.emit('activate');
   await until(() => seen.windows.some((window) => !window.isDestroyed()));
+  assert.ok(seen.windows.some((window) => !window.isDestroyed()));
   await sleep(50);
-  await stand();
+  // A planner that is still opening lets the app ask again later.
+  for (let times = 0; times < 5; times += 1) await stand();
   assert.equal(notice(), null);
   assert.deepEqual(overHome(), []);
 });

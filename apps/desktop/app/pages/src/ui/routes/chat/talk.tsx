@@ -32,7 +32,7 @@ import {
   type SentFiles,
   warm,
 } from './calls';
-import { firstChoice, isSame, shortName } from './choose';
+import { canGetModel, firstChoice, isSame, shortName } from './choose';
 import { Composer, MOST } from './composer';
 import { IconButton } from './copy-button';
 import { DictationBar, SpeechDownload, useDictation } from './dictation';
@@ -138,6 +138,13 @@ export function Talk({
     ...(models.data?.models ?? here.data ?? []),
     ...valModels(val.data),
   ];
+  const hasModel = list.length > 0;
+  // Only a list that was read again says that a model is there. The one from
+  // before still names a model that has just gone.
+  useEffect(() => {
+    if (models.dataUpdatedAt && hasModel)
+      setNotice((now) => (now === t('chat.app.needsModel') ? '' : now));
+  }, [models.dataUpdatedAt, hasModel, t]);
   const called = (used: { provider: string; model: string }) => {
     const known = list.find((item) => isSame(item, used));
     return known ? shortName(known) : used.model;
@@ -278,7 +285,12 @@ export function Talk({
       }
       if (person !== drafts.person()) return;
       if (code === undefined || code === 'unknown') {
-        if (code === undefined) setEdited(undefined);
+        if (code === undefined) {
+          setEdited(undefined);
+          // A model has it, so a list without any is an old one.
+          if (client.getQueryData(modelsQuery.queryKey)?.models.length === 0)
+            void client.resetQueries({ queryKey: modelsQuery.queryKey, exact: true });
+        }
         if (!replace) added.clear();
         // Nobody knows yet whether it was taken, so its words stay with its chat.
         if (code === 'unknown' && !replace && !chat) {
@@ -296,7 +308,8 @@ export function Talk({
         made.current = undefined;
         setNotice(t('chat.app.stale'));
         await client.invalidateQueries({ queryKey: chatKeys.chat(id) });
-      } else if (code !== 'cancelled')
+      } else if (code === 'no_model') setNotice(t('chat.app.needsModel'));
+      else if (code !== 'cancelled')
         setNotice(t('chat.app.notSent', { why: why(new ApiError(code)) }));
       if (code === 'files_changed' || code === 'file_unread') added.look();
       if (code === 'place_changed') {
@@ -346,13 +359,23 @@ export function Talk({
       void models.refetch();
     },
   };
+  const needsModel = {
+    text: t('chat.app.needsModel'),
+    button: { text: t('chat.app.showHow'), press: choose.press },
+  };
   const note = ((): Note | undefined => {
+    if (notice === needsModel.text)
+      return isChoosing ? undefined : { ...needsModel, isAlert: true };
     if (notice === t('chat.app.noneChosen'))
       return { text: notice, isAlert: true, button: choose };
     if (notice) return { text: notice, isAlert: true };
     if (isUnsaved && text) return { text: t('chat.app.unsaved') };
     if (models.data && !list.length)
-      return isChoosing ? undefined : { text: t('chat.app.noModels') };
+      return isChoosing
+        ? undefined
+        : canGetModel(models.data)
+          ? needsModel
+          : { text: t('chat.app.noModels') };
     if (gone)
       return { text: t('chat.app.gone', { model: gone }), button: choose };
     if (models.data && !model && text.trim())

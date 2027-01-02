@@ -40,6 +40,7 @@ import {
   type Label,
   type Model,
   modelList,
+  needsModel,
   type Models,
   openChat,
   QUESTION,
@@ -276,7 +277,9 @@ export function createChatTable(host: ChatHost): OwnTable {
       );
     }
     if (input.question.length > QUESTION) throw new Failed('too_long');
-    const { models } = await readModels(call);
+    const list = await readModels(call);
+    if (needsModel(list)) throw new Failed('no_model');
+    const { models } = list;
     const selected = target
       ? models.find(
           (m) => m.provider === target.provider && m.model === target.model
