@@ -56,6 +56,7 @@ const en = {
   linkStay: 'Cancel',
   screenSharingOpen: 'Open this call in your browser',
   screenSharingTitle: 'Screen sharing isn’t available on this computer',
+  screenSharingNotInVersion: 'Screen sharing isn’t available in this version',
   screenSharingBody:
     'Join in your browser to share your screen. Mute one microphone to avoid an echo.',
   shareScreens: 'Entire screen',
@@ -163,6 +164,7 @@ const vi: Strings = {
   linkStay: 'Hủy',
   screenSharingOpen: 'Mở cuộc gọi này trong trình duyệt',
   screenSharingTitle: 'Máy tính này chưa hỗ trợ chia sẻ màn hình',
+  screenSharingNotInVersion: 'Phiên bản này chưa hỗ trợ chia sẻ màn hình',
   screenSharingBody:
     'Tham gia bằng trình duyệt để chia sẻ màn hình. Hãy tắt một micrô để tránh tiếng vọng.',
   shareScreens: 'Toàn màn hình',
