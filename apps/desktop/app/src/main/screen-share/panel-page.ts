@@ -44,7 +44,11 @@ button:focus-visible, .option input:focus-visible { outline: 2px solid var(--rin
 .refused .buttons { margin-top: 0; }
 [hidden] { display: none !important; }
 </style>
-<main hidden>
+<div class="refused" data-view="waiting" role="status">
+<p data-text="shareWaiting"></p>
+<div class="buttons"><button type="button" data-press="cancel" data-text="shareCancel"></button></div>
+</div>
+<main data-view="pictures" hidden>
 <div class="sources">
 <section><h2 data-text="shareScreens"></h2><div class="grid" data-kind="screen" role="radiogroup"></div></section>
 <section><h2 data-text="shareWindows"></h2><div class="grid" data-kind="window" role="radiogroup"></div></section>
@@ -58,7 +62,11 @@ button:focus-visible, .option input:focus-visible { outline: 2px solid var(--rin
 <div class="buttons"><button type="button" data-press="cancel" data-text="shareCancel"></button><button type="button" class="main" data-press="share" data-text="shareStart" disabled></button></div>
 </div>
 </main>
-<div class="refused" role="alert" hidden>
+<div class="refused" data-view="late" role="alert" hidden>
+<h2 data-text="shareLateTitle"></h2><p data-text="shareLateBody"></p>
+<div class="buttons"><button type="button" data-press="cancel" data-text="shareCancel"></button><button type="button" class="main" data-press="again" data-text="retry"></button></div>
+</div>
+<div class="refused" data-view="refused" role="alert" hidden>
 <h2 data-text="shareRefusedTitle"></h2><p data-text="shareRefusedBody"></p>
 <div class="buttons"><button type="button" data-press="cancel" data-text="shareCancel"></button><button type="button" class="main" data-press="settings" data-text="shareSettings"></button></div>
 </div>

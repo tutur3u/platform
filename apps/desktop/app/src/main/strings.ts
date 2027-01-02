@@ -80,6 +80,12 @@ const en = {
   shareBarMotion: 'Optimize',
   shareBarChange: 'Switch',
   shareChange: 'Share something else',
+  shareOpening: 'Opening…',
+  shareNotChanged: 'Couldn’t switch. Try again.',
+  shareWaiting: 'Looking for your screens and windows…',
+  shareLateTitle: 'Your screens and windows aren’t here yet',
+  shareLateBody:
+    'macOS hasn’t answered. Try again. If that doesn’t help, quit this app and open it again.',
   shareRefusedTitle: 'macOS doesn’t let this app share your screen',
   shareRefusedBody:
     'In System Settings, open Privacy & Security → Screen & System Audio Recording and allow this app. Then open it again.',
@@ -181,6 +187,12 @@ const vi: Strings = {
   shareBarMotion: 'Tối ưu',
   shareBarChange: 'Đổi',
   shareChange: 'Chia sẻ nội dung khác',
+  shareOpening: 'Đang mở…',
+  shareNotChanged: 'Chưa đổi được. Hãy thử lại.',
+  shareWaiting: 'Đang tìm màn hình và cửa sổ…',
+  shareLateTitle: 'Chưa lấy được màn hình và cửa sổ của bạn',
+  shareLateBody:
+    'macOS chưa phản hồi. Hãy thử lại. Nếu vẫn không được, hãy thoát ứng dụng này rồi mở lại.',
   shareRefusedTitle: 'macOS chưa cho phép ứng dụng này chia sẻ màn hình',
   shareRefusedBody:
     'Trong Cài đặt hệ thống, mở Quyền riêng tư & Bảo mật → Ghi màn hình & âm thanh hệ thống rồi cho phép ứng dụng này. Sau đó, mở lại ứng dụng.',

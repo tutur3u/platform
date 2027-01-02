@@ -75,7 +75,7 @@ const element = (): unknown =>
   });
 
 /** A page with the preload in it. `capture` answers as Electron does. */
-function openPage(capture: () => Promise<Stream>) {
+function openPage(capture: () => Promise<Stream>, withSound = false) {
   const heard = new Map<string, (...given: unknown[]) => void>();
   const sent: unknown[][] = [];
   class Devices {
@@ -91,7 +91,8 @@ function openPage(capture: () => Promise<Stream>) {
     sendSync: (name: string) =>
       name === 'share:started'
         ? {
-            ...{ offersSound: true, sound: false, motion: false, words: {} },
+            ...{ offersSound: true, sound: withSound, motion: false },
+            words: {},
             buttons: { microphone: [], camera: [], share: [], stop: [] },
           }
         : 1,
@@ -188,5 +189,39 @@ test('the page stops a sound that is no longer wanted when it comes', async () =
   assert.deepEqual(page.sent('share:sound').at(-1), ['share:sound', true]);
   turn(false);
   assert.equal(sound.readyState, 'ended');
+  page.hear('share:stop');
+});
+
+test('the picture waits for no answer about the sound', async () => {
+  const asks: PromiseWithResolvers<Stream>[] = [];
+  const page = openPage(() => {
+    const ask = Promise.withResolvers<Stream>();
+    asks.push(ask);
+    return ask.promise;
+  }, true);
+  const shared = page.share();
+  asks[0]?.resolve(new Stream([new Track('video')]));
+  const stream = await shared;
+  const [picture] = stream.getVideoTracks() as [Track];
+  // The page has its picture, and macOS still asks about the sound.
+  assert.equal(asks.length, 2);
+  assert.equal(isSent(picture), true);
+  assert.deepEqual(page.sent('share:sound'), []);
+  // The app has given up on it meanwhile. A late yes is stopped, a no is fine.
+  page.hear('share:switch', { sound: false, motion: false });
+  const late = new Track('audio');
+  asks[1]?.resolve(new Stream([new Track('video'), late]));
+  await soon();
+  assert.equal(late.readyState, 'ended');
+  page.hear('share:switch', { sound: true, motion: false });
+  asks[2]?.reject(new Error('refused'));
+  await soon();
+  assert.deepEqual(page.sent('share:sound').at(-1), ['share:sound', false]);
+  assert.equal(picture.readyState, 'live');
+  // Asked for again and allowed, it is there.
+  page.hear('share:switch', { sound: true, motion: false });
+  asks[3]?.resolve(new Stream([new Track('video'), new Track('audio')]));
+  await soon();
+  assert.deepEqual(page.sent('share:sound').at(-1), ['share:sound', true]);
   page.hear('share:stop');
 });

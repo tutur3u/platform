@@ -20,6 +20,7 @@ svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width:
 .act:not([data-off]) .slash { display: none; }
 .stop { min-height: 2rem; margin-inline: 0.5rem 0.25rem; padding: 0.25rem 1rem; border: 0; border-radius: var(--sorbet-control-radius); background: var(--primary); color: var(--primary-foreground); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
 .stop:hover { opacity: 0.9; }
+.say { margin: 0 0.25rem; font-size: 0.8125rem; white-space: nowrap; }
 [hidden] { display: none !important; }
 </style>
 <main role="toolbar">
@@ -29,5 +30,6 @@ svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width:
 <button type="button" class="act" data-act="motion" data-title="shareMotion"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 21h8M10 7.5v5l4-2.5Z"/></svg></i><span data-text="shareBarMotion"></span></button>
 <button type="button" class="act" data-act="change" data-title="shareChange" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/></svg></i><span data-text="shareBarChange"></span></button>
 <button type="button" class="stop" data-act="stop" data-text="shareStop"></button>
+<p class="say" role="status" hidden></p>
 </main>
 </html>`)}`;

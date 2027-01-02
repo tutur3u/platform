@@ -353,6 +353,7 @@ export class BrowserWindow extends BaseWindow {
   }
   constructor(options: { webPreferences: Record<string, unknown> }) {
     super();
+    this.hidden = 'show' in options && options.show === false;
     this.webContents = new FakeContents(options.webPreferences);
   }
   showInactive() {
