@@ -18,7 +18,7 @@
       <uap:VisualElements DisplayName="Tuturuuu" Description="Your connected workspace"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
-        <!-- "--" before the link, so nothing after it counts as a start option. -->
+        <!-- Two hyphens stand before the link, so nothing after it counts as a start option. -->
         <uap3:Extension Category="windows.protocol">
           <uap3:Protocol Name="com.tuturuuu.desktop" Parameters="-- &quot;%1&quot;" />
         </uap3:Extension>

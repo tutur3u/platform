@@ -44,8 +44,13 @@ public static class Person {
 
     public static void Paste() { Send(17, 29, 0); Send(86, 47, 0); Send(86, 47, 2); Send(17, 29, 2); }
 
-    /** Windows key and Space: the next keyboard of this account. */
-    public static void NextKeyboard() { Send(91, 0, 1); Send(32, 57, 0); Send(32, 57, 2); Send(91, 0, 3); }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadKeyboardLayout(string id, uint flags);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    /** Switches the window to Vietnamese, as the language button of Windows does. */
+    public static void Vietnamese(IntPtr window) {
+        PostMessage(window, 0x50, IntPtr.Zero, LoadKeyboardLayout("0000042a", 1));
+    }
 
     public static void Enter() { Send(13, 28, 0); Send(13, 28, 2); }
 }

@@ -230,17 +230,13 @@ try {
         Set-WinDefaultInputMethodOverride -InputTip $telex
         Open-App
         $null = Press '\AHome\z' 10
-        # Switch the keyboard as a person does, until the words come out right.
-        $found = $false
-        foreach ($try in 1, 2) {
-            [Person]::NextKeyboard()
-            Start-Sleep -Seconds 3
-            if (!(Press '\AAdd a task')) { throw 'No field to add a task' }
-            [Person]::Keys('tieengs vieetj ')
-            [Person]::Enter()
-            Start-Sleep -Seconds 2
-            if (Find 'tiếng việt' 8) { $found = $true; break }
-        }
+        [Person]::Vietnamese($script:app.MainWindowHandle)
+        Start-Sleep -Seconds 3
+        if (!(Press '\AAdd a task')) { throw 'No field to add a task' }
+        [Person]::Keys('tieengs vieetj ')
+        [Person]::Enter()
+        Start-Sleep -Seconds 2
+        $found = !!(Find 'tiếng việt' 8)
         if ($found) { Note 'PASS Telex keys became Vietnamese words' }
         else { Note 'NOT SHOWN Telex keys did not become Vietnamese words; see the picture' }
         Shot 'telex'

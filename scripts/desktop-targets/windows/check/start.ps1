@@ -54,6 +54,10 @@ try {
     $until = (Get-Date).AddMinutes(15)
     do {
         $ended = $child.HasExited
+        # Windows 11 may still lay its first-sign-in questions over everything.
+        # Closing that window answers none of them.
+        Get-Process -Name WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
         foreach ($want in Get-ChildItem $report -Filter 'want-*') {
             $ask = $want.Name.Substring(5)
             $got = "$folder\got-$ask"

@@ -10,7 +10,8 @@ import { PROTOCOL_SCHEME } from './config.ts';
 import type { Refusal } from './this-mac/gate.ts';
 
 const target = '__TARGET__';
-// The Microsoft Store package of this app, signed by the Store.
+// The identity of this app's Microsoft Store package. The gate checks which
+// package the app runs from, not who signed it.
 const storeFamily = 'Tuturuuu.Tuturuuu_3fbz370g3eega';
 const expectedEngine = '__ENGINE__';
 const expectedGuardian = '__GUARDIAN__';

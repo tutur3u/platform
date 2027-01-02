@@ -33,5 +33,11 @@ try {
     $kits = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
     $makeappx = Get-ChildItem $kits -Filter makeappx.exe -Recurse |
         Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1
-    & $makeappx.FullName pack /d $stage /p $Out /o | Out-Null
+    # It lists every file, so its words are shown only when it fails.
+    $PSNativeCommandUseErrorActionPreference = $false
+    $said = & $makeappx.FullName pack /d $stage /p $Out /o 2>&1
+    if ($LASTEXITCODE) {
+        $said | Select-Object -Last 15 | Write-Host
+        throw 'The package was not made'
+    }
 } finally { Remove-Item $stage -Recurse -Force }
