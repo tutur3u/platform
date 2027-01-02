@@ -94,6 +94,12 @@ export function sheetLook() {
   return { look, isDark: nativeTheme.shouldUseDarkColors, colour: ownColour() };
 }
 
+/** All tokens of the pages, for the form that signs in. */
+export const loginLook = () => ({
+  tokens: { ...tokensOf(drawn()), ...partLook() } as Record<string, string>,
+  isDark: nativeTheme.shouldUseDarkColors,
+});
+
 /** The colours, the font and the text size of the sidebar. */
 export function sidebarLook(): Record<string, string> {
   const theme = drawn();

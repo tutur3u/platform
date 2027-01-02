@@ -315,6 +315,7 @@ export function windowContext(options: AppWindowOptions) {
   /** These need no account, and start with the first click. */
   const toCover = alive((cover: Cover | null, isUnder = false) => {
     if (!cover) return;
+    login.close();
     if (!isUnder) over.close();
     if (desk.isFirst) return openSignedOut('platform');
     covers.front = cover;
@@ -364,6 +365,7 @@ export function windowContext(options: AppWindowOptions) {
 
   /** Back to what was in front. It covers the last one once it has drawn. */
   const leaveCover = () => {
+    login.close();
     over.close();
     uncover();
   };
@@ -490,7 +492,7 @@ export function windowContext(options: AppWindowOptions) {
     covers.item === 'lumen' && !over.isOpen && !window.isMinimized();
   const { open: openSearch, stop: stopSearchKey } = windowSearch({
     isOn: () => search?.isOn() === true,
-    isReady: () => !desk.isFirst && state.signedIn !== null,
+    isReady: () => !login.isOpen && !desk.isFirst && state.signedIn !== null,
     // Not for a page in another window.
     takes: () => curtain.isFocused() && !over.isSettings && !lumenInFront(),
     turn: () => over.turnSearch(),
@@ -554,7 +556,8 @@ export function windowContext(options: AppWindowOptions) {
   });
   stage.addChildView(desk.view, 0);
 
-  const { startSignIn, openSignedOut } = signInWays({
+  const { login, startSignIn, openSignedOut } = signInWays({
+    ...{ curtain, language: languageOf(locale), focus: () => focus() },
     ...{ state, way, desk, text, ownPages, isStopped, hasBegun, ownApp },
     isAtDesk: () => atDesk,
     guest: { isThere: () => isGuest, ends: () => void (isGuest = false) },
@@ -646,6 +649,7 @@ export function windowContext(options: AppWindowOptions) {
 
   const focus = alive(() => {
     showTitle();
+    if (login.isOpen) return curtain.isFocused() && login.focus();
     if (over.isOpen) return curtain.isFocused() && over.focus();
     const shown = covers.front ?? (atDesk ? desk : front?.contents);
     // A click from another app brings the window here, and opens this menu.

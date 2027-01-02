@@ -9,11 +9,17 @@ import {
 import type { AppWindowOptions } from './app-window.ts';
 import type { WayBack } from './chosen-place.ts';
 import { START_URL } from './config.ts';
+import type { Curtain } from './lock/curtain.ts';
+import { ownLogin } from './native-login/in-window.ts';
 import type { Desk } from './this-mac/desk.ts';
 import { isFirstPartyUrl } from './url-policy.ts';
 import type { WindowState } from './window-lifecycle.ts';
 
 type Parts = {
+  curtain: Curtain;
+  language: 'en' | 'vi';
+  /** Back to what has the keyboard in this window. */
+  focus(): void;
   state: WindowState;
   way: WayBack;
   desk: Desk;
@@ -36,8 +42,24 @@ type Parts = {
 export function signInWays(at: Parts) {
   const { state, way, desk, text, ownPages, guest } = at;
 
+  /** Our own form. What it can't do goes on at the website. */
+  const login = ownLogin({
+    ...{ curtain: at.curtain, language: at.language, focus: at.focus },
+    website: () => onWebsite(),
+  });
+
   /** Only after a click: until then nothing is loaded from the website. */
   const startSignIn = (address?: string) => {
+    if (at.isStopped()) return;
+    const isPlain = !address && !at.hasBegun() && state.signedIn === false;
+    if (!isPlain || !login.isThere) return onWebsite(address);
+    if (login.isOpen) return login.focus();
+    way.begins(false, at.ownApp());
+    at.leaveCover();
+    void login.open();
+  };
+
+  const onWebsite = (address?: string) => {
     if (at.isStopped()) return;
     // Someone who has begun to sign in finds that page as they left it.
     // An app that opens in the browser is no page to sign in on.
@@ -67,5 +89,5 @@ export function signInWays(at: Parts) {
     at.toDesk();
   };
 
-  return { startSignIn, openSignedOut };
+  return { login, startSignIn, openSignedOut };
 }

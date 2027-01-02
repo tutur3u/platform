@@ -213,6 +213,8 @@ export class FakeContents extends EventEmitter {
   session = {
     setPermissionRequestHandler() {},
     setPermissionCheckHandler() {},
+    webRequest: { onBeforeRequest() {} },
+    on() {},
   };
 }
 
