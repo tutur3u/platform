@@ -1,6 +1,8 @@
 // Usage: update.mjs update|control, on a hosted Mac only.
 // Installs the older signed Canary, writes made-up entries, replaces it by hand
 // with the newer one (two renames, the old one is kept) and reads the entries.
+// A made-up key that the older app saved has to be found by the newer one, and one
+// that the newer app saved, after a new start.
 // `update` then writes once more and puts the older app back. `control` moves
 // the data folder away at the update, and that has to be noticed.
 import { spawnSync } from 'node:child_process';
@@ -38,6 +40,13 @@ import {
   Stop,
 } from '../desktop-canary/signed-use/words.mjs';
 import { readInfo } from '../desktop-canary/verify/app-info.mjs';
+import { CHAT, OLDER_CHAT } from '../desktop-nightly/chat-state.mjs';
+import {
+  createKeyCheck,
+  NEWER_KEY,
+  OLDER_KEY,
+} from '../desktop-nightly/key-check.mjs';
+import { call } from '../desktop-nightly/lumen-use.mjs';
 import { isGone, judgeControl, judgeUpdate, ofTheApp } from './look.mjs';
 import { step, updated } from './report.mjs';
 import { MADE_UP, only, row, SCREEN } from './screen.mjs';
@@ -54,7 +63,11 @@ const [NEXT, OLD, NEW_KEPT, DATA_COPY, DATA_LATER, DATA_GONE] = [
 ].map((name) => join(work, name));
 const staged = (side) => join(PATHS.root, `${side}-app`, `${CANARY.name}.app`);
 const LOST = `“${SCREEN.start.text}” is back: the entries are gone`;
-const MINUTES = 13;
+const MINUTES = 14;
+const keys = createKeyCheck({
+  keychain: PATHS.keychain,
+  security: (...args) => run('security', ...args),
+});
 
 // The test could not do something of its own.
 const could = (isDone, what) => {
@@ -273,6 +286,41 @@ async function session(side, action) {
   return result;
 }
 
+/** The engine that the running app has started, or null while it doesn't answer. */
+async function engineNow() {
+  try {
+    const data = join(CANARY.data, 'Lumen/data');
+    const read = (file) => readFileSync(join(data, file), 'utf8');
+    const { pid, port } = JSON.parse(read('lumen.pid'));
+    const secret = read('session-token').trim();
+    const engine = { pid, origin: `http://127.0.0.1:${port}`, secret };
+    const { status } = await call(engine, 'GET', 'meta');
+    return status === 200 ? engine : null;
+  } catch {
+    return null;
+  }
+}
+/** Opens the chat, which starts the engine. An older app has it by another name. */
+async function engineOf(started) {
+  closeOffer(started);
+  could(
+    [CHAT, OLDER_CHAT].some((name) =>
+      started.hands('menu', SCREEN.go.text, name)
+    ),
+    'the chat is not in the menu'
+  );
+  must(started.shows(only('ask'), 60), 'the chat did not open');
+  const engine = await until(30, engineNow);
+  must(engine, 'the engine of the chat does not answer');
+  return engine;
+}
+/** One start of the app in which something is done with its keys. */
+const withEngine = (side, action) =>
+  session(side, async (started) => {
+    await arrive(started);
+    await action(await engineOf(started));
+  });
+
 async function replace() {
   await assertClosed();
   move(LIVE, OLD);
@@ -285,6 +333,7 @@ async function prepare() {
   await step('install the older app', () => {
     assertFresh(CANARY);
     newKeychain();
+    keys.assertFresh();
     mkdirSync(work, { recursive: true });
     for (const side of ['before', 'after']) {
       must(
@@ -320,6 +369,13 @@ async function prepare() {
 }
 
 async function update() {
+  let older;
+  let newer;
+  await step('older app: saves a key', () =>
+    withEngine('before', async (engine) => {
+      older = await keys.save(engine, OLDER_KEY);
+    })
+  );
   await step('copy of the data', () => {
     run('ditto', CANARY.data, DATA_COPY);
     could(sums(DATA_COPY) === sums(CANARY.data), 'the copy differs');
@@ -330,6 +386,22 @@ async function update() {
     session('after', async (started) => {
       await arrive(started);
       await readAll(started, [MADE_UP.task]);
+    })
+  );
+  await step('newer app: finds the key of the older app, and saves one', () =>
+    withEngine('after', async (engine) => {
+      await keys.find(engine, older);
+      newer = await keys.save(engine, NEWER_KEY);
+    })
+  );
+  await step('newer app: finds both keys after a new start', () =>
+    withEngine('after', async (engine) => {
+      await keys.find(engine, older);
+      await keys.find(engine, newer);
+      keys.assertRan(
+        ...[`save ${OLDER_KEY}`, `find ${OLDER_KEY}`, `save ${NEWER_KEY}`],
+        ...[`find ${OLDER_KEY}`, `find ${NEWER_KEY}`]
+      );
     })
   );
   await step('newer app: one more entry', () =>

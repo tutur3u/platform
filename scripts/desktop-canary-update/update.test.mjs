@@ -78,6 +78,34 @@ test('green needs the update, the control and one attempt', () => {
     assert.equal(verdict({ ...good, ...bad }), 1);
 });
 
+test('the update looks for a key of each app, and for both after a start', () => {
+  const script = readFileSync(join(here, 'update.mjs'), 'utf8');
+  const from = (name) =>
+    script.split(`async function ${name}(`)[1].split('\n}\n')[0];
+  assert.match(
+    from('prepare'),
+    /newKeychain\(\);\s+keys\.assertFresh\(\)[^]*older app: first start/u
+  );
+  const steps = from('update')
+    .split('await step(')
+    .filter((one) => one.includes('keys.'))
+    .map((one) => [
+      /withEngine\('(\w+)'/u.exec(one)?.[1],
+      ...[...one.matchAll(/keys\.(\w+)\((?:engine, (\w+))?/gu)].map(
+        ([, what, which]) => (which ? `${what} ${which}` : what)
+      ),
+    ]);
+  assert.deepEqual(steps, [
+    ['before', 'save OLDER_KEY'],
+    ['after', 'find older', 'save NEWER_KEY'],
+    ['after', 'find older', 'find newer', 'assertRan'],
+  ]);
+  const at = ['keys.save(engine, OLDER_KEY)', 'replace);', 'keys.find('].map(
+    (one) => from('update').indexOf(one)
+  );
+  assert.ok(at[0] !== -1 && at[0] < at[1] && at[1] < at[2]);
+});
+
 const app = ({ shows, hasOnly }) => ({ shows: () => shows, hasOnly });
 const unread = () => {
   throw Object.assign(new Error('unread'), { word: 'NOT TESTED' });

@@ -7,7 +7,9 @@ Hosted Mac only, started by hand from protected main
   has no Notes app without an account) and a form, replace the app by two
   renames, read all entries, write one more, then put the older app back. There
   everything from before the update has to show; whether the entry of the newer
-  app is `still there` or `lost` is only logged.
+  app is `still there` or `lost` is only logged. A made-up AI key that the older
+  app saved has to be found by the newer one, and one that the newer app saved,
+  after a new start: `../desktop-nightly/key-check.mjs`.
 - `control`: the same update with the data folder moved away. It has to be
   noticed.
 
