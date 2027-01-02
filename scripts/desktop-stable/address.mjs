@@ -127,6 +127,11 @@ export const asked = (file) =>
 /** Every question to the feed and how each answer ended, for a closer look. */
 export const traced = () =>
   isThere(at('log.trace')) ? readFileSync(at('log.trace'), 'utf8') : '';
+/** From the next question on, the zip arrives slowly, or as fast as before. */
+export const slowDown = (isSlow) =>
+  isSlow
+    ? writeFileSync(at('log.slow'), '')
+    : rmSync(at('log.slow'), { force: true });
 /** What `open` of outside.mjs needs to take its rules back. */
 export const CLOSED = at('closed');
 

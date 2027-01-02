@@ -23,7 +23,7 @@ const many = (count: number) =>
   Array.from({ length: count }, (_, at) => person(`p${at}`, `Person ${at}`));
 
 describe('the list of Contacts in the shared sidebar', () => {
-  test('letters for a name, and a shape for a number', () => {
+  test('initials for a name, and a shape for a number', () => {
     const sent = list({
       rows: [person('b', 'Nguyễn Văn An', 'ACME'), person('a', '0901 234 567')],
       selected: 'a',
@@ -33,14 +33,14 @@ describe('the list of Contacts in the shared sidebar', () => {
         id: 'b',
         text: 'Nguyễn Văn An',
         line: 'ACME',
-        letters: 'NA',
+        initials: 'NA',
         icon: undefined,
       },
       {
         id: 'a',
         text: '0901 234 567',
         line: undefined,
-        letters: undefined,
+        initials: undefined,
         icon: 'people',
       },
     ]);

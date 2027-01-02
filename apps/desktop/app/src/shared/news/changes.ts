@@ -13,6 +13,7 @@ export const CHANGES: readonly Change[] = [
     id: 'meet-share-screen',
     about: 'meet',
     kind: 'new',
+    channels: ['canary', 'nightly', 'dev'],
     text: {
       en: 'Share a window or your screen in a Meet call. The others stay in view in a small window, and a toolbar at the top of the screen changes the share as you go. Sharing stops when the app locks. Needs macOS 13 or later.',
       vi: 'Chia sẻ một cửa sổ hoặc màn hình trong cuộc gọi Meet. Bạn vẫn thấy mọi người trong một cửa sổ nhỏ, và có thể thay đổi việc chia sẻ bằng thanh công cụ ở đầu màn hình. Khi ứng dụng bị khóa, việc chia sẻ sẽ dừng. Cần macOS 13 trở lên.',

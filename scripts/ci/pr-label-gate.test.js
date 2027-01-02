@@ -210,9 +210,13 @@ const EXTRA_PROTECTED_INPUTS = {
     ...PUBLICATION_INPUTS,
   ],
   'meet-cloudflare.yaml': PUBLICATION_INPUTS,
-  'mobile-build-android.yaml': ['packages/habits-core/**'],
+  'mobile-build-android.yaml': [
+    'packages/habits-core/**',
+    'packages/utils/src/task-finished-lists.ts',
+  ],
   'mobile.yaml': [
     'packages/habits-core/**',
+    'packages/utils/src/task-finished-lists.ts',
     'apps/desktop/app/src/shared/apps/logos.ts',
   ],
   'status-api-cloudflare.yaml': PUBLICATION_INPUTS,

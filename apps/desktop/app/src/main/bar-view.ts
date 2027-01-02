@@ -19,6 +19,7 @@ import { smallPicture } from './libraries/small-picture.ts';
 import { isOn } from './offline/gate.ts';
 import type { Strings } from './strings.ts';
 import { sidebarLook } from './theme/theme.ts';
+import { keepTopRoom } from './top-room.ts';
 
 /** The buttons that open no app. */
 const PRESSES = [
@@ -198,6 +199,7 @@ export function createBarView(options: {
         },
       } satisfies SidebarState);
   };
+  keepTopRoom(contents);
   contents.on('dom-ready', () => {
     sendPicture();
     send();

@@ -16,7 +16,10 @@ test('both tools stay selectable with localized names and folded labels', () => 
         words['tools.qr'],
         words['tools.random'],
       ]);
-      expect(list?.groups[0]?.rows.every((row) => row.letters)).toBe(true);
+      expect(list?.groups[0]?.rows.map(({ icon }) => icon)).toEqual([
+        'QrCode',
+        'Dices',
+      ]);
     }
   }
 });

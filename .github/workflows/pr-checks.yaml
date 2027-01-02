@@ -127,6 +127,7 @@ jobs:
     uses: ./.github/workflows/oxc-check.yaml
     permissions:
       actions: read
+      checks: read
       contents: read
       deployments: read
       pull-requests: write
@@ -147,6 +148,7 @@ jobs:
     uses: ./.github/workflows/docs-seo-check.yaml
     permissions:
       actions: read
+      checks: read
       contents: read
       deployments: read
 

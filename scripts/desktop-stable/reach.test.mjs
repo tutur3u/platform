@@ -246,7 +246,7 @@ test('the composer waits for a late value without sending input again', () => {
     )
   );
   assert.ok(trial.includes('focus: (expected) => composer(app, expected)'));
-  assert.ok(trial.includes("which === 'clean' && !composer(app, '')"));
+  assert.ok(trial.includes("isFree && !composer(app, '')"));
   // The signing run and a repeat look at the chat in the same way.
   assert.doesNotMatch(trial, /SIGNING_RUN|hasOnly/u);
 });

@@ -1,6 +1,6 @@
 import { isHidden } from '../shared/apps/native-availability.ts';
 import { nativeTheme, type WebContents } from 'electron';
-import { isAppId, isOwn, needsOf } from '../shared/apps/list.ts';
+import { isAppId, isOwn } from '../shared/apps/list.ts';
 import {
   type BarItem,
   barAddress,
@@ -37,12 +37,13 @@ import { placedPages } from './places/window.ts';
 import { windowSearch } from './search/in-window.ts';
 import { Over } from './settings/over.ts';
 import { Sidebar } from './sidebar.ts';
+import { signInWays } from './sign-in-ways.ts';
 import { languageOf } from './strings.ts';
 import { localDestination } from './deep-link.ts';
 import { isMiraLink } from './own-links.ts';
 import { Desk } from './this-mac/desk.ts';
 import { Turns } from './turns.ts';
-import { decideNavigation, isFirstPartyUrl } from './url-policy.ts';
+import { decideNavigation } from './url-policy.ts';
 import { ownColour } from './theme/theme.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
@@ -314,6 +315,7 @@ export function windowContext(options: AppWindowOptions) {
   /** These need no account, and start with the first click. */
   const toCover = alive((cover: Cover | null, isUnder = false) => {
     if (!cover) return;
+    login.close();
     if (!isUnder) over.close();
     if (desk.isFirst) return openSignedOut('platform');
     covers.front = cover;
@@ -329,7 +331,6 @@ export function windowContext(options: AppWindowOptions) {
   const toOwnPage = alive((place: string) => {
     if (/^\/chat\b/.test(place) && isStopped('lumen')) return;
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
-    if (!desk.isFirst && place === '/chat') bar.showList('chat');
     if (
       !desk.isFirst &&
       state.signedIn &&
@@ -363,6 +364,7 @@ export function windowContext(options: AppWindowOptions) {
 
   /** Back to what was in front. It covers the last one once it has drawn. */
   const leaveCover = () => {
+    login.close();
     over.close();
     uncover();
   };
@@ -411,37 +413,6 @@ export function windowContext(options: AppWindowOptions) {
     if (!isHere() || covers.front || (atDesk && !leaving)) return;
     toDesk();
     if (app) toOwnPage(`/${app}`);
-  };
-
-  /** Only after a click: until then nothing is loaded from the website. */
-  const startSignIn = (address?: string) => {
-    if (isStopped()) return;
-    // Someone who has begun to sign in finds that page as they left it.
-    // An app that opens in the browser is no page to sign in on.
-    const given = address && isFirstPartyUrl(address) ? address : null;
-    way.begins(given !== null, ownApp());
-    leaveCover();
-    const url = given ?? (hasBegun() ? null : START_URL);
-    isGuest = false;
-    if (atDesk) toWeb(url, 'user');
-    else if (url !== null && state.signedIn === false) openWeb(url, 'user');
-  };
-
-  const openSignedOut = (app: BarItem) => {
-    if (app === 'user') {
-      // The sign-in begins from this Mac, not from a page without an account.
-      if (isGuest) toDesk();
-      return desk.signIn();
-    }
-    const screen = OWN_SCREENS[app];
-    if (!screen && isWebItem(app)) {
-      if (isAppId(app) && needsOf(app) === 'web')
-        return openWeb(barAddress(app, null), app);
-      if (ownPages) return toOwnPage(`/apps/${app}/sign-in`);
-      if (isBarApp(app))
-        desk.askToSignIn(app, text[app], barAddress(app, null));
-    } else desk.show(screen ?? 'home');
-    toDesk();
   };
 
   /** The window shows no other host, and no check of a link sees this one. */
@@ -520,7 +491,7 @@ export function windowContext(options: AppWindowOptions) {
     covers.item === 'lumen' && !over.isOpen && !window.isMinimized();
   const { open: openSearch, stop: stopSearchKey } = windowSearch({
     isOn: () => search?.isOn() === true,
-    isReady: () => !desk.isFirst && state.signedIn !== null,
+    isReady: () => !login.isOpen && !desk.isFirst && state.signedIn !== null,
     // Not for a page in another window.
     takes: () => curtain.isFocused() && !over.isSettings && !lumenInFront(),
     turn: () => over.turnSearch(),
@@ -557,6 +528,8 @@ export function windowContext(options: AppWindowOptions) {
       });
     },
     ...{ hasLumen, hasPages: ownPages !== null },
+    topView: () =>
+      (covers.front === ownPages && covers.view) || (atDesk ? desk.page : null),
     ...{ pins: () => pins?.all, side: options.side, store: options.store },
     ...{ offline: options.offline, unread: options.unread },
     open: openApp,
@@ -576,13 +549,21 @@ export function windowContext(options: AppWindowOptions) {
     language: languageOf(locale),
     colour: ownColour(),
     isSignedIn: () => state.signedIn !== false,
-    signIn: startSignIn,
+    signIn: (address) => startSignIn(address),
     openTasks: (at) => toOwnPage(at ? `/tasks/${at}` : '/tasks'),
     openLumen: lumen && (() => toCover(lumen)),
     changed: () => showBar(),
     home: () => ownHomeHere.state(),
   });
   stage.addChildView(desk.view, 0);
+
+  const { login, startSignIn, openSignedOut } = signInWays({
+    ...{ curtain, language: languageOf(locale), focus: () => focus() },
+    ...{ state, way, desk, text, ownPages, isStopped, hasBegun, ownApp },
+    isAtDesk: () => atDesk,
+    guest: { isThere: () => isGuest, ends: () => void (isGuest = false) },
+    ...{ leaveCover, toDesk, toOwnPage, toWeb, openWeb },
+  });
 
   const { opensLumen, coverHome } = websiteLinks({
     ...{ state, home, hasLumen, isHere, toOwnHome, openApp },
@@ -669,6 +650,7 @@ export function windowContext(options: AppWindowOptions) {
 
   const focus = alive(() => {
     showTitle();
+    if (login.isOpen) return curtain.isFocused() && login.focus();
     if (over.isOpen) return curtain.isFocused() && over.focus();
     const shown = covers.front ?? (atDesk ? desk : front?.contents);
     // A click from another app brings the window here, and opens this menu.

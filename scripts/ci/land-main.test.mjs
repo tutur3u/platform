@@ -8,7 +8,7 @@ import {
   verifyLanding,
   verifyLandingRange,
 } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
-import { land, pushLanding } from './land-main.mjs';
+import { land, pushLanding, refuseQueueFiles } from './land-main.mjs';
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
@@ -16,6 +16,24 @@ const next = 'c'.repeat(40);
 const rebuilt = 'd'.repeat(40);
 const branch = 'land/' + base + '-' + head;
 const repo = { id: 536896722, full_name: 'tutur3u/platform' };
+
+test('names a queue file, the reason and the way before landing', () => {
+  const calls = [];
+  const git = (answer) => (args) => {
+    calls.push(args);
+    return answer;
+  };
+  const file = '.github/workflows/type-check.yaml';
+  assert.throws(
+    () => refuseQueueFiles({ base, head, git: git(`${file}\n\n${file}\n`) }),
+    (error) =>
+      error.message.startsWith(`${file} cannot land directly.`) &&
+      /follow "Changing a queue workflow" in apps/u.test(error.message)
+  );
+  refuseQueueFiles({ base, head, git: git('') });
+  assert(calls.every((args) => args.includes(`${base}..${head}`)));
+  assert(calls.every((args) => args.includes(file)));
+});
 
 function evidence() {
   const pages = new Map();

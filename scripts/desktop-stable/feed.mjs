@@ -5,7 +5,8 @@
 // may use this port on the addresses of the Mac itself, so it starts as root and
 // gives that up before it answers anybody. It also says which address the name
 // has, at the port in the file NAMES: this Mac, and nothing about HTTPS. LOG.trace
-// says every question and how each answer ended.
+// says every question and how each answer ended. While there is a file LOG.slow,
+// the second half of a zip takes longer than any trial.
 import { createSocket } from 'node:dgram';
 import { getServers } from 'node:dns';
 import {
@@ -19,6 +20,8 @@ import {
 import { createServer } from 'node:https';
 import { isIPv6 } from 'node:net';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { LISTS, PUBLIC } from './contract.mjs';
@@ -52,8 +55,24 @@ export function fileFor({ version, list }, method, host, address) {
   return null;
 }
 
+/** Some bytes each second, so that the app goes on waiting for the rest. */
+async function* slowly(source, size) {
+  let sent = 0;
+  for await (const chunk of source) {
+    sent += chunk.length;
+    if (sent > size / 2) await sleep(1000);
+    yield chunk;
+  }
+}
+
 /** Notes a file only once a GET has got all of it. `trace` hears all of it. */
-export function answerFrom(release, folder, note, trace = () => {}) {
+export function answerFrom(
+  release,
+  folder,
+  note,
+  trace = () => {},
+  isSlow = () => false
+) {
   return (request, response) => {
     const { method, url, headers, socket } = request;
     if (!isHere(socket.remoteAddress)) return socket.destroy();
@@ -77,17 +96,23 @@ export function answerFrom(release, folder, note, trace = () => {}) {
         `${method} ${file} ${response.writableFinished ? 'ends' : 'breaks off'} after ${bytes} bytes`
       )
     );
+    const size = statSync(path).size;
     response.writeHead(200, {
       'content-type': file.endsWith('.json')
         ? 'application/json'
         : 'application/zip',
-      'content-length': statSync(path).size,
+      'content-length': size,
       'cache-control': 'no-store',
     });
     if (method === 'HEAD') return response.end();
     const isProbe = String(url).endsWith(`?${PROBE}`);
     response.on('finish', () => note(isProbe ? PROBE : file));
-    return createReadStream(path)
+    const whole = createReadStream(path);
+    const body =
+      file === UPDATE && isSlow() ? Readable.from(slowly(whole, size)) : whole;
+    whole.on('error', () => response.destroy());
+    response.on('close', () => body.destroy());
+    return body
       .on('data', (chunk) => {
         bytes += chunk.length;
       })
@@ -182,7 +207,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     { version, list },
     folder,
     (word) => appendFileSync(log, `${word}\n`),
-    trace
+    trace,
+    () => existsSync(`${log}.slow`)
   );
   await Promise.all(
     ['127.0.0.1', '::1'].map(

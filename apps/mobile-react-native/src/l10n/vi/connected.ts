@@ -71,6 +71,11 @@ export const viConnected = {
   taskFull: 'Không còn chỗ cho công việc mới ở đây.',
   taskRefused: 'Máy chủ không chấp nhận. Hãy kiểm tra nội dung bạn đã nhập.',
   taskNoOpenList: 'Bảng này không có danh sách cho công việc đang mở.',
+  taskNoDoneList: 'Bảng này không có danh sách cho công việc đã xong.',
+  taskDoneForMeBody:
+    'Bạn có thể đánh dấu đã xong cho riêng mình. Những người khác vẫn thấy công việc đang mở.',
+  taskDoneForMe: 'Chỉ đánh dấu xong cho tôi',
+  taskDoneForYou: 'Xong với riêng bạn',
   taskNotAssigned:
     'Đã tạo công việc nhưng không giao được cho bạn nên công việc không có trong danh sách này.',
   taskMaybeCreated:

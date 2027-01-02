@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       checked_run:
-        description: Optional successful repeat of all eight trials for this signing run
+        description: Optional successful repeat of all thirteen trials for this signing run
         type: string
         required: false
       claim:

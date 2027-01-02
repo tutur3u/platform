@@ -1,5 +1,6 @@
 import { type Cookie, type Session, session } from 'electron';
 import { SESSION_PARTITION, START_URL } from './config.ts';
+import { handOver } from './native-login/handover.ts';
 import { gateFetch } from './offline/gate.ts';
 import { type CopyKey, copyKeyIn } from './places/copy-key.ts';
 
@@ -63,6 +64,17 @@ export class ActiveAccount {
       fetch: (input, init) => gateFetch(web, input, init),
       left,
     };
+  }
+
+  /**
+   * Takes over a sign-in that has ended well in a store of its own. Another
+   * account in between stops it, and nobody who is signed in is replaced. Once
+   * it has begun, the form may close: half a sign-in is of no use to anybody.
+   */
+  async takeSignIn(from: Session, stop: AbortSignal): Promise<boolean> {
+    if (stop.aborted) return false;
+    const web = (this.#web ??= this.#start());
+    return handOver(from, web, this.#leaving.signal);
   }
 
   /** The key of what this account has read last. It goes with its sign-in. */

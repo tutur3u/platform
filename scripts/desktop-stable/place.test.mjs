@@ -12,6 +12,8 @@ import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { copiedApp } from './app-copy.mjs';
+import { appTest } from './app-fixture.mjs';
 import { LISTS } from './contract.mjs';
 import { answerFrom, fileFor } from './feed.mjs';
 import { copyRunning } from './proof.mjs';
@@ -32,6 +34,28 @@ test('it looks for the words that the signed app has', () => {
     assert.ok(place.includes(mine), mine);
     assert.ok(app.includes(own), own);
   }
+  assert.match(
+    place,
+    /CHAT_FAILED =\s+'chats couldn’t be read\|AI isn’t ready yet\. Please try again\.'/u
+  );
+});
+
+appTest('it knows both ways in which the app says that AI failed', () => {
+  const own = (path) =>
+    readFileSync(join(copiedApp(), 'apps/desktop/app', path), 'utf8');
+  const chat = own('pages/src/ui/app/texts/chat.ts');
+  const notReady = 'AI isn’t ready yet. Please try again.';
+  assert.ok(
+    chat.includes("'chat.app.loadFailed': 'Your chats couldn’t be read")
+  );
+  assert.ok(chat.includes(`'chat.app.why.offline': '${notReady}'`));
+  assert.ok(
+    own('pages/src/ui/app/settings/engine-page.tsx').includes(`'${notReady}'`)
+  );
+  // "What's new" may be on the screen beside a chat that works.
+  const news = own('src/shared/news/changes.ts');
+  assert.ok(!news.includes(notReady));
+  assert.ok(!news.includes('chats couldn’t be read'));
 });
 
 test('the workflow has one secret and nothing that it could write', () => {

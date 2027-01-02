@@ -51,6 +51,7 @@ export function docsInSide(
             rows: shown.map((row) => ({
               id: row.id,
               text: plain(row.title) || t('office.untitled'),
+              icon: 'FileText' as const,
               line: plain(row.line) || undefined,
               depth: Math.min(row.level, SIDE_LIMITS.depth),
               isFolded: row.hasInside ? !row.isUnfolded : undefined,

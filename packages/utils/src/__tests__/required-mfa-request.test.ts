@@ -415,6 +415,7 @@ describe('accounts with an authenticator app and no enforced policy', () => {
       status: 'allowed',
       userId: 'actor',
       proof: null,
+      approvalEndsAt: now + 60,
     });
     for (const filter of [
       ['approver_user_id', 'actor'],

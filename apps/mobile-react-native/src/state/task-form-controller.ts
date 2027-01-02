@@ -1,3 +1,4 @@
+import { isTaskBoardOpenStatus } from '../../../../packages/utils/src/task-finished-lists';
 import {
   type TaskBoard,
   type TaskChanges,
@@ -75,17 +76,6 @@ const isDueLater = (due: Date | null): boolean =>
 
 const errorOf = (error: unknown): TaskFailure =>
   error instanceof TaskError ? error.failure : 'unavailable';
-
-/** Where new work goes, as in `apps/mobile`. */
-export const isOpenList = ({ status }: TaskList): boolean =>
-  status === 'active' || status === 'not_started';
-
-/** Where done tasks go: the first done list, or else the first closed one. */
-export const completionList = (
-  lists: readonly TaskList[]
-): TaskList | undefined =>
-  lists.find(({ status }) => status === 'done') ??
-  lists.find(({ status }) => status === 'closed');
 
 /**
  * One open task form. It keeps what was typed until the server confirmed it,
@@ -260,7 +250,7 @@ export class TaskFormController extends Store<TaskFormState> {
         this.signal
       );
       if (run !== this.listsRun) return;
-      const lists = all.filter(isOpenList);
+      const lists = all.filter(({ status }) => isTaskBoardOpenStatus(status));
       const [only] = lists;
       this.patch({ lists, listsLoad: 'idle' });
       if (lists.length === 1 && only) {

@@ -26,7 +26,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
 const [admit, build, sign, approval] = canary.split(
-  /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
+  /\n  canary-(?:build|sign|start|approval):\n/u
 );
 
 test('Canary and Nightly cannot run together or reuse a run number', () => {
@@ -91,7 +91,6 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
       if (event_name === 'workflow_dispatch')
         for (const change of [
           { canary: false },
-          { withdraw_owner: true },
           { update_test: true },
           { expected_sha: 'bad' },
         ])
@@ -132,7 +131,7 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.match(build, /--publish never/u);
   assert.ok(
     build.includes(
-      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown}.test.mjs'
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-history,ci-snapshot,licences,shown,taken-back}.test.mjs'
     )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);

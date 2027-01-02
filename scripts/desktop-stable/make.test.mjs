@@ -20,6 +20,7 @@ import { assertAppTree, assertProvenance } from './release-source.mjs';
 import { NEW_SINCE_111, newsFor } from './changes.mjs';
 import { PUBLIC } from './contract.mjs';
 import { engine } from './engine.mjs';
+import { ASKING, assertVersion } from './inspect.mjs';
 import {
   assertReady,
   demandedEngine,
@@ -44,6 +45,33 @@ function aCopy(t) {
   return { folder, source: SOURCE, version: '1.1.2', inputs };
 }
 const reader = (folder) => (path) => readFileSync(join(folder, path), 'utf8');
+
+appTest('the words of macOS are the ones that packing expects', async (t) => {
+  const given = aCopy(t);
+  await makeStable(given);
+  const { mac, appId, productName, buildVersion } = JSON.parse(
+    reader(given.folder)(`${APP}/packaging/electron-builder.json`)
+  );
+  const info = {
+    ...mac.extendInfo,
+    CFBundleIdentifier: appId,
+    CFBundleName: productName,
+    CFBundleShortVersionString: given.version,
+    CFBundleVersion: buildVersion,
+    CFBundleIconFile: 'icon.icns',
+    CFBundleURLTypes: [{ CFBundleURLSchemes: [appId] }],
+    NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+    ElectronAsarIntegrity: {
+      'Resources/app.asar': { algorithm: 'SHA256', hash: 'a'.repeat(64) },
+    },
+  };
+  assertVersion(info, given.version);
+  for (const key of Object.keys(ASKING))
+    assert.throws(
+      () => assertVersion({ ...info, [key]: 'Other words' }, given.version),
+      new RegExp(`Unexpected ${key} `, 'u')
+    );
+});
 
 appTest('the Stable copy advances the installed app', async (t) => {
   const given = aCopy(t);
@@ -133,7 +161,8 @@ appTest(
     writeFileSync(own, 'the icon of Stable');
     await makeStable(given);
     assert.equal(icon(given).toString(), 'the icon of Stable');
-    assert.ok(!existsSync(own));
+    // A test of the app reads it by its own name.
+    assert.ok(existsSync(own));
   }
 );
 
@@ -404,6 +433,46 @@ appTest(
     for (const { text } of [research, limits])
       for (const message of [text.en, text.vi])
         assert.deepEqual(falseDenials(message), []);
+  }
+);
+
+appTest(
+  'the app and its notes agree on whether Stable shares a screen',
+  async (t) => {
+    const given = aCopy(t);
+    await makeStable(given);
+    const at = (path) =>
+      pathToFileURL(join(given.folder, APP, 'src', path)).href;
+    // In a process of its own: this one has loaded files from before the change.
+    const answer = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import { canShareScreen } from '${at('main/screen-share/rules.ts')}';
+import { CHANNEL } from '${at('shared/news/entries.ts')}';
+import { CHANGES } from '${at('shared/news/changes.ts')}';
+const canShare = canShareScreen('darwin', '26.0');
+console.log(JSON.stringify({ CHANNEL, CHANGES, canShare }));`,
+      ],
+      { encoding: 'utf8' }
+    );
+    assert.equal(answer.status, 0, answer.stderr);
+    const { CHANNEL, CHANGES, canShare } = JSON.parse(answer.stdout);
+    assert.equal(CHANNEL, 'stable');
+    const notes = readFileSync(
+      join(import.meta.dirname, 'release-notes-1.1.2.md'),
+      'utf8'
+    );
+    const told = {
+      en: /\bshar(?:e|es|ed|ing)\b[^.]*\b(?:screen|window)/iu,
+      vi: /chia sẻ[^.]*(?:màn hình|cửa sổ)/iu,
+    };
+    for (const [language, words] of Object.entries(told)) {
+      const isInApp = CHANGES.some(({ text }) => words.test(text[language]));
+      assert.equal(isInApp, canShare, `"What's new", ${language}`);
+      assert.equal(words.test(notes), canShare, `GitHub notes, ${language}`);
+    }
   }
 );
 

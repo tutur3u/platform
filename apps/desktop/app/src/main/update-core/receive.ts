@@ -19,6 +19,7 @@ import type { UpdateProgress } from '../../shared/updates.ts';
 import { flush, isThere, makeFolder } from '../this-mac/disk.ts';
 import { type Entry, type FileList, readList } from './list.ts';
 import { isHash, must, type Offer, OfferOver, UpdateFailed } from './offer.ts';
+import { createMeter } from './meter.ts';
 import { type Index, indexOf, inOrder, LARGEST, sha256 } from './pieces.ts';
 import type { Store } from './store.ts';
 
@@ -42,7 +43,7 @@ type Job = {
   signal: AbortSignal;
   /** macOS has to find our signature on exactly this app, or this throws. */
   assess(app: string, offer: Offer): Promise<void>;
-  progress?(now: UpdateProgress): void;
+  progress?: (now: UpdateProgress) => void;
   now?(): number;
   free?(root: string): Promise<number>;
 };
@@ -95,9 +96,10 @@ async function load(
     const info = lstatSync(join(folder, hash), { throwIfNoEntry: false });
     return !(info?.isFile() && info.size === size);
   });
-  const total = [...missing.values()].reduce((sum, size) => sum + size, 0);
-  let done = total - left.reduce((sum, [, size]) => sum + size, 0);
-  job.progress?.({ done, total });
+  const sum = (sizes: number[]) => sizes.reduce((all, size) => all + size, 0);
+  const total = sum([...missing.values()]);
+  const meter = createMeter(total, job.progress);
+  meter.checked(total - sum(left.map(([, size]) => size)));
   // The first one that fails ends the others, and they end before this returns.
   const failed = new AbortController();
   const signal = AbortSignal.any([job.signal, failed.signal]);
@@ -125,8 +127,7 @@ async function load(
           await file.close();
         }
         await rename(`${target}.new`, target);
-        done += size;
-        job.progress?.({ done, total });
+        meter.checked(size);
       } catch (error) {
         failed.abort();
         throw error;

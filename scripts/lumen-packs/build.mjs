@@ -6,10 +6,16 @@ import { DOWNLOADS_BUCKET } from './downloads.upload.mjs';
 import { BUCKET } from './upload.mjs';
 
 /** A Worker's settings: one bucket, no other address, and no logs. */
-const config = (name, binding, bucket, [mainModule, ...others]) => ({
+const config = (
+  name,
+  binding,
+  bucket,
+  [mainModule, ...others],
+  compatibilityFlags = []
+) => ({
   name,
   compatibilityDate: '2026-09-28',
-  compatibilityFlags: [],
+  compatibilityFlags,
   workersDev: false,
   previewUrls: false,
   observability: {
@@ -29,6 +35,7 @@ const config = (name, binding, bucket, [mainModule, ...others]) => ({
 });
 
 const nightly = 'tuturuuu-desktop-nightly';
+const canary = 'tuturuuu-desktop-canary';
 
 export const workers = {
   packs: config('tuturuuu-lumen-packs', 'PACKS', BUCKET, [
@@ -50,6 +57,21 @@ export const workers = {
     'files.mjs',
     'serve.mjs',
   ]),
+  // It asks the website on its own address. Without the flag, that question would
+  // go past the Workers that answer there.
+  canary: config(
+    canary,
+    'CANARY',
+    canary,
+    [
+      'canary.worker.mjs',
+      'canary.mjs',
+      'downloads.mjs',
+      'files.mjs',
+      'serve.mjs',
+    ],
+    ['global_fetch_strictly_public']
+  ),
   desktop: config('tuturuuu-desktop-downloads', 'DESKTOP', DESKTOP_BUCKET, [
     'desktop.worker.mjs',
     'desktop.mjs',
@@ -67,7 +89,7 @@ export const rootConfig = {
 /** Writes the files that `cf deploy --prebuilt` publishes to a new folder. */
 export async function build(which, destination) {
   if (!Object.hasOwn(workers, which))
-    throw new Error('Name packs, downloads, desktop or nightly');
+    throw new Error('Name packs, downloads, desktop, nightly or canary');
   const output = join(destination, '.cloudflare/output/v1');
   const worker = join(output, 'workers/default');
   await mkdir(destination);
@@ -90,7 +112,7 @@ if (
   const [which, destination, ...rest] = process.argv.slice(2);
   if (!destination || rest.length)
     throw new Error(
-      'Usage: build.mjs packs|downloads|desktop|nightly <folder>'
+      'Usage: build.mjs packs|downloads|desktop|nightly|canary <folder>'
     );
   console.log(await build(which, resolve(destination)));
 }

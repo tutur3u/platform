@@ -40,7 +40,7 @@ test('CMS lists just the entries of the open section and clears hidden selection
     expect(read('s')?.selected).toBe('b');
     const found = read('s', 'morning');
     expect(found?.groups[0]?.rows.map(({ id }) => id)).toEqual(['a']);
-    expect(found?.groups[0]?.rows[0]?.letters).toBe('M');
+    expect(found?.groups[0]?.rows[0]?.icon).toBe('FileText');
     expect(found?.selected).toBeUndefined();
     expect(found?.search?.clears).toBe(4);
     expect(read('s', 'missing')?.message?.text).toBe(words['cms.noMatch']);
