@@ -61,10 +61,10 @@ type PageContent =
   | {
       kind: 'continue' | 'again';
       approval: string;
-      cancelApproval: string;
       email: string;
     }
   | { kind: 'second-factor'; email: string }
+  | { kind: 'return'; address: string }
   | { kind: 'failed' | 'unavailable' | 'cancelled' };
 
 export async function renderDesktopSignInPage(
@@ -82,32 +82,33 @@ export async function renderDesktopSignInPage(
   const line = (value: string) => `<p class="ttr-sp__desc">${value}</p>`;
   const account = (email: string) =>
     `<p class="ttr-sp__account">${escapeHtml(email)}</p>`;
-  const cancel = '<a data-action="cancel" href="/">' + text('cancel') + '</a>';
-  const form = (action: 'continue' | 'again', approval: string) => {
-    const hidden = Object.entries({
-      action,
-      approval,
-      attempt: values?.attempt ?? '',
-    })
+  const send = (fields: Record<string, string>, button: string) =>
+    `<form method="post" action="${DESKTOP_APPROVE_PATH}">${Object.entries(
+      fields
+    )
       .map(
         ([name, value]) =>
           `<input type="hidden" name="${name}" value="${escapeHtml(value)}" />`
       )
-      .join('');
-    if (!('cancelApproval' in content) || !values) return '';
-    return `<div class="ttr-sp__actions">
-      <form method="post" action="${DESKTOP_APPROVE_PATH}">${hidden}<button data-action="${action}" data-primary="" type="submit">${text(action === 'continue' ? 'continue' : 'sign_in_again')}</button></form>
-      <form method="post" action="${DESKTOP_APPROVE_PATH}">
-        <input type="hidden" name="action" value="cancel" />
-        <input type="hidden" name="attempt" value="${escapeHtml(values.attempt)}" />
-        <input type="hidden" name="approval" value="${escapeHtml(content.cancelApproval)}" />
-        <button data-action="cancel" type="submit">${text('cancel')}</button>
-      </form>
-    </div>`;
-  };
+      .join('')}${button}</form>`;
+  const cancel = values
+    ? send(
+        { action: 'cancel', attempt: values.attempt },
+        `<button data-action="cancel" type="submit">${text('cancel')}</button>`
+      )
+    : '';
+  const form = (action: 'continue' | 'again', approval: string) =>
+    values
+      ? `<div class="ttr-sp__actions">${send(
+          { action, approval, attempt: values.attempt },
+          `<button data-action="${action}" data-primary="" type="submit">${text(action === 'continue' ? 'continue' : 'sign_in_again')}</button>`
+        )}${cancel}</div>`
+      : '';
 
   let title = text('title');
   let body: string;
+  // A form may only lead to our own site, so the page itself goes on.
+  let goesOn = '';
   if (content.kind === 'continue' && values) {
     body = [
       line(escapeHtml(channels[values.channel].name)),
@@ -137,6 +138,11 @@ export async function renderDesktopSignInPage(
       line(text('again_description')),
       form('again', content.approval),
     ].join('');
+  } else if (content.kind === 'return') {
+    const address = escapeHtml(content.address);
+    title = text('return_title');
+    goesOn = `<meta http-equiv="refresh" content="0;url=${address}" />`;
+    body = `${line(text('return_description'))}<div class="ttr-sp__actions"><a data-action="return" data-primary="" href="${address}">${text('return_action')}</a></div>`;
   } else if (content.kind === 'cancelled') {
     title = text('cancelled');
     body = '';
@@ -145,7 +151,7 @@ export async function renderDesktopSignInPage(
       values?.channel === 'canary'
         ? text('canary_staff_only')
         : text('unavailable');
-    body = values ? cancel : '';
+    body = cancel && `<div class="ttr-sp__actions">${cancel}</div>`;
   } else if (content.kind === 'second-factor' && values) {
     title = text('second_factor_title');
     body = `${account(content.email)}${line(text('second_factor_description'))}<div class="ttr-sp__actions"><a data-action="second-factor" data-primary="" href="${escapeHtml(loginAddress(values, true))}">${text('second_factor_action')}</a>${cancel}</div>`;
@@ -162,6 +168,7 @@ export async function renderDesktopSignInPage(
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <meta name="robots" content="noindex" />
+    ${goesOn}
     <title>${title} · Tuturuuu</title>
     <style>${PAGE_CSS}</style>
   </head>

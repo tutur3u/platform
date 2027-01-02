@@ -68,24 +68,18 @@ export async function GET(request: NextRequest) {
 
   const action = result.status === 'ready' ? 'continue' : 'again';
   const person = result.status === 'ready' ? result.signIn : result;
-  const approval = (choice: 'continue' | 'again' | 'cancel') =>
-    createPageApproval(
-      {
-        purpose: 'desktop',
-        sessionId: person.sessionId,
-        userId: person.userId,
-        values: { action: choice, ...values },
-      },
-      PAGE_TTL_SECONDS
-    );
+  const approval = createPageApproval(
+    {
+      purpose: 'desktop',
+      sessionId: person.sessionId,
+      userId: person.userId,
+      values: { action, ...values },
+    },
+    PAGE_TTL_SECONDS
+  );
   return renderDesktopSignInPage(
     request,
-    {
-      approval: approval(action),
-      cancelApproval: approval('cancel'),
-      email: person.email,
-      kind: action,
-    },
+    { approval, email: person.email, kind: action },
     values
   );
 }

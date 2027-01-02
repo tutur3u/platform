@@ -4,11 +4,15 @@ import { DESKTOP_SIGN_IN_ORIGIN } from './config';
 
 const MAX_BODY_BYTES = 4096;
 const pageValues = z.strictObject({ attempt: digest });
-const approveValues = z.strictObject({
-  attempt: digest,
-  action: z.enum(['continue', 'again', 'cancel']),
-  approval: z.string().min(1).max(1024),
-});
+const approveValues = z.discriminatedUnion('action', [
+  z.strictObject({
+    attempt: digest,
+    action: z.enum(['continue', 'again']),
+    approval: z.string().min(1).max(1024),
+  }),
+  // Whoever knows the attempt may end it, signed in or not.
+  z.strictObject({ attempt: digest, action: z.literal('cancel') }),
+]);
 
 /** Every value once; null when a name repeats. */
 function singleValues(params: URLSearchParams) {
@@ -19,6 +23,18 @@ function singleValues(params: URLSearchParams) {
 
 export function readPageValues(params: URLSearchParams) {
   return pageValues.safeParse(singleValues(params)).data ?? null;
+}
+
+/** What only the app sends. A page always names its origin, or its cookies. */
+export function isAppCall(request: Request, path: string) {
+  return (
+    request.method === 'POST' &&
+    request.url === DESKTOP_SIGN_IN_ORIGIN + path &&
+    !['authorization', 'cookie', 'origin', 'sec-fetch-site'].some((name) =>
+      request.headers.has(name)
+    ) &&
+    hasMediaType(request, 'application/json')
+  );
 }
 
 function hasMediaType(request: Request, expected: string) {

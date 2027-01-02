@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { channelNames, channels } from './channels';
-import { proofHash, startDesktopSignIn } from './start';
+import { proofHash } from './proof';
+import { startDesktopSignIn } from './start';
 
 const mocks = vi.hoisted(() => ({
   attest: vi.fn(),
@@ -45,6 +46,7 @@ const input = () => ({
   installation: digest(),
   challenge: digest(),
   state: digest(),
+  port: 50123,
   nonce: digest(),
   attestation: digest(),
   assertion: digest(),
@@ -83,17 +85,20 @@ it.each(channelNames)('selects only the exact %s policy', async (channel) => {
 
 it('binds each proof to its purpose, channel, installation and request', () => {
   const first = input();
-  const signed = proofHash('start', first, first.nonce);
-  expect(proofHash('enroll', first, first.nonce)).not.toBe(signed);
-  expect(proofHash('start', first, digest())).not.toBe(signed);
+  const path = '/api/v1/auth/desktop-sign-in/start';
+  const signed = proofHash('start', path, first, first.nonce);
+  expect(proofHash('enroll', path, first, first.nonce)).not.toBe(signed);
+  expect(proofHash('start', '/other', first, first.nonce)).not.toBe(signed);
+  expect(proofHash('start', path, first, digest())).not.toBe(signed);
   for (const change of [
     { channel: 'stable' as const },
     { version: 'other' },
     { installation: digest() },
     { state: digest() },
     { challenge: digest() },
+    { port: 50124 },
   ]) {
-    expect(proofHash('start', { ...first, ...change }, first.nonce)).not.toBe(
+    expect(proofHash('start', path, { ...first, ...change }, first.nonce)).not.toBe(
       signed
     );
   }

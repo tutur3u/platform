@@ -5,6 +5,7 @@ import { isPageApproved } from '../sign-in-handoff';
 import { readBrowserSignIn } from './browser-session';
 import { DESKTOP_SIGN_IN_ORIGIN, logDesktopSignIn } from './config';
 import { type DesktopSignInRequest, readAttempt } from './attempt';
+import { issueCode, returnAddress } from './code';
 import { loginAddress, pageAddress, renderDesktopSignInPage } from './page';
 import { isOwnFormPress, readApproveValues } from './request';
 import { isMadeSession, mayApprove, mayPress } from './store';
@@ -22,13 +23,19 @@ function refuse(request: NextRequest, reason: string, status = 403) {
   return renderDesktopSignInPage(request, { kind: 'failed' }, null, status);
 }
 
-/** The button of the page: "Continue" or "Sign in again". */
+/** The buttons of the page. Only "Continue" makes a code, and only once. */
 export async function approveDesktopSignIn(request: NextRequest) {
   if (!isOwnFormPress(request.headers)) return refuse(request, 'not-our-form');
   try {
     const form = await readApproveValues(request);
     if (!form) return refuse(request, 'invalid-form', 400);
-    const { action, approval, attempt } = form;
+    const { action, attempt } = form;
+    if (action === 'cancel') {
+      // Before any look at the session, so that it always ends the attempt.
+      await readAttempt(attempt, true);
+      return renderDesktopSignInPage(request, { kind: 'cancelled' }, null);
+    }
+    const { approval } = form;
     const values = await readAttempt(attempt);
     if (!values) return refuse(request, 'expired');
 
@@ -59,11 +66,6 @@ export async function approveDesktopSignIn(request: NextRequest) {
       return refuse(request, 'limit', 429);
     }
 
-    if (action === 'cancel') {
-      if (!(await readAttempt(attempt, true)))
-        return refuse(request, 'expired');
-      return renderDesktopSignInPage(request, { kind: 'cancelled' }, null);
-    }
     if (action === 'again') return await signInAgain(request, values);
     if (result.status !== 'ready') {
       // Too old by now, another method, or no second factor: the page says it.
@@ -87,8 +89,12 @@ export async function approveDesktopSignIn(request: NextRequest) {
       })
     )
       return refuse(request, 'expired');
-    // No code issuance or browser return until the Mac trial is approved.
-    return refuse(request, 'unavailable', 503);
+    const code = await issueCode(claimed, person);
+    return renderDesktopSignInPage(
+      request,
+      { kind: 'return', address: returnAddress(claimed, code) },
+      null
+    );
   } catch {
     return refuse(request, 'unavailable', 503);
   }

@@ -8,25 +8,37 @@ export const digest = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 
 // Only the attested start service may write this namespace. The browser
 // never supplies the channel, signing version, key, time, state or challenge.
-const attempt = z.strictObject({
+export const returnPort = z.number().int().min(1024).max(65535);
+
+export const attemptRecord = z.strictObject({
   attempt: digest,
   channel: z.enum(channelNames),
   version: z.string().min(1).max(64),
   installation: digest,
   challenge: digest,
   state: digest,
+  /** On 127.0.0.1, opened by the app for this attempt only. */
+  port: returnPort,
   startedAt: z.number().int().positive(),
 });
 
-export type DesktopSignInRequest = z.infer<typeof attempt>;
+export type DesktopSignInRequest = z.infer<typeof attemptRecord>;
+
+/** A build that is no longer trusted ends what it has begun. */
+export function isTrusted({
+  channel,
+  version,
+}: Pick<DesktopSignInRequest, 'channel' | 'version'>) {
+  const versions: readonly string[] = channels[channel].versions;
+  return versions.includes(version);
+}
 
 export function currentAttempt(record: unknown, id: string, now: number) {
-  const values = attempt.safeParse(record).data;
+  const values = attemptRecord.safeParse(record).data;
   if (!values || values.attempt !== id) return null;
   const age = now - values.startedAt;
   if (age < 0 || age >= PAGE_TTL_SECONDS * 1000) return null;
-  const versions: readonly string[] = channels[values.channel].versions;
-  return versions.includes(values.version) ? values : null;
+  return isTrusted(values) ? values : null;
 }
 
 export function attemptKey(id: string) {
