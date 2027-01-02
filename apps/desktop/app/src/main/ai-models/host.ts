@@ -3,6 +3,7 @@ import { app, type BaseWindow, dialog } from 'electron';
 import type { Language } from '../../page/dates.ts';
 import type { ModelName } from '../../shared/ai-models.ts';
 import { AI_KEYS_HERE } from '../key-window/key-apps.ts';
+import { hasKeychain } from '../key-window/default-keychain.ts';
 import { keyPlaceIn } from '../key-window/key-place.ts';
 import { askForKey, type TypedKey } from '../key-window/key-window.ts';
 import { appLanguage } from '../language.ts';
@@ -58,6 +59,7 @@ export function aiModelsHost({
     maySend: async () => (await lumen()?.maySend()) ?? false,
     maySendKey: async () => (await lumen()?.maySendKey()) ?? false,
     keyPlace: () => (hasKeys ? keyPlaceIn(lumenFolder) : null),
+    hasKeychain,
     lockTurn,
     // The lock closes both windows, and none opens over the lock.
     async askKey(question, until) {

@@ -227,7 +227,9 @@ export function spawnGuardian(
       env: scratch
         ? {
             PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-            HOME: scratch,
+            // macOS looks for the person's keychain here, and only as the
+            // process started: a name given later changes nothing for it.
+            HOME: env.HOME ?? scratch,
             TMPDIR: scratch,
             LUMEN_OFFLINE: options.offline ? '1' : '0',
             ...(options.works && { LUMEN_BACKGROUND: '1' }),
