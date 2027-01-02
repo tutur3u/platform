@@ -25,6 +25,8 @@ export const EARLIER = {
 export const NEWER = {
   ...NATIVE,
   menu: ['Go', 'Mira'],
+  /** Its window starts the engine, before anybody opens a page that needs it. */
+  startsEngine: true,
   hasSubtasks: true,
   // This engine names its service and no version.
   engine: { service: 1, format: pinned.lumenFormat },

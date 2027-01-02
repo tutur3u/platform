@@ -152,6 +152,16 @@ appTest('the trial finds every English Settings control and row', async () => {
   assert.ok(names.includes("'app.close': 'Close'"));
 });
 
+appTest('the trial knows that the window of this app starts the engine', () => {
+  const main = readFileSync(
+    join(copiedApp(), 'apps/desktop/app/src/main/main.ts'),
+    'utf8'
+  );
+  assert.equal(NEWER.startsEngine, main.includes('keepReady(lumen, '));
+  // In the earlier versions, a page has to start it.
+  assert.equal(EARLIER.startsEngine, undefined);
+});
+
 appTest('the trial matches menu, planner, forms and upgrade text', () => {
   const read = (path) => readFileSync(join(import.meta.dirname, path), 'utf8');
   const trial = [
