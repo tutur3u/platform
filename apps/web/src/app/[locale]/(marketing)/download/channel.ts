@@ -70,6 +70,7 @@ export function nightlyPanel(locale: Locale, otherSystem: boolean) {
  ${otherSystem ? `<p class="lead">${text('other')}</p>` : ''}
  <p class="lead">${text('preview')}</p>
  <div hidden><p class="dl-hint">${text('voiceover')}</p>
+ <p class="dl-hint">${text('replace_once')}</p>
  <a class="btn big pop" download>${text('download')}${confetti()}</a></div>
  <p class="dl-facts" role="status">${text('missing')}</p>
  <details class="dl-fold" hidden><summary>${escapeText(t('checksum'))}</summary><div class="dl-in"><p></p><code class="dl-sum" dir="ltr"></code></div></details>

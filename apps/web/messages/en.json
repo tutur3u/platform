@@ -7652,6 +7652,7 @@
       "nightly": "Nightly · Preview",
       "other": "There’s no Nightly download for this device.",
       "preview": "Nightly is a test version and may be unstable. It opens separately and doesn’t copy your Stable data.",
+      "replace_once": "If you have Nightly 1.1.26123102, replace it once with this download, because it can’t update itself.",
       "stable": "Stable",
       "voiceover": "Some buttons don’t work with VoiceOver yet. If you use VoiceOver, please stay on Stable."
     },
