@@ -17,17 +17,8 @@ import { Dialog } from '../../ui';
 import { useHoldSignIn } from '../shell/signInHold';
 import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
 import { Comments } from './Comments';
+import { dueLabel, startLabel } from './taskDates';
 import { peopleAndLabels } from './taskLook';
-
-/** A day that a task starts or ends with needs no time beside it. */
-function dateLabel(date: Date, locale: Locale): string {
-  const minutes = date.getHours() * 60 + date.getMinutes();
-  const wholeDay = minutes === 0 || minutes === 24 * 60 - 1;
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-    ...(!wholeDay && { timeStyle: 'short' }),
-  }).format(date);
-}
 
 export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
   const m = getMessages(locale);
@@ -41,8 +32,8 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
       person: m.unnamedPerson,
     }),
     priority: task.priority,
-    startDateLabel: task.startDate && dateLabel(task.startDate, locale),
-    endDateLabel: task.endDate && dateLabel(task.endDate, locale),
+    startDateLabel: task.startDate && startLabel(task.startDate, locale),
+    endDateLabel: task.endDate && dueLabel(task.endDate, locale),
     completed: task.completed,
     ...peopleAndLabels(task, locale),
   };

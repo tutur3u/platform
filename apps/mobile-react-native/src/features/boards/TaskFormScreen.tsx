@@ -52,6 +52,8 @@ export interface TaskFormScreenProps {
   /** Left out where people cannot be assigned. */
   members?: readonly BoardAssignee[];
   dateRangeError?: string | null;
+  /** Something to know about the dates. Saving still works. */
+  dateNotice?: string;
   isDirty?: boolean;
   /** What closing without saving loses, if it is not every change. */
   discardDescription?: string;
@@ -59,6 +61,7 @@ export interface TaskFormScreenProps {
   onChange: (next: TaskFormValues) => void;
   /** Left out where only the end date can be set. */
   onPressStartDate?: () => void;
+  onClearStartDate?: () => void;
   onPressEndDate: () => void;
   onClearEndDate?: () => void;
   onSave: (values: TaskFormValues) => void | Promise<void>;
@@ -86,11 +89,13 @@ export function TaskFormScreen({
   titleMaxLength,
   members,
   dateRangeError,
+  dateNotice,
   isDirty = false,
   discardDescription,
   saving = false,
   onChange,
   onPressStartDate,
+  onClearStartDate,
   onPressEndDate,
   onClearEndDate,
   onSave,
@@ -319,8 +324,13 @@ export function TaskFormScreen({
           />
 
           <Section title={m.taskBoardDetailTaskDates} grouped={false}>
-            <View style={[styles.row, { gap: theme.space['3'] }]}>
-              {onPressStartDate ? (
+            {onPressStartDate ? (
+              <View
+                style={[
+                  styles.row,
+                  { gap: theme.space['3'], marginBottom: theme.space['3'] },
+                ]}
+              >
                 <DateField
                   testID="task-form-start-date"
                   style={styles.flex}
@@ -330,7 +340,19 @@ export function TaskFormScreen({
                   disabled={isLocked}
                   onPress={onPressStartDate}
                 />
-              ) : null}
+                {onClearStartDate && values.startDateLabel ? (
+                  <IconButton
+                    testID="task-form-start-date-clear"
+                    style={styles.clear}
+                    icon="close"
+                    accessibilityLabel={m.taskQuickActionsRemoveStartDate}
+                    disabled={isLocked}
+                    onPress={onClearStartDate}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+            <View style={[styles.row, { gap: theme.space['3'] }]}>
               <DateField
                 testID="task-form-end-date"
                 style={styles.flex}
@@ -351,6 +373,16 @@ export function TaskFormScreen({
                 />
               ) : null}
             </View>
+            {dateNotice ? (
+              <Text
+                testID="task-form-date-notice"
+                variant="small"
+                tone="muted"
+                style={{ marginTop: theme.space['2'] }}
+              >
+                {dateNotice}
+              </Text>
+            ) : null}
           </Section>
 
           {members ? (

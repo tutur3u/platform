@@ -89,6 +89,8 @@ export const viConnected = {
     'Chỉ mô tả của bạn sẽ bị mất. Mọi thay đổi khác đã được lưu.',
   connectedSessionEndedTask:
     'Phiên đăng nhập kết thúc trước khi máy chủ xác nhận công việc mới của bạn. Sau khi đăng nhập, hãy kiểm tra bảng trước khi tạo lại.',
+  taskSetStartDate: 'Đặt ngày bắt đầu',
+  taskStartsAfterDue: 'Ngày bắt đầu sau ngày hết hạn.',
   taskReopenFirst:
     'Công việc này đã xong. Hãy đánh dấu chưa xong để chỉnh sửa.',
   taskLoadFailed: 'Không mở được công việc này',

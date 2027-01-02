@@ -62,12 +62,8 @@ async function dueIn(app: Awaited<ReturnType<typeof open>>, days: number) {
   const form = formOf(app);
   const day = new Date();
   day.setDate(day.getDate() + days);
-  const dueDay = {
-    year: day.getFullYear(),
-    month: day.getMonth() + 1,
-    day: day.getDate(),
-  };
-  await act(async () => form.change({ ...form.getSnapshot().draft, dueDay }));
+  day.setHours(23, 59, 59, 999);
+  await act(async () => form.change({ ...form.getSnapshot().draft, due: day }));
 }
 
 async function discard() {
@@ -172,7 +168,7 @@ describe('due later than the list reaches', () => {
       app.server.rule = null;
       const form = formOf(app);
       await act(async () =>
-        form.change({ ...form.getSnapshot().draft, dueDay: null })
+        form.change({ ...form.getSnapshot().draft, due: null })
       );
       await save();
       await listShown();
