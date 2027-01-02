@@ -1,7 +1,6 @@
 import { watchRecovery, type Tell } from './recovery.ts';
 import { join } from 'node:path';
 import {
-  answerProjects,
   isWritingOwn,
   knownIdle,
   nativeSession,
@@ -19,6 +18,8 @@ import {
   startEngine,
   throwAway,
 } from './engine.ts';
+import { heldBy } from '../engine/held.ts';
+import { stays } from '../updates/stays.ts';
 
 /**
  * Lumen's engine for the app's own pages, and no page of Lumen: this file opens
@@ -391,30 +392,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     if (engine) stop();
   });
 
-  const isWriting = async (engine: Session) => {
-    const { origin, secret } = engine;
-    const signal = AbortSignal.timeout(ASK_LIMIT_MS);
-    for (const project of answerProjects(engine)) {
-      const answer = await fetch(`${origin}/api/answers`, {
-        headers: {
-          'x-lumen-token': secret,
-          ...(project !== null && { 'x-lumen-project': project }),
-        },
-        redirect: 'error',
-        signal,
-      });
-      if (!answer.ok) return 'error';
-      const list: unknown = await answer.json();
-      if (!Array.isArray(list)) return 'invalid';
-      if (
-        list.some((one) => one?.state === 'waiting' || one?.state === 'writing')
-      )
-        return 'writing';
-      if (list.some((one) => one?.state !== 'done' && one?.state !== 'failed'))
-        return 'invalid';
-    }
-    return 'clear';
-  };
+  const isWriting = async (engine: Session) =>
+    (await heldBy(engine, ASK_LIMIT_MS)).includes('answering')
+      ? 'writing'
+      : 'clear';
 
   return {
     get disabled() {
@@ -481,8 +462,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       const words = host.language === 'vi' ? STOPS.vi : STOPS.en;
       // The engine doesn't know of an answer that the app itself writes, and it may have started again meanwhile.
       if (isWritingOwn())
-        return !unattended && (await host.ask(words.writing)) === 1;
-      if (unattended && opening) return false;
+        return unattended
+          ? stays.because('writing')
+          : (await host.ask(words.writing)) === 1;
+      if (unattended && opening) return stays.because('starting');
       if (!session) return true;
       const asked = session;
       const pending = sending(asked);
@@ -499,7 +482,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         );
         host.report?.(reason, Math.round(performance.now() - start));
         if (!session) return true;
-        if (session !== asked) return false;
+        if (session !== asked) return stays.because('starting');
         if (reason === 'clear' && !pending && !sending(asked)) return true;
         if (reason === 'writing') {
           writing = true;
@@ -512,9 +495,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         );
         await Promise.race([engine?.gone, sleep(pause)]);
         if (!session) return true;
-        if (session !== asked) return false;
+        if (session !== asked) return stays.because('starting');
       }
-      if (unattended) return false;
+      if (unattended)
+        return stays.because(writing || sending(asked) ? 'writing' : 'silent');
       if (!writing && knownIdle(asked)) return true;
       const question = writing ? words.writing : words.unknown;
       return (await host.ask(question)) === 1;

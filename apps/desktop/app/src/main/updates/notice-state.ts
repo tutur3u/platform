@@ -5,6 +5,7 @@ import {
   updatesEn,
   updatesVi,
 } from '../../shared/updates-text.ts';
+import { type Stay, stayedText } from '../../shared/update-stays.ts';
 import { shownVersion } from '../../shared/version.ts';
 
 const en = {
@@ -19,7 +20,6 @@ const en = {
   install: 'Couldn’t install version {version}',
   of: '{done} of {total} ({share}%)',
   restart: 'Restart to update',
-  stayed: 'The app can’t restart right now. Everything is still open.',
   later: 'Later',
   hide: 'Hide',
   updated: 'Updated to {version}',
@@ -38,7 +38,6 @@ const vi: typeof en = {
   install: 'Không cài đặt được phiên bản {version}',
   of: '{done} / {total} ({share}%)',
   restart: 'Khởi động lại để cập nhật',
-  stayed: 'Chưa thể khởi động lại ứng dụng. Mọi thứ vẫn đang mở.',
   later: 'Để sau',
   hide: 'Ẩn',
   updated: 'Đã cập nhật lên {version}',
@@ -69,8 +68,8 @@ const sizeOf = (bytes: number, isVi: boolean) =>
 type Extra = {
   /** The driver waits for a yes. */
   canAccept: boolean;
-  /** The restart that was just asked for did not go ahead. */
-  hasStayed: boolean;
+  /** Why the restart did not go ahead. */
+  stayed: Stay | null;
 };
 
 const mainOf = (
@@ -116,7 +115,8 @@ export function noticeOf(
       .replace('{share}', `${share}`);
   else if (progress) detail = sizeOf(progress.done, isVi);
   else if (why) detail = (isVi ? updatesVi : updatesEn)[UPDATE_FAULTS[why]];
-  else if (is === 'ready' && extra.hasStayed) detail = words.stayed;
+  else if (is === 'ready' && extra.stayed)
+    detail = stayedText(extra.stayed, isVi);
 
   const waits = is === 'available' || is === 'ready';
   return {

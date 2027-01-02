@@ -25,9 +25,16 @@ import type { ThisMac } from './this-mac/this-mac.ts';
 
 export type AppWindow = {
   window: BaseWindow;
-  canQuitForUpdate?(): boolean;
-  /** Without a person. With `install`, that ends the app instead of a quit. */
-  quitForUpdate?(arm?: () => boolean, install?: () => void): Promise<void>;
+  canQuitForUpdate?(isAsked?: boolean): boolean;
+  /**
+   * It asks nobody. With `install`, that ends the app instead of a quit. Once
+   * the person has asked for it, only what could be lost still stops it.
+   */
+  quitForUpdate?(
+    arm?: () => boolean,
+    install?: () => void,
+    isAsked?: boolean
+  ): Promise<void>;
   /**
    * Because the person asked for it, so the window may ask about unsaved text.
    * `install` runs once it has closed, and never if they stay.

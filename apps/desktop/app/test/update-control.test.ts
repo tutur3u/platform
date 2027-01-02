@@ -327,6 +327,7 @@ function publicApp(t: TestContext, choice?: UpdateChoice) {
     idle: false,
     online: true,
     refused: false,
+    declined: false,
     fails: false,
     time: 5,
     /** Keeps the answer of the feed back until it is there. */
@@ -342,6 +343,13 @@ function publicApp(t: TestContext, choice?: UpdateChoice) {
       },
       get isRefused() {
         return at.refused;
+      },
+      get isDeclined() {
+        return at.declined;
+      },
+      again() {
+        at.declined = false;
+        at.now = { is: 'idle', at: null };
       },
       check: () => void log.push('download'),
       install: () => true,
@@ -383,6 +391,27 @@ test('without a choice macOS goes on as before: it loads, and installs on quit',
   assert.deepEqual([news.auto, news.when], [true, 'quit']);
   assert.deepEqual([news.current, news.available], ['1.0.1', '1.0.2']);
   assert.equal(news.checkedAt, 5);
+});
+
+test('without the OK of an administrator only the person tries again', async (t) => {
+  const { at, become, driver, log, look } = publicApp(t);
+  await look();
+  become('loading');
+  become('ready');
+  at.declined = true;
+  become('failed');
+  const { is, failed, why, canRetry } = driver.read();
+  assert.deepEqual(
+    [is, failed, why, canRetry],
+    ['failed', 'install', 'declined', true]
+  );
+  await look();
+  assert.deepEqual(log, ['download']);
+  driver.retry();
+  await turn();
+  await turn();
+  assert.equal(at.declined, false);
+  assert.deepEqual(log, ['download', 'download']);
 });
 
 test('"When idle" restarts only once nobody works', async (t) => {

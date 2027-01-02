@@ -15,6 +15,8 @@ import type { SignInNews } from './sign-in-watch.ts';
 import { onColours, ownColour } from './theme/theme.ts';
 import { decideNavigation } from './url-policy.ts';
 import type { windowContext } from './window.ts';
+import { endsQuietly, goesOn } from './closing.ts';
+import { stays } from './updates/stays.ts';
 
 export class WindowState {
   /** Null until the sign-in cookie has been read. */
@@ -242,7 +244,9 @@ export function attachWindow(
     if (!event?.defaultPrevented) state.quitting = true;
   };
   app.on('before-quit', onQuit);
+  goesOn();
   window.on('closed', () => {
+    if (state.installer || state.quitting) endsQuietly();
     apps.stop();
     stopSignIn();
     state.offline.end(true);
@@ -258,14 +262,18 @@ export function attachWindow(
     else if (state.quitting) app.quit();
   });
 
-  const canQuitForUpdate = () =>
-    !window.isDestroyed() &&
-    !hasQuestion() &&
-    !over.isOpen &&
-    !isLocked() &&
-    pages.size === 0 &&
-    !lumen &&
-    (!ownPages || ['open', 'closed'].includes(ownPages.state));
+  /** Whoever presses Restart in Settings has it open, so it only saves. */
+  const canQuitForUpdate = (isAsked = false) => {
+    if (window.isDestroyed()) return false;
+    if (hasQuestion() || isLocked()) return stays.because('question');
+    if (over.isOpen && !isAsked) return stays.because('open');
+    if (pages.size > 0 || lumen) return stays.because('page');
+    return (
+      !ownPages ||
+      ['open', 'closed'].includes(ownPages.state) ||
+      stays.because('starting')
+    );
+  };
   placeBar();
   layOut();
   return {
@@ -317,11 +325,14 @@ export function attachWindow(
       if (!(await over.isDone()) || !(await desk.save(true))) return false;
       return !ownPages || ownPages.save(true);
     },
-    async quitForUpdate(arm, install) {
+    async quitForUpdate(arm, install, isAsked = false) {
       // Web pages can ask about unsaved text. Never start that sequence
       // without a person, or interrupt a question already on screen.
-      const untouched = activity.checkpoint();
-      const quiet = () => untouched() && canQuitForUpdate();
+      const untouched = activity.checkpoint(isAsked);
+      const quiet = () =>
+        untouched()
+          ? canQuitForUpdate(isAsked)
+          : stays.because(isAsked ? 'typing' : 'used');
       if (
         state.asking ||
         state.quitting ||
@@ -332,8 +343,12 @@ export function attachWindow(
         return;
       state.asking = true;
       try {
-        if (!(await desk.save(!!arm)) || !quiet()) return;
-        if (ownPages && !(await ownPages.save(!!arm))) return;
+        const isSaved =
+          ((await over.isDone()) && (await desk.save(!!arm))) ||
+          stays.because('unsaved');
+        if (!isSaved || !quiet()) return;
+        if (ownPages && !(await ownPages.save(!!arm)))
+          return void stays.because('unsaved');
         if (!quiet()) return;
         if ((await options.mayClose?.(true)) === false || !quiet()) return;
         if (arm && !arm()) return;

@@ -682,8 +682,8 @@ function boxesPastLock(source: string): string[] {
 }
 
 test('every box of the system knows the lock', () => {
-  // This one shows nothing of anybody.
-  const plain = ['lock/ask-first.ts'];
+  // These show nothing of anybody, and a fault can come behind the lock too.
+  const plain = ['lock/ask-first.ts', 'faults.ts'];
   let known = 0;
   for (const { name, text } of sources()) {
     const past = boxesPastLock(text);

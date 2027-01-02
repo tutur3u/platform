@@ -53,6 +53,10 @@ export type Updater = {
   check(): void;
   /** macOS loaded a version that is not ours. This run looks for no other. */
   readonly isRefused: boolean;
+  /** Nobody gave macOS the OK of an administrator. It asks only if `again`. */
+  readonly isDeclined: boolean;
+  /** The person wants another try, after an OK that was not given. */
+  again(): void;
   /** Only a version that macOS has verified. False: there is none. */
   install(): boolean;
 };
@@ -91,6 +95,8 @@ export function createUpdater({
     status,
     now: null,
     isRefused: false,
+    isDeclined: false,
+    again() {},
     check() {},
     install: () => false,
   });
@@ -109,23 +115,25 @@ export function createUpdater({
       ended = null;
     }
     // A new version that is here already stays the news.
-    if ((now.is === 'ready' && !refused) || (refused && is !== 'failed'))
-      return;
+    const isOver = refused || declined;
+    if ((now.is === 'ready' && !isOver) || (isOver && is !== 'failed')) return;
     now = { is, at: isAnswer ? Date.now() : now.at };
     changed();
   };
   const report = (error: unknown) => {
-    refused ||= isRefused(error);
+    declined ||= isDeclined(error);
     become('failed');
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
     );
-    failed(refused);
+    failed(refused || declined);
   };
   // macOS installs a downloaded update when the app quits.
   let downloaded = false;
   // Another look would download it all and fail again. The next start may.
   let refused = false;
+  // Nothing is wrong with it, so the person may ask for it again.
+  let declined = false;
   try {
     const backend = loadBackend();
     backend.on('error', report);
@@ -133,7 +141,7 @@ export function createUpdater({
     backend.on('update-available', () => become('loading'));
     backend.on('update-not-available', () => become('none'));
     backend.on('update-downloaded', () => {
-      if (refused) return;
+      if (refused || declined) return;
       try {
         unpacked();
       } catch (error) {
@@ -153,8 +161,16 @@ export function createUpdater({
       get isRefused() {
         return refused;
       },
+      get isDeclined() {
+        return declined;
+      },
+      again() {
+        if (!declined) return;
+        declined = downloaded = false;
+        now = { is: 'idle', at: now.at };
+      },
       check() {
-        if (!mayBegin() || downloaded || refused) return;
+        if (!mayBegin() || downloaded || refused || declined) return;
         ended ??= begins();
         try {
           backend.checkForUpdates();
@@ -163,7 +179,7 @@ export function createUpdater({
         }
       },
       install() {
-        if (!downloaded || refused) return false;
+        if (!downloaded || refused || declined) return false;
         try {
           backend.quitAndInstall();
           return true;
@@ -180,10 +196,11 @@ export function createUpdater({
   }
 }
 
-// A cancelled or denied administrator request must not trigger another prompt.
-const REFUSED: readonly unknown[] = [-60006, -60005];
-function isRefused(error: unknown): boolean {
+// A cancelled or denied administrator request must not trigger another prompt
+// by itself.
+const DECLINED: readonly unknown[] = [-60006, -60005];
+function isDeclined(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const { domain, code } = error as { domain?: unknown; code?: unknown };
-  return domain === 'NSOSStatusErrorDomain' && REFUSED.includes(code);
+  return domain === 'NSOSStatusErrorDomain' && DECLINED.includes(code);
 }

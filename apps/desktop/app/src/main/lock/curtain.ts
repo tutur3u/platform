@@ -23,7 +23,8 @@ export class Curtain {
   readonly window: BaseWindow;
   readonly stage = new View();
   /** While the app is locked, no page gets the keyboard. */
-  readonly isFocused = () => !isLocked() && this.window.isFocused();
+  readonly isFocused = () =>
+    !this.window.isDestroyed() && !isLocked() && this.window.isFocused();
   /** The person sees the stage again. */
   opened = () => {};
   #page: LockPage | null = null;

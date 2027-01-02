@@ -288,7 +288,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   const desk = { ready: () => true, healthy: async () => true };
   const window = {
     window: { isDestroyed: () => false },
-    desk: () => desk,
+    planner: desk,
     canQuitForUpdate: () => true,
     quitForUpdate(arm: () => boolean) {
       if (veto) save(root, 'switches', OFF);

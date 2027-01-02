@@ -45,6 +45,7 @@ import { createNoticeView } from './notice-view.ts';
 import { hearOpened, sayOpened } from './opened.ts';
 import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
+import { stays } from './stays.ts';
 
 const SETTLE_MS = 30_000;
 /** Nobody has used this app for this many seconds. */
@@ -103,6 +104,7 @@ export function startUpdates(host: Host): Updates {
     openNews: () => host.openSettings(NEWS_PLACE),
     view: createNoticeView,
   });
+  stays.keep(join(app.getPath('userData'), 'update-stays.log'));
   onLanguage(notice.draw);
   onColours(notice.draw);
   /** The menu of a private updater that is not connected to the store. */
@@ -253,6 +255,17 @@ export function startPublic(
       isSilent()
     );
   };
+  /** The person asked for it, so the window may ask about unsaved text. */
+  const installAsked = async () => {
+    // It offers what this button does, so it must not hold the button back.
+    await offer.close();
+    if (isLocked() || hasQuestion()) return stays.because('question');
+    const block = host.blocked();
+    if (!mayCloseFor(block)) return stays.blocked(block);
+    const window = host.window();
+    if (window) return window.closeForUpdate?.(install) ?? false;
+    return stays.blocked(block) && updater.install();
+  };
   const updates = createPublicUpdates({
     updater,
     version: app.getVersion(),
@@ -261,18 +274,19 @@ export function startPublic(
     looks,
     isOnline: () => net.isOnline(),
     isIdle,
-    restart: async () => host.window()?.quitForUpdate?.(isIdle, install),
+    async restart() {
+      stays.begin('idle');
+      let isGoing = false;
+      const arm = () => (isGoing = isIdle());
+      await host.window()?.quitForUpdate?.(arm, install);
+      stays.end(isGoing);
+      changed();
+    },
     async installNow() {
-      // It offers what this button does, so it must not hold the button back.
-      await offer.close();
-      if (isLocked() || hasQuestion()) return false;
-      const block = host.blocked();
-      const window = host.window();
-      if (window)
-        return (
-          mayCloseFor(block) && (window.closeForUpdate?.(install) ?? false)
-        );
-      return !block && updater.install();
+      stays.begin('press');
+      const isGoing = await installAsked();
+      stays.end(isGoing);
+      return isGoing;
     },
     changed: () => changed(),
   });

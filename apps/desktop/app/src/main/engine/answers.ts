@@ -7,7 +7,6 @@ type Activity = {
   pending: number;
   active: number;
   uncertain: boolean;
-  projects: Set<string>;
 };
 const sessions = new WeakMap<object, Activity>();
 
@@ -16,7 +15,6 @@ export function nativeSession(engine: object) {
     pending: 0,
     active: 0,
     uncertain: false,
-    projects: new Set(),
   });
 }
 
@@ -29,11 +27,19 @@ export function sending(engine: object): boolean {
   return !!sessions.get(engine)?.pending;
 }
 
+/**
+ * The app itself knows of an answer. After a transfer that broke off only the
+ * engine can tell, so that one is left to the question asked of it.
+ */
+export function answering(engine: object): boolean {
+  const state = sessions.get(engine);
+  return !state || state.pending > 0 || state.active > 0;
+}
+
 /** Register before the POST. A disconnected reader does not end an answer. */
-export function beginAnswer(engine: object, project: string) {
+export function beginAnswer(engine: object) {
   const state = sessions.get(engine);
   if (!state) return;
-  state.projects.add(project);
   state.pending++;
   let phase: 'pending' | 'active' | 'ended' = 'pending';
   return {
@@ -62,8 +68,8 @@ let own = 0;
 export const isWritingOwn = () => own > 0;
 
 /** Registers one of them. Calling the result says that it ended. */
-export function beginOwnAnswer(engine: object, project: string) {
-  const answer = beginAnswer(engine, project);
+export function beginOwnAnswer(engine: object) {
+  const answer = beginAnswer(engine);
   answer?.accepted();
   own++;
   let hasEnded = false;
@@ -73,10 +79,4 @@ export function beginOwnAnswer(engine: object, project: string) {
     own--;
     answer?.finished();
   };
-}
-
-/** A different workspace must never supply the all-clear. */
-export function answerProjects(engine: object): (string | null)[] {
-  const projects = sessions.get(engine)?.projects;
-  return projects?.size ? [...projects] : [null];
 }

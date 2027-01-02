@@ -97,7 +97,7 @@ const overrides: Record<string, string> = {
     "export const latest=()=>{startupFixture.log.push('latest');throw new Error('offline')}, stillOffered=null, ownerFeed=()=>({})",
   './receive.ts':
     'export const receive=null, source=null, received=null, cache=null',
-  './recover.ts': `export const ${['pendingSwap', 'goBack', 'awaitConfirmed', 'discardLeft'].map(call).join(',')}`,
+  './recover.ts': `export const ${['pendingSwap', 'goBack', 'awaitConfirmed', 'discardLeft'].map(call).join(',')}, isPutOff=()=>false, isUnderWay=isPutOff`,
   './helper.ts':
     "export const prepare=null, receipt=()=>startupFixture.log.push('receipt'), STAYED='STAYED'",
   './stage.ts': `export const directory=()=>{}, read=()=>(${JSON.stringify(pin)}), info=async()=>({TuturuuuBuild:'48'}), verify=info, codeHash=async()=>'${HASH}', slot=(root)=>root+'/stage-${HASH}', preferences=()=>(${JSON.stringify({ ...OFF, autoDownload: true })}), stage=null`,
@@ -122,7 +122,12 @@ async function startOf(t: TestContext, given: Partial<typeof fake>) {
   const hooks = registerHooks({
     resolve(specifier, context, next) {
       const code = overrides[specifier];
-      if (!code || !context.parentURL?.includes('/private-update/start.ts?'))
+      if (
+        !code ||
+        !/private-update\/(start\.ts\?|acknowledge\.ts)/.test(
+          context.parentURL ?? ''
+        )
+      )
         return next(specifier, context);
       return {
         url: `data:text/javascript,${encodeURIComponent(code)}`,

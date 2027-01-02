@@ -23,6 +23,7 @@ import { spareMemory } from './computer.ts';
 import { PRODUCT_NAME, START_URL } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
 import { LastLook } from './last-look.ts';
+import { livesWith } from './closing.ts';
 import { Curtain } from './lock/curtain.ts';
 import { isOn, isQuiet } from './offline/gate.ts';
 import { offlineRules } from './offline/window.ts';
@@ -60,6 +61,7 @@ export function windowContext(options: AppWindowOptions) {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
   const curtain = new Curtain(colour);
   const { window } = curtain;
+  const alive = livesWith(window);
   const over = new Over(
     ...([curtain, settings, search?.pages ?? null, ownPages] as const),
     () => focus()
@@ -87,6 +89,7 @@ export function windowContext(options: AppWindowOptions) {
     ...{ covers, pages: ownPages, isOn: () => home?.isOn() === true },
     ...{ isHere: () => isHere(), open: () => toOwnHome(true) },
     isOver: () => window.isDestroyed() || state.isChanging,
+    isGone: () => window.isDestroyed(),
     isAtDesk: () => atDesk && !leaving && state.signedIn !== null && isHere(),
     desk: () => desk,
     close: () => uncover(),
@@ -110,7 +113,7 @@ export function windowContext(options: AppWindowOptions) {
 
   const active = () => apps.active as WebPage | null;
 
-  const layOut = () => {
+  const layOut = alive(() => {
     const area = bar.place();
     over.layOut();
     desk.setBounds(arriving ? bar.pageBeside(atStart() ? 0 : 1) : area);
@@ -118,7 +121,7 @@ export function windowContext(options: AppWindowOptions) {
     for (const { view } of pages) view.setBounds(page);
     covers.setBounds(area);
     picture.setBounds(page);
-  };
+  });
 
   const showPicture = (last: Picture | null) => {
     if (window.isDestroyed()) return;
@@ -136,32 +139,31 @@ export function windowContext(options: AppWindowOptions) {
     front?.hide();
   };
 
-  const showTitle = () =>
+  const showTitle = alive(() => {
+    const isWeb = !isLocked() && !atDesk && !covers.front;
     window.setTitle(
       (!isLocked() && covers.item === 'chat' && text.lumen) ||
-        (!isLocked() &&
-          !atDesk &&
-          !covers.front &&
-          front?.contents.getTitle()) ||
+        (isWeb && front?.contents.getTitle()) ||
         PRODUCT_NAME
     );
+  });
 
   const pageOf = (contents: WebContents) =>
     [...pages].find((page) => page.contents === contents);
 
   /** The window looks like the page in front. */
-  const takeColour = (page: WebPage) => {
+  const takeColour = alive((page: WebPage) => {
     colour = page.colour;
     window.setBackgroundColor(colour);
-  };
+  });
 
-  const placeCover = () => {
+  const placeCover = alive(() => {
     covers.place((view) => bar.bringForward(view));
     if (covers.front) layOut();
-  };
+  });
 
-  const bringToFront = (page: WebPage) => {
-    if (page !== active() || window.isDestroyed()) return;
+  const bringToFront = alive((page: WebPage) => {
+    if (page !== active()) return;
     // Nobody sees it, so it must not believe so. `leaveCover` asks again.
     if (covers.front) {
       page.hide();
@@ -195,7 +197,7 @@ export function windowContext(options: AppWindowOptions) {
     layOut();
     bar.setWaiting(apps.isWaiting);
     showBar();
-  };
+  });
 
   /** The item of the bar for what is in front now. */
   const marked = (): string | null => {
@@ -238,7 +240,7 @@ export function windowContext(options: AppWindowOptions) {
   };
 
   /** `opening` is marked at once; its page follows when it has drawn. */
-  const showBar = (opening?: string) => {
+  const showBar = alive((opening?: string) => {
     const item = opening ?? marked();
     const isHomeHere = isAtOwnHome();
     bar.update({
@@ -268,10 +270,10 @@ export function windowContext(options: AppWindowOptions) {
     home?.at(apps.workspace, isHomeHere);
     options.places?.at(isHere() ? null : (apps.workspace ?? 'personal'));
     ownHomeHere.place();
-  };
+  });
 
   /** Brings the screens of this Mac to the front. */
-  const toDesk = () => {
+  const toDesk = alive(() => {
     pendingLogin.cancel();
     leaving = false;
     bar.setWaiting(false);
@@ -298,7 +300,7 @@ export function windowContext(options: AppWindowOptions) {
     }
     showTitle();
     showBar();
-  };
+  });
 
   /** Shows the page the person was on, once it has something to show. */
   const resume = () => {
@@ -310,7 +312,7 @@ export function windowContext(options: AppWindowOptions) {
   };
 
   /** These need no account, and start with the first click. */
-  const toCover = (cover: Cover | null, isUnder = false) => {
+  const toCover = alive((cover: Cover | null, isUnder = false) => {
     if (!cover) return;
     if (!isUnder) over.close();
     if (desk.isFirst) return openSignedOut('platform');
@@ -322,9 +324,9 @@ export function windowContext(options: AppWindowOptions) {
     if (isFocused() && !bar.hasMenu) cover.focus();
     showTitle();
     showBar();
-  };
+  });
 
-  const toOwnPage = (place: string) => {
+  const toOwnPage = alive((place: string) => {
     if (/^\/chat\b/.test(place) && isStopped('lumen')) return;
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
     if (!desk.isFirst && place === '/chat') bar.showList('chat');
@@ -337,7 +339,7 @@ export function windowContext(options: AppWindowOptions) {
       use.opened('lumen', apps.workspace);
     if (!desk.isFirst) ownPages?.go(place);
     toCover(ownPages);
-  };
+  });
 
   /** The app's own Home. What lies over it stays there with `isUnder`. */
   const toOwnHome = (isUnder = false) => {
@@ -364,7 +366,7 @@ export function windowContext(options: AppWindowOptions) {
     over.close();
     uncover();
   };
-  const uncover = () => {
+  const uncover = alive(() => {
     if (!covers.front) return;
     covers.front = null;
     showTitle();
@@ -374,10 +376,10 @@ export function windowContext(options: AppWindowOptions) {
       if (isFocused()) desk.focus();
     }
     if (!atDesk || leaving) resume();
-  };
+  });
 
   /** Leaves the screens of this Mac, for the last web page or for another. */
-  const toWeb = (url: string | null, opening?: string) => {
+  const toWeb = alive((url: string | null, opening?: string) => {
     if (isStopped(opening)) return;
     leaving = true;
     bar.setWaiting(true);
@@ -385,7 +387,7 @@ export function windowContext(options: AppWindowOptions) {
     apps.comeBack(url);
     // Another page comes by itself, once it has drawn.
     resume();
-  };
+  });
 
   /** Back to the page of the account, where the person left it. */
   const goOnline = () => {
@@ -452,7 +454,7 @@ export function windowContext(options: AppWindowOptions) {
    * `app` is what the bar marks. An open app stays where the person is, unless
    * exactly this address is meant.
    */
-  const openWeb = (address: string, app?: string, isExact = false) => {
+  const openWeb = alive((address: string, app?: string, isExact = false) => {
     if (isStopped(app)) return;
     if (hasLumen && isMiraLink(address)) {
       openApp('lumen');
@@ -473,9 +475,9 @@ export function windowContext(options: AppWindowOptions) {
     if (isOpen) apps.stayOn(page);
     showBar(isOpen ? undefined : app);
     if (!isOpen) apps.open(address);
-  };
+  });
 
-  const openApp = (app: BarItem) => {
+  const openApp = alive((app: BarItem) => {
     if (isLocked()) return;
     if (isHidden(app)) app = 'apps';
     way.leaves(app === 'user' ? ownApp() : null);
@@ -512,7 +514,7 @@ export function windowContext(options: AppWindowOptions) {
     }
     if (!state.signedIn) return openSignedOut(app);
     if (address) openWeb(address, app);
-  };
+  });
 
   const lumenInFront = () =>
     covers.item === 'lumen' && !over.isOpen && !window.isMinimized();
@@ -665,13 +667,13 @@ export function windowContext(options: AppWindowOptions) {
     onPicture: showPicture,
   });
 
-  const focus = () => {
+  const focus = alive(() => {
     showTitle();
     if (over.isOpen) return curtain.isFocused() && over.focus();
     const shown = covers.front ?? (atDesk ? desk : front?.contents);
     // A click from another app brings the window here, and opens this menu.
     if (isFocused() && !bar.hasMenu) shown?.focus();
-  };
+  });
   /** Nobody sees a web page while the app's own screens are in front. */
   const isWanted = (page: WebPage) =>
     !isLocked() && apps.isWanted(page) && !isCovered() && (!atDesk || leaving);

@@ -155,21 +155,13 @@ test(
 );
 
 test('a download of a model holds it, and so does an engine without an answer', async (t) => {
-  const now = {
-    status: 200,
-    models: 'done',
-    speech: 'idle',
-  };
+  const now: { status: number; held: unknown } = { status: 200, held: [] };
   const server = createServer((request, response) => {
     assert.equal(request.headers['x-lumen-token'], 'made-up');
-    response.statusCode = now.status;
-    response.end(
-      JSON.stringify(
-        request.url === '/api/voice/local'
-          ? { supported: true, models: [], job: { state: now.speech } }
-          : { ollama: { state: now.models }, lmstudio: { state: 'idle' } }
-      )
-    );
+    // As an engine answers whose first project is deleted.
+    const isHeld = request.url === '/api/held';
+    response.statusCode = isHeld ? now.status : 410;
+    response.end(JSON.stringify(isHeld ? now.held : {}));
   });
   await new Promise<void>((resolve) =>
     server.listen(0, '127.0.0.1', () => resolve())
@@ -179,14 +171,19 @@ test('a download of a model holds it, and so does an engine without an answer', 
   const ask = () =>
     hasEngineWork({ origin: `http://127.0.0.1:${port}`, secret: 'made-up' });
   assert.equal(await ask(), false);
-  now.models = 'working';
+  now.held = [{ why: 'download', project: 'another' }];
   assert.equal(await ask(), true);
-  now.models = 'failed';
-  now.speech = 'working';
-  assert.equal(await ask(), true);
-  now.speech = 'done';
-  now.status = 500;
-  assert.equal(await ask(), true);
+  now.held = [{ why: 'answering', project: null }];
+  assert.equal(await ask(), false);
+  for (const odd of [{}, null, [null], [{ project: null }]]) {
+    now.held = odd;
+    assert.equal(await ask(), true);
+  }
+  now.held = [];
+  for (const status of [410, 500]) {
+    now.status = status;
+    assert.equal(await ask(), true);
+  }
 });
 
 /** `leaveFor` with a window of its own, and one thing after the other under way. */

@@ -284,6 +284,36 @@ test('typing during the second save cancels an update and manual quit saves agai
   assert.equal(app.window.isDestroyed(), true);
 });
 
+test('moving the mouse stops only an update that nobody asked for', async (t) => {
+  for (const isAsked of [false, true]) {
+    const started = Promise.withResolvers<void>();
+    const saved = Promise.withResolvers<boolean>();
+    const pages = Object.assign(new FakeCover('apps'), {
+      save() {
+        started.resolve();
+        return saved.promise;
+      },
+    });
+    const { app } = await openWindow(
+      t,
+      null,
+      undefined,
+      null,
+      undefined,
+      null,
+      undefined,
+      pages as unknown as OwnPages
+    );
+    assert.ok(app.quitForUpdate);
+    const update = app.quitForUpdate(() => true, undefined, isAsked);
+    await started.promise;
+    activity.used();
+    saved.resolve(true);
+    await update;
+    assert.equal(app.window.isDestroyed(), isAsked);
+  }
+});
+
 test('an update can be vetoed at the last moment without arming a later quit', async (t) => {
   const { app } = await signedOut(t);
   assert.ok(app.quitForUpdate);

@@ -104,7 +104,8 @@ export function createPublicUpdates({
   const look = async (byHand: boolean) => {
     const { auto, when } = file.now;
     if ((!auto && !byHand) || isLooking || isBusy()) return;
-    if (!byHand && !mayBegin()) return;
+    if (!byHand && (!mayBegin() || updater.isDeclined)) return;
+    if (byHand) updater.again();
     isLooking = true;
     accepted = null;
     const mine = turn;
@@ -156,6 +157,7 @@ export function createPublicUpdates({
   const whyFailed = (): UpdateFault => {
     if (own) return fault ?? 'unknown';
     if (updater.isRefused) return 'refused';
+    if (updater.isDeclined) return 'declined';
     return fault ?? (host.isOnline() ? 'unknown' : 'offline');
   };
 
@@ -185,8 +187,10 @@ export function createPublicUpdates({
     retry() {
       if (state() !== 'failed' || updater.isRefused) return;
       // The person has said yes already, so it does not ask again.
-      if (accepted) load();
-      else void look(true);
+      if (accepted) {
+        updater.again();
+        load();
+      } else void look(true);
     },
     accept(wanted) {
       if (own !== 'available' || wanted !== found) return;
@@ -214,6 +218,7 @@ export function createPublicUpdates({
         const wasLoading = before === 'loading' || accepted !== null;
         step = wasLoading ? 'download' : 'check';
         if (updater.isRefused) step = 'prepare';
+        else if (updater.isDeclined) step = 'install';
       }
       before = is;
       if (is === 'none' || is === 'loading') file.checked(now());

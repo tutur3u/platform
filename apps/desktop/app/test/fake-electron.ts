@@ -1,3 +1,4 @@
+import { goesAway } from './gone-window.ts';
 import { EventEmitter } from 'node:events';
 import type { Keychain } from '../src/main/this-mac/keys.ts';
 
@@ -331,6 +332,7 @@ export class BaseWindow extends EventEmitter {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    goesAway(this);
     this.emit('closed');
   }
 }

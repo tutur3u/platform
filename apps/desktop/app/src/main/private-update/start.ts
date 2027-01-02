@@ -39,9 +39,17 @@ import {
   items,
   save,
 } from './settings.ts';
-import { awaitStartup } from './startup.ts';
-import { prepare, receipt, STAYED } from './helper.ts';
-import { awaitConfirmed, discardLeft, goBack, pendingSwap } from './recover.ts';
+import { stays } from '../updates/stays.ts';
+import { acknowledge } from './acknowledge.ts';
+import { prepare, STAYED } from './helper.ts';
+import {
+  discardLeft,
+  goBack,
+  isPutOff,
+  isUnderWay,
+  pendingSwap,
+} from './recover.ts';
+import { whySpent } from './spent.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
 import {
   codeHash,
@@ -86,46 +94,6 @@ async function ask(window: AppWindow, build: string, now = false) {
   }, false);
 }
 
-// A receipt belongs to one direct launch, one signed build and one slot.
-// A lock screen, unresponsive renderer or failed native identity is no proof.
-async function acknowledge(
-  host: Host,
-  root: string,
-  live: string,
-  trial: string
-) {
-  const match = /^(stage-[a-f0-9]{40}):([a-f0-9]{48}):([1-9]\d{0,8})$/.exec(
-    trial
-  );
-  if (!match || (await host.refused())) return;
-  directory(root);
-  const folder = join(root, match[1]!);
-  directory(folder);
-  const expected = pin(read(join(folder, 'manifest.json')), process.arch);
-  if (
-    slot(root, expected) !== folder ||
-    expected.build !== match[3] ||
-    (await info(live)).TuturuuuBuild !== expected.build ||
-    (await codeHash(live, process.arch)) !== expected.cdHash
-  )
-    return;
-  await awaitStartup(async () => {
-    const window = host.current();
-    if (!window) return false;
-    const ready = () =>
-      window === host.current() &&
-      !window.window.isDestroyed() &&
-      !isLocked() &&
-      window.planner?.ready() === true;
-    // It looks for as long as this app runs, so it brings nothing forward.
-    return ready() && (await window.planner?.healthy()) === true && ready();
-  });
-  receipt(folder, match[2]!, expected.build);
-  // Only the record of the helper counts. Without it the next start goes back,
-  // so no other update may begin here.
-  return awaitConfirmed(folder, expected);
-}
-
 /** Null: this is not the installed Canary, so nothing here may exchange it. */
 function installed(plain: boolean) {
   if (
@@ -149,19 +117,26 @@ function installed(plain: boolean) {
   return { root, live };
 }
 
+/** So long a quit may wait until the update is checked once more. */
+const QUIT_LIMIT_MS = 20_000;
+/** An ordinary quit has closed the window by then. */
+const ASKED_MS = 1_500;
+
 /** The last build could not come back, so this one only updates nothing. */
 let hasStayed = false;
 
 /**
  * Before anything opens: this build was put in place, and nobody confirmed it
  * before the helper ended. True: the app must quit now. The way back is ready, and
- * brings the last build once this one has quit.
+ * brings the last build once this one has quit. Or a helper still works on the
+ * exchange, and opens the app itself.
  */
 export async function returnsToLastBuild(plain: boolean): Promise<boolean> {
   const place = installed(plain);
   hasStayed = process.env[STAYED] !== undefined;
   delete process.env[STAYED];
   if (!place || process.env.TUTURUUU_UPDATE_TRIAL) return false;
+  if (isUnderWay(place.root)) return true;
   // Neither line names a path or what went wrong. Until a start finds this in
   // order, the build that is here updates nothing.
   try {
@@ -220,6 +195,8 @@ export function privateUpdates(plain: boolean, host: Host) {
   let step: NonNullable<UpdateNews['failed']> = 'check';
   let status: UpdateNews['is'] = 'idle';
   let why: UpdateFault = 'unknown';
+  /** The version that was found was tried here, and is not tried again. */
+  let isSpent = false;
   let offerEndedAt: number | undefined;
   let currentBuild: string | null = null;
   let pendingSettings = '';
@@ -347,6 +324,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     if (!manual && (consent || intent === 'check' || Date.now() >= due)) {
       step = 'check';
       status = 'checking';
+      isSpent = false;
       pending = undefined;
       due = deadline(15);
       notify?.();
@@ -362,11 +340,15 @@ export function privateUpdates(plain: boolean, host: Host) {
         due = deadline(60);
         if (!eligible(offer.record, current.TuturuuuBuild)) return;
         const candidate = offer.record.pin;
-        if (
-          !unchanged() ||
-          existsSync(join(slot(root, candidate), 'attempted'))
-        )
+        if (!unchanged()) return;
+        if (existsSync(join(slot(root, candidate), 'attempted'))) {
+          // There is a newer one, and it will not be tried again here.
+          step = 'install';
+          status = 'failed';
+          why = whySpent(slot(root, candidate));
+          isSpent = true;
           return;
+        }
         const agreed =
           consent &&
           consent.authority.tip === offer.authority.tip &&
@@ -449,27 +431,28 @@ export function privateUpdates(plain: boolean, host: Host) {
     const staged = existsSync(folder);
     if (!staged && !prefs.prompt) return;
     if (existsSync(join(folder, 'attempted')) || (await host.refused())) return;
+    if (!manual && isPutOff(folder)) return;
     const window = host.current();
     if (!window) return;
-    const clear = () =>
-      unchanged() &&
-      mayBegin() &&
-      pending === offer &&
-      Date.now() < record.expires &&
-      window === host.current() &&
-      window.canQuitForUpdate?.() === true &&
-      !host.blocked() &&
-      !isLocked() &&
-      !hasQuestion() &&
-      BaseWindow.getAllWindows().every((w) => w === window.window) &&
-      webContents
-        .getAllWebContents()
-        .every(
-          (page) =>
-            !page.isDestroyed() &&
-            !isMeetPage(page.getURL()) &&
-            !page.isCurrentlyAudible()
-        );
+    stays.begin(manual ? (intent === 'quit' ? 'quit' : 'press') : 'idle');
+    const clear = () => {
+      if (!unchanged() || pending !== offer || Date.now() >= record.expires)
+        return stays.because('offer');
+      if (!mayBegin() || window !== host.current()) return false;
+      if (window.canQuitForUpdate?.(manual) !== true) return false;
+      if (!stays.blocked(host.blocked())) return false;
+      if (isLocked() || hasQuestion()) return stays.because('question');
+      if (!BaseWindow.getAllWindows().every((w) => w === window.window))
+        return stays.because('window');
+      const pages = webContents.getAllWebContents();
+      if (pages.some((page) => page.isDestroyed())) return false;
+      if (pages.some((page) => isMeetPage(page.getURL())))
+        return stays.because('call');
+      return (
+        !pages.some((page) => page.isCurrentlyAudible()) ||
+        stays.because('sound')
+      );
+    };
     const key = authority.tip + settings;
     if (!clear()) return;
     if (!manual && prefs.prompt && accepted !== key) {
@@ -494,10 +477,14 @@ export function privateUpdates(plain: boolean, host: Host) {
       !(await ask(window, candidate.build, true))
     )
       return;
-    if (manual) await delay(3000);
-    const idle = () => clear() && activity.quietFor(manual ? 3 : 60);
-    if (!idle() || !window.desk().ready()) return;
-    if (!(await window.desk().healthy()) || !idle()) return;
+    // A press or a quit has decided it. Only an app that leaves by itself
+    // waits until nobody works.
+    const idle = () =>
+      clear() && (manual || activity.quietFor(60) || stays.because('used'));
+    // Only a look: nothing may come to the front of a window that closes.
+    const { planner } = window;
+    if (!idle() || !planner?.ready()) return;
+    if (!(await planner.healthy()) || !idle()) return;
     const installed = await verify(live);
     if (!eligible(record, installed.TuturuuuBuild)) return;
     if (!staged)
@@ -520,7 +507,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     } catch {
       pending = undefined;
       if (unchanged()) due = deadline(15);
-      return;
+      return stays.because('offer');
     }
     if (!idle() || (await host.refused()) || !mayBegin()) return;
     const helper = await prepare(
@@ -534,16 +521,20 @@ export function privateUpdates(plain: boolean, host: Host) {
     );
     let armed = false;
     try {
-      await window.quitForUpdate?.(() => {
-        if (!idle() || !helper.ready() || !window.desk().ready()) return false;
-        // It asks GitHub once the app is gone, so this is the last look.
-        app.once('quit', () =>
-          mayBegin() ? helper.commit() : helper.cancel()
-        );
-        committing = true;
-        armed = true;
-        return true;
-      });
+      await window.quitForUpdate?.(
+        () => {
+          if (!idle() || !helper.ready() || !planner.ready()) return false;
+          // It asks GitHub once the app is gone, so this is the last look.
+          app.once('quit', () =>
+            mayBegin() ? helper.commit() : helper.cancel()
+          );
+          committing = true;
+          armed = true;
+          return true;
+        },
+        undefined,
+        manual
+      );
     } finally {
       if (!armed) helper.cancel();
     }
@@ -561,6 +552,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     const started = generation;
     try {
       const armed = (await check(intent)) === true;
+      stays.end(armed);
       // It stops without a word once the offer has ended.
       if (!armed) lapse();
       return armed;
@@ -587,6 +579,7 @@ export function privateUpdates(plain: boolean, host: Host) {
       }
       return false;
     } finally {
+      stays.end(false);
       busy = false;
       notify?.();
     }
@@ -615,7 +608,7 @@ export function privateUpdates(plain: boolean, host: Host) {
           ...(end && { offerEndedAt: end }),
           failed: hasFailed ? step : null,
           why: hasFailed ? why : null,
-          canRetry: hasFailed && !error,
+          canRetry: hasFailed && !error && !isSpent,
           current: currentBuild,
           available: valid && pending ? pending.record.pin.build : null,
           checkedAt: checkStatus(root, Date.now()).last ?? null,
@@ -659,17 +652,24 @@ export function privateUpdates(plain: boolean, host: Host) {
         !proven ||
         !ready() ||
         !preferences(root).onQuit ||
-        !host.current()?.canQuitForUpdate?.() ||
+        !host.current()?.canQuitForUpdate?.(true) ||
         host.blocked()
       )
         return;
       event.preventDefault();
       deferredQuit = true;
-      void run('quit')
-        .then((armed) => {
-          // Let the ordinary quit path ask about unsaved work if updating failed.
-          if (!armed && !isLocked() && !hasQuestion() && activity.quietFor(3))
-            app.quit();
+      // Whoever quits has quit, so the window goes at once. The ordinary way
+      // asks about unsaved work, and the update stays ready for the next time.
+      const window = host.current()?.window;
+      window?.hide();
+      const late = delay(QUIT_LIMIT_MS, false, { ref: false });
+      void Promise.race([run('quit'), late])
+        .then(async (armed) => {
+          if (armed) return;
+          app.quit();
+          // It is still there only if somebody is being asked something.
+          await delay(ASKED_MS, null, { ref: false });
+          if (window && !window.isDestroyed()) window.show();
         })
         .finally(() => {
           deferredQuit = false;
