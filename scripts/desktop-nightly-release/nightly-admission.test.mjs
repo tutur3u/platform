@@ -307,8 +307,13 @@ test('the manual workflow locks its signer and only transfers encrypted files', 
   assertLock(yaml, 'sign');
   for (const token of ['queue: max', 'group: desktop-developer-id', '  sign:'])
     assert.throws(() => assertLock(yaml.replaceAll(token, 'other'), 'sign'));
+  // The one sign-in belongs to the job that hands on the record. It has no secret
+  // and no file.
+  const [signing, record] = yaml.split('\n  record:\n');
+  assert.match(record, /\n {6}contents: read\n {6}id-token: write\n/u);
+  assert.doesNotMatch(record, /secrets\.|artifact|github\.token/u);
   assert.doesNotMatch(
-    yaml,
+    signing + record.replace('id-token: write', ''),
     /\bwrite\b|actions\/cache|workflow_call|pull_request|^  (?:schedule|push):/mu
   );
   for (const match of yaml.matchAll(/uses: (.+)/gu))

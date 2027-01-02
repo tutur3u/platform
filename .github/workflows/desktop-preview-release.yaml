@@ -255,6 +255,8 @@ jobs:
     environment: desktop-stable-check
     runs-on: macos-15
     timeout-minutes: 20
+    outputs:
+      record: ${{ steps.record.outputs.record }}
     permissions:
       contents: read
       actions: read
@@ -297,6 +299,11 @@ jobs:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
         run: node scripts/desktop-nightly-release/transport.mjs recover
       - run: node scripts/desktop-nightly-release/sign.mjs verify
+      # Reads the finished app and both files, and starts nothing.
+      - name: Write down what was made
+        id: record
+        if: vars.DESKTOP_NIGHTLY_GATEWAY != ''
+        run: node scripts/desktop-nightly-gateway/record.mjs
       # The daily run reads this name, because GitHub shows no output of a job.
       - name: Record Nightly files ${{ needs.sign.outputs.zip_sha256 }} ${{ needs.sign.outputs.dmg_sha256 }} ${{ needs.sign.outputs.cipher_sha256 }}
         run: 'true'
@@ -306,3 +313,29 @@ jobs:
           DMG_SHA256: ${{ needs.sign.outputs.dmg_sha256 }}
           CIPHER_SHA256: ${{ needs.sign.outputs.cipher_sha256 }}
         run: printf 'build %s\nsource %s\nzip %s\ndmg %s\nencrypted %s\n' "$NIGHTLY_BUILD" "$NIGHTLY_SOURCE_SHA" "$ZIP_SHA256" "$DMG_SHA256" "$CIPHER_SHA256" >> "$GITHUB_STEP_SUMMARY"
+
+  # The publication service takes only files that stand in this record. The job has
+  # no file and no key, and without the service it is skipped.
+  record:
+    name: Record the signed files
+    needs: verify
+    if: vars.DESKTOP_NIGHTLY_GATEWAY != '' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Send the record
+        env:
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          RECORD: ${{ needs.verify.outputs.record }}
+        run: node scripts/desktop-nightly-gateway/client.mjs record
