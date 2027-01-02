@@ -56,8 +56,9 @@ ipcRenderer.on(
     const focused = document.activeElement;
     act = state.main?.act ?? null;
     say(element('#main'), state.main?.label ?? '');
+    say(element('#more'), state.more ?? '');
     const footer = element('footer');
-    if (footer) footer.hidden = !state.main;
+    if (footer) footer.hidden = !state.main && !state.more;
     // What only leads somewhere is no button to press for an answer.
     footer?.classList.toggle('link', act === 'news');
     name(element('#later'), state.later ?? '');
@@ -77,6 +78,7 @@ addEventListener('click', (event) => {
   if (!event.isTrusted || !(event.target instanceof Element)) return;
   const id = event.target.closest('button')?.id;
   if (id === 'later') ipcRenderer.send('update-notice:do', 'later');
+  if (id === 'more') ipcRenderer.send('update-notice:do', 'settings');
   if (id === 'main' && act) ipcRenderer.send('update-notice:do', act);
 });
 addEventListener('keydown', (event) => {

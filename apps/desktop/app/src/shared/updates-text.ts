@@ -29,6 +29,10 @@ export const updatesEn = {
     'macOS needs the OK of an administrator for this. Try again, or ask whoever manages this Mac.',
   'appUpdates.space': 'There isn’t enough free space on this Mac.',
   'appUpdates.unknown': 'Something went wrong.',
+  'appUpdates.soFar': 'So far: {size}',
+  'appUpdates.loadingSize': 'Downloading, {size}',
+  'appUpdates.putOff':
+    'Still ready. It will be tried again when you next quit.',
   'appUpdates.current': 'Current version: {version}',
   'appUpdates.next': 'New version: {version}',
   'appUpdates.checkedAt': 'Last successful check: {when}',
@@ -90,6 +94,10 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
     'macOS cần quản trị viên đồng ý. Hãy thử lại hoặc hỏi người quản lý máy Mac này.',
   'appUpdates.space': 'Máy Mac này không còn đủ dung lượng trống.',
   'appUpdates.unknown': 'Đã xảy ra lỗi.',
+  'appUpdates.soFar': 'Đã tải: {size}',
+  'appUpdates.loadingSize': 'Đang tải, {size}',
+  'appUpdates.putOff':
+    'Vẫn sẵn sàng. Sẽ thử lại khi bạn thoát ứng dụng lần tới.',
   'appUpdates.current': 'Phiên bản hiện tại: {version}',
   'appUpdates.next': 'Phiên bản mới: {version}',
   'appUpdates.checkedAt': 'Lần kiểm tra thành công gần nhất: {when}',

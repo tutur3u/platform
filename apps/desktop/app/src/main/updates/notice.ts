@@ -1,6 +1,7 @@
 import type { NoticeAct } from '../../shared/update-notice.ts';
 import type { AppWindow } from '../app-window.ts';
 import type { Word } from '../news/updated.ts';
+import type { Anchor } from './badge.ts';
 import type { UpdateControl } from './control.ts';
 import type { LaterFile } from './later-file.ts';
 import { noticeOf, updatedNotice } from './notice-state.ts';
@@ -15,6 +16,7 @@ type Host = {
   isVi(): boolean;
   /** Opens what is new in this version. */
   openNews?(): void;
+  openSettings?(): void;
   window(): AppWindow | null;
   view(
     window: AppWindow,
@@ -30,8 +32,8 @@ export type UpdateNotice = {
   moved(): void;
   /** Whether there is a version to tell of, also one that was put away. */
   readonly hasNews: boolean;
-  /** Brings it back, with the keyboard in it. */
-  show(): void;
+  /** Brings it up, with the keyboard in it, beside what was pressed for it. */
+  show(at?: Anchor): void;
   /**
    * The app has just become this version. Null if there is no window, or a newer
    * version is being told of. It belongs to this one window. `moved` runs when
@@ -48,11 +50,15 @@ export function createNotice({
   later,
   isVi,
   openNews = () => {},
+  openSettings = () => {},
   window,
   view: createView,
 }: Host): UpdateNotice {
   let view: NoticeView | null = null;
   let timer: NodeJS.Timeout | null = null;
+  /** The version that the person asked to see, until it is put away. */
+  let asked: string | null = null;
+  let anchor: Anchor | undefined;
   let updated: {
     version: string;
     window: AppWindow;
@@ -69,6 +75,10 @@ export function createNotice({
     view?.close();
     view = null;
   };
+  /** By itself the card comes only once a version is ready; else when asked. */
+  const wants = (version: string) =>
+    asked === version ||
+    (control.read().update?.is === 'ready' && !later.has(version));
   const draw = () => {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -77,14 +87,14 @@ export function createNotice({
     // A word whose view is gone is told again by whoever follows it.
     if (view?.isClosed) updated = null;
     if (view?.isClosed || (view && view.window !== current)) drop();
-    const isNext = !!state && !!version && !later.has(version);
+    const isNext = !!state && !!version && wants(version);
     // The next version counts more than the one that is here.
     if (isNext || updated?.window !== current) updated = null;
     const shown =
       updated && !isNext ? updatedNotice(updated.version, isVi()) : state;
     if (!shown || !(isNext || updated) || !current?.notices) return drop();
     view ??= createView(current, act, () => updated?.moved());
-    view.show(shown);
+    view.show(shown, asked && asked === version ? anchor : undefined);
   };
   const toldUpdated = () => {
     if (!updated) return;
@@ -102,7 +112,10 @@ export function createNotice({
     }
     const { version } = stateNow();
     if (!version) return;
-    if (what === 'accept') control.accept(version);
+    // Somebody who answers it follows it to the end.
+    asked = version;
+    if (what === 'settings') openSettings();
+    else if (what === 'accept') control.accept(version);
     else if (what === 'retry') control.retry();
     else if (what === 'install')
       void control
@@ -110,6 +123,7 @@ export function createNotice({
         .catch(() => false)
         .then(draw);
     else {
+      asked = null;
       later.put(version);
       draw();
     }
@@ -122,15 +136,17 @@ export function createNotice({
     get hasNews() {
       return stateNow().state !== null;
     },
-    show() {
+    show(at) {
       later.put(null);
+      anchor = at;
+      asked = stateNow().version;
       draw();
       view?.focus();
     },
     tellUpdated(next, moved) {
       const current = window();
       const { state, version } = stateNow();
-      if (!current?.notices || (state && version && !later.has(version)))
+      if (!current?.notices || (state && version && wants(version)))
         return null;
       if (view?.isClosed) drop();
       const one = { version: next, window: current, isAnswered: false, moved };

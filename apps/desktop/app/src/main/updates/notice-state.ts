@@ -1,5 +1,6 @@
 import type { NoticeState } from '../../shared/update-notice.ts';
 import type { UpdateNews, UpdateStep } from '../../shared/updates.ts';
+import type { UpdateBadge } from './badge.ts';
 import {
   UPDATE_FAULTS,
   updatesEn,
@@ -18,7 +19,8 @@ const en = {
   download: 'Couldn’t download version {version}',
   prepare: 'Couldn’t prepare version {version}',
   install: 'Couldn’t install version {version}',
-  of: '{done} of {total} ({share}%)',
+  putOff: 'Still ready. It will be tried again when you next quit.',
+  settings: 'Update settings',
   restart: 'Restart to update',
   later: 'Later',
   hide: 'Hide',
@@ -36,7 +38,8 @@ const vi: typeof en = {
   download: 'Không tải được phiên bản {version}',
   prepare: 'Không chuẩn bị được phiên bản {version}',
   install: 'Không cài đặt được phiên bản {version}',
-  of: '{done} / {total} ({share}%)',
+  putOff: 'Vẫn sẵn sàng. Sẽ thử lại khi bạn thoát ứng dụng lần tới.',
+  settings: 'Cài đặt cập nhật',
   restart: 'Khởi động lại để cập nhật',
   later: 'Để sau',
   hide: 'Ẩn',
@@ -108,15 +111,13 @@ export function noticeOf(
     ? Math.floor((progress.done / progress.total) * 100)
     : null;
   let detail = '';
-  if (progress && share !== null && progress.total)
-    detail = words.of
-      .replace('{done}', sizeOf(progress.done, isVi))
-      .replace('{total}', sizeOf(progress.total, isVi))
-      .replace('{share}', `${share}`);
+  if (share !== null) detail = `${share}%`;
   else if (progress) detail = sizeOf(progress.done, isVi);
+  else if (is === 'loading' && news.size) detail = sizeOf(news.size, isVi);
   else if (why) detail = (isVi ? updatesVi : updatesEn)[UPDATE_FAULTS[why]];
   else if (is === 'ready' && extra.stayed)
     detail = stayedText(extra.stayed, isVi);
+  else if (is === 'ready' && news.putOff) detail = words.putOff;
 
   const waits = is === 'available' || is === 'ready';
   return {
@@ -128,5 +129,25 @@ export function noticeOf(
     isBusy: is === 'loading' || is === 'preparing' || is === 'installing',
     main: mainOf(news, extra, isVi),
     later: is === 'installing' ? null : waits ? words.later : words.hide,
+    more: words.settings,
   };
+}
+
+/** The round button. It is there for the same news as the notice. */
+export function badgeOf(
+  news: UpdateNews | null,
+  isVi: boolean,
+  canAccept: boolean
+): UpdateBadge | null {
+  // Without a yes to give, a version that is only known comes by itself.
+  const state = noticeOf(news, isVi, { canAccept, stayed: null });
+  if (!news || !state) return null;
+  const { is } = news;
+  const look =
+    is === 'ready' || is === 'available' || is === 'failed' ? is : 'busy';
+  const share = look === 'ready' ? 100 : state.share;
+  // The share or, without one, the size, where either is known.
+  const known = news.is === 'loading' && (state.share !== null || news.size);
+  const said = known ? ` · ${state.detail}` : '';
+  return { look, share, label: `${state.title}${said}` };
 }

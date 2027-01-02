@@ -31,8 +31,7 @@ addEventListener('click', (event) => {
   else if (press && target)
     ipcRenderer.send('bar:press', press, placeOf(target), byKey);
   const row = target?.closest('[data-profile]');
-  if (!row) return;
-  ipcRenderer.send('bar:profile', placeOf(row), byKey);
+  if (row) ipcRenderer.send('bar:profile', placeOf(row), byKey);
 });
 addEventListener('pointerover', (event) => {
   const button = buttonOf(event);
@@ -55,13 +54,15 @@ function drawProfile(row: HTMLElement, { profile }: State): void {
   if (count) count.textContent = badge;
   row.ariaLabel = badge ? `${label}, ${badge} ${unread}` : label;
 }
-function mark(press: string, name: string, value: boolean) {
+function mark(press: string, name: string, value: boolean | string) {
   element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
 }
 function draw(): void {
   if (!state) return;
   const { active, waiting, look } = state;
   const root = document.documentElement;
+  root.dataset.update = state.update?.look ?? 'none';
+  mark('update', 'label', state.update?.label ?? '');
   for (const [name, value] of Object.entries(look))
     root.style.setProperty(name, value);
   root.dataset.signedIn = state.signedIn ? 'yes' : 'no';
@@ -184,8 +185,7 @@ function theRow(row: SideRow, isOpen: boolean): HTMLElement {
   node.dataset.hint = text;
   node.classList.toggle('two', Boolean(line));
   node.classList.toggle('new', end?.mark === 'new');
-  // Folded, the sidebar has room for a picture only. A dot is none: without the
-  // name beside it, only its colour would tell one row from another.
+  // Folded, only a picture fits, and a dot is none: its colour alone says nothing.
   node.classList.toggle('bare', colour !== undefined || (!icon && !initials));
   if (isOpen) node.setAttribute('aria-current', 'page');
   if (depth) node.style.paddingLeft = `${0.625 + depth}rem`;

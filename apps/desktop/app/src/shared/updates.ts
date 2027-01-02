@@ -52,6 +52,13 @@ export type UpdateNews = {
   available: string | null;
   /** Only while it is loading. */
   progress: UpdateProgress | null;
+  /** Ready, but it couldn't restart for it: the next quit tries again. */
+  putOff?: boolean;
+  /**
+   * The bytes of the whole download, from an updater that knows them but can't
+   * tell how far it is. Only while it loads, and beside no `progress`.
+   */
+  size?: number | null;
   /** When the last offer ended, in milliseconds. Only while `is` says "unoffered". */
   offerEndedAt?: number;
   /** What did not work, and why. Both only while `is` says "failed". */

@@ -62,6 +62,26 @@ const timeIn = (language: Language, at: number) =>
     timeStyle: 'short',
   }).format(at);
 
+/** The share that is here, or without one the size that is known. */
+function loaded(
+  { progress, size }: UpdateNews,
+  t: ReturnType<typeof useI18n>['t'],
+  language: Language
+) {
+  if (progress?.total)
+    return `${Math.floor((progress.done / progress.total) * 100)}%`;
+  const bytes = progress?.done ?? size;
+  if (bytes === undefined || bytes === null) return null;
+  const megabytes = new Intl.NumberFormat(language, {
+    style: 'unit',
+    unit: 'megabyte',
+    maximumFractionDigits: 1,
+  }).format(bytes / 1_000_000);
+  return t(progress ? 'appUpdates.soFar' : 'appUpdates.loadingSize', {
+    size: megabytes,
+  });
+}
+
 /** The one thing that helps now. */
 function Act({
   news: { is, available, canRetry },
@@ -113,6 +133,8 @@ function State({
       hint={
         <>
           {why && <div>{t(UPDATE_FAULTS[why])}</div>}
+          {is === 'loading' && <div>{loaded(news, t, language)}</div>}
+          {news.putOff && <div>{t('appUpdates.putOff')}</div>}
           {stayed && (
             <div role="alert">{stayedText(stayed, language === 'vi')}</div>
           )}

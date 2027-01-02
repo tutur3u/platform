@@ -26,6 +26,8 @@ button { min-height: 2rem; padding: 0.25rem 0.75rem; border: 1px solid var(--bor
 #later:hover { color: var(--foreground); }
 #later svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 button:hover { background: var(--accent); }
+#more { margin-right: auto; padding-left: 0; border-color: transparent; color: var(--muted-foreground); }
+#more:hover { color: var(--foreground); }
 #main { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
 #main:hover { opacity: 0.9; }
 footer.link { justify-content: flex-start; margin-top: 0.125rem; }
@@ -42,6 +44,6 @@ button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 <header><h1 id="title" role="status"></h1><button type="button" id="later" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
 <p id="detail" hidden></p>
 <div class="bar" role="progressbar" aria-labelledby="title" aria-valuemin="0" aria-valuemax="100" hidden><div></div></div>
-<footer hidden><button type="button" id="main"></button></footer>
+<footer hidden><button type="button" id="more" hidden></button><button type="button" id="main" hidden></button></footer>
 </main>
 </html>`)}`;

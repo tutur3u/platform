@@ -50,6 +50,12 @@ function tidy(news: UpdateNews): UpdateNews {
   return {
     ...news,
     progress: news.is === 'loading' ? progressOf(news.progress) : null,
+    ...(news.putOff !== undefined && {
+      putOff: news.is === 'ready' && news.putOff,
+    }),
+    ...(news.size !== undefined && {
+      size: news.is === 'loading' && Number(news.size) > 0 ? news.size : null,
+    }),
     failed: hasFailed ? (news.failed ?? 'check') : null,
     why: hasFailed ? (news.why ?? 'unknown') : null,
     canRetry: hasFailed && news.canRetry,
