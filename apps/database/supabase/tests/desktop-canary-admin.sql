@@ -61,9 +61,14 @@ select is(pg_temp.may(2),true,'team allowed');
 select is(pg_temp.may(3),false,'unconfirmed refused');
 select is(pg_temp.may(6),false,'subdomain refused');
 select is(pg_temp.may(7),false,'suffix refused');
+-- The Auth guard reserves this marker for registered QA accounts.
+set local session_replication_role = replica;
 update auth.users set raw_app_meta_data='{"qa_test":true}' where id=pg_temp.person(2);
+set local session_replication_role = origin;
 select is(pg_temp.may(2),false,'QA refused');
+set local session_replication_role = replica;
 update auth.users set raw_app_meta_data='{}' where id=pg_temp.person(2);
+set local session_replication_role = origin;
 update auth.identities set provider='azure',identity_data='{"tid":"fixture"}' where user_id=pg_temp.person(2);
 select is(pg_temp.may(2),false,'unknown tenant denied');
 select is(private.canary_access_v2(pg_temp.person(2),'fixture'),true,'linked tenant');
