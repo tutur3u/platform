@@ -18,50 +18,17 @@ function dropNote(file, id, { read, write }) {
 // protocol names and validation of OS metadata must keep their spelling.
 export function computerText(root, system, { read, write, edit }) {
   const texts = 'pages/src/ui/app/texts';
-  edit(
-    texts + '/chat.ts',
-    [
-      'Chat needs an AI model on this Mac',
-      'Chat needs an AI model on this computer',
-    ],
-    [
-      'Trò chuyện cần một mô hình AI trên máy Mac này',
-      'Trò chuyện cần một mô hình AI trên máy tính này',
-    ],
-    [
-      'Get Ollama, a free app from another company. It needs macOS 14 or newer.',
-      'Get Ollama, a free app from another company.',
-    ],
-    [
-      'Tải Ollama, một ứng dụng miễn phí của công ty khác. Ứng dụng này cần macOS 14 trở lên.',
-      'Tải Ollama, một ứng dụng miễn phí của công ty khác.',
-    ],
-    [
-      'In Ollama, download the model qwen3.5:4b (about 3.3 GB). We recommend a Mac with at least 16 GB of memory.',
-      'In Ollama, download the model qwen3.5:4b (about 3.3 GB). We recommend a computer with at least 16 GB of memory.',
-    ],
-    [
-      'Trong Ollama, tải mô hình qwen3.5:4b (khoảng 3,3 GB). Chúng tôi khuyên dùng máy Mac có bộ nhớ từ 16 GB trở lên.',
-      'Trong Ollama, tải mô hình qwen3.5:4b (khoảng 3,3 GB). Chúng tôi khuyên dùng máy tính có bộ nhớ từ 16 GB trở lên.',
-    ]
-  );
-  edit(
-    'src/shared/news/earlier.ts',
-    [
-      'The Dock shows the app icon you chose.',
-      'The app icon displays correctly.',
-    ],
-    [
-      'Dock hiện đúng biểu tượng ứng dụng bạn đã chọn.',
-      'Biểu tượng ứng dụng hiển thị đúng.',
-    ]
-  );
   // Earlier notes about the Dock and about converting HEIC photos, which only
   // macOS does.
-  for (const id of ['dock-icon-after-update', 'vision-board-heic'])
-    dropNote('src/shared/news/earlier.ts', id, { read, write });
+  for (const [file, id] of [
+    ['earlier', 'dock-icon-after-update'],
+    ['earlier', 'vision-board-heic'],
+    ['oldest', 'dock-icon-chosen'],
+  ])
+    dropNote('src/shared/news/' + file + '.ts', id, { read, write });
   for (const file of [
     'src/shared/news/earlier.ts',
+    'src/shared/news/oldest.ts',
     'src/shared/news/changes.ts',
   ])
     assert.doesNotMatch(read(file), /\bDock\b/u, file);
@@ -95,6 +62,7 @@ export function computerText(root, system, { read, write, edit }) {
     'src/shared/apps/words.ts',
     'src/shared/updates-text.ts',
     'src/shared/news/earlier.ts',
+    'src/shared/news/oldest.ts',
     'src/shared/news/changes.ts',
     'src/page/text.ts',
   ];
@@ -115,6 +83,10 @@ export function computerText(root, system, { read, write, edit }) {
         'tài khoản Mac của bạn',
         'tài khoản của bạn trên máy tính này'
       )
+      .replaceAll('Mac · không đăng nhập', 'máy tính · không đăng nhập')
+      .replaceAll('another Mac', 'another computer')
+      .replaceAll('a Time Machine backup', 'a backup')
+      .replaceAll('bản sao lưu Time Machine', 'bản sao lưu')
       .replaceAll('your Mac password', 'your account password')
       .replaceAll('mật khẩu máy Mac', 'mật khẩu tài khoản')
       .replaceAll('your Mac', 'your computer')

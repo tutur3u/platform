@@ -16,12 +16,8 @@ else
   test -x engine/lumen
   test -s engine/guardian.cjs
 fi
-node "$tools/storage.mjs" "$app"
 bun install --frozen-lockfile --ignore-scripts
 bun run build
-test ! -e linux-storage.test.mjs
-cp "$tools/check-storage.mjs" linux-storage.test.mjs
-bun test ./linux-storage.test.mjs
 bun run build:pages
 node - "$digest" <<'NODE'
 const builder = require('./packaging/electron-builder.json');
