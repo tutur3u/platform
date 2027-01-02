@@ -5066,7 +5066,10 @@ Intentional leave and promptly received policy-close codes still stop retries.
 ### Screen sharing in the desktop app
 
 The desktop app shares a screen on macOS 13 or later, and the sound of the Mac
-from 14.2. Elsewhere it refuses and offers to open the call in the browser.
+from 14.2. Elsewhere it refuses and offers to open the call in the browser. The
+Stable channel does the same on every system until sharing is tested in real
+calls on macOS 15 and 26. Tests: `test/screen-share.test.ts` and
+`test/permissions.test.ts` in `apps/desktop/app`.
 
 - **Choosing.** Each share opens a panel with a picture of every screen and
   window, those of other desktops and apps in full screen last. Nothing is chosen in advance. Sound and "Optimize for video" are

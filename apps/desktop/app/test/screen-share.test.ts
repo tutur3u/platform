@@ -6,6 +6,7 @@ import { FakeContents, ipcMain, seen } from './fake-electron.ts';
 import { macOS, meet, ROOM, sharing, tick } from './share-help.ts';
 import { at, openWindow } from './window-help.ts';
 
+const { hardenSession } = await import('../src/main/session.ts');
 const { startScreenShare } = await import('../src/main/screen-share/start.ts');
 const { answerShareWindow } =
   await import('../src/main/screen-share/window.ts');
@@ -582,7 +583,7 @@ test('a page is heard by the sharing of its own account only', async (t) => {
       inFront: async () => true,
     };
     const from = [session as never, stringsFor('en'), foreground] as const;
-    assert.ok(startScreenShare(...from, 'darwin', '15.0'));
+    assert.ok(startScreenShare(...from, 'darwin', '15.0', 'nightly'));
     const page = new FakeContents({});
     page.arrive(ROOM);
     return Object.assign(page, { session });
@@ -602,3 +603,48 @@ test('a page is heard by the sharing of its own account only', async (t) => {
   assert.deepEqual(inFront, ['one', 'two']);
   assert.equal(ask(two, {}), 0);
 });
+
+const CALL = at('/meet/r/abcdefghi-abcdefghi-abcdefgh');
+for (const language of ['en', 'vi'] as const)
+  test(`Stable shares no screen and offers the browser (${language})`, async (t) => {
+    const { app, page, press } = await openWindow(t);
+    press('meet');
+    await tick();
+    await page(1).draw();
+    page(1).arrive(CALL);
+    page(1).isFocused = () => true;
+    const text = stringsFor(language);
+    const registered: string[] = [];
+    type Request = (...given: unknown[]) => void;
+    let request: Request = () => assert.fail('no rule was set');
+    const session = {
+      setPermissionCheckHandler() {},
+      setPermissionRequestHandler: (run: Request) => (request = run),
+      setDevicePermissionHandler() {},
+      registerPreloadScript: () => registered.push('preload'),
+      setDisplayMediaRequestHandler: () => registered.push('capture'),
+      on() {},
+    };
+    const from = [session as never, text, app] as const;
+    hardenSession(...from, 'stable');
+    const details = { isMainFrame: true, requestingUrl: CALL };
+    const answers: boolean[] = [];
+    request(
+      page(1),
+      'display-capture',
+      (yes: boolean) => answers.push(yes),
+      details
+    );
+    await tick();
+    assert.deepEqual(answers, [false]);
+    assert.deepEqual(registered, []);
+    assert.equal(seen.boxes.length, 1);
+    const box = seen.boxes[0] as unknown as Record<string, unknown>;
+    assert.equal(box.message, text.screenSharingNotInVersion);
+    assert.ok(String(box.detail).endsWith(CALL));
+    assert.deepEqual(box.buttons, [text.linkStay, text.screenSharingOpen]);
+    // The same Mac shares in every other build.
+    assert.equal(startScreenShare(...from, 'darwin', '26.0', 'stable'), null);
+    assert.ok(startScreenShare(...from, 'darwin', '26.0', 'nightly'));
+    assert.deepEqual(registered, ['preload', 'capture']);
+  });
