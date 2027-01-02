@@ -61,10 +61,11 @@ const verdict = (env) =>
   spawnSync(process.execPath, [join(here, 'verdict.mjs'), 'run'], {
     env: { PATH: process.env.PATH, ...env },
   }).status;
-test('green needs the update, the control and one attempt', () => {
+test('green needs the update, the control, the exchange and one attempt', () => {
   const good = {
     UPDATE: 'GREEN',
     CONTROL: 'LOSS SEEN',
+    EXCHANGE: 'GREEN',
     JOBS: 'success',
     ATTEMPT: '1',
   };
@@ -72,6 +73,7 @@ test('green needs the update, the control and one attempt', () => {
   for (const bad of [
     { UPDATE: 'RED' },
     { CONTROL: 'NOT TESTED' },
+    { EXCHANGE: 'RED' },
     { JOBS: 'failure' },
     { ATTEMPT: '2' },
   ])
@@ -141,12 +143,14 @@ test('a step that is missing, late or skipped is never green', () => {
   const good = {
     UPDATE: 'GREEN',
     CONTROL: 'LOSS SEEN',
+    EXCHANGE: 'GREEN',
     JOBS: 'success',
     ATTEMPT: '1',
   };
   for (const bad of [
     { UPDATE: '' },
     { CONTROL: '' },
+    { EXCHANGE: '' },
     { UPDATE: 'NOT TESTED' },
     { JOBS: 'cancelled' },
     { JOBS: 'skipped' },
