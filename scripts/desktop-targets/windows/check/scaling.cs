@@ -17,6 +17,27 @@ public static class Scaling {
     [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref Put info);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Mode {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        public ushort Spec, Driver, Size, Extra; public uint Fields;
+        public int X, Y; public uint Orientation, Fixed;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public ushort LogPixels; public uint Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int number, ref Mode mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref Mode mode, uint flags);
+
+    public static string Resize(uint width, uint height) {
+        var mode = new Mode();
+        mode.Size = (ushort)Marshal.SizeOf(typeof(Mode));
+        if (!EnumDisplaySettings(null, -1, ref mode)) return "the screen can't be read";
+        mode.Width = width;
+        mode.Height = height;
+        mode.Fields = 0x180000;
+        return ChangeDisplaySettings(ref mode, 0) == 0 ? "ok" : "the screen refused";
+    }
+
     public static void Aware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
 
     /** "ok", or why the scaling stayed. */

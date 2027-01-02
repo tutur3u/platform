@@ -52,6 +52,7 @@ $digest = (Get-FileHash $program).Hash.ToLowerInvariant()
 $version = node "$here\commits.mjs" engine-version
 node "$targets\beta\stage.mjs" $app win32 $digest $version $source
 node "$here\engine-record.mjs" $app $digest
+node "$here\..\msix\store-texts.mjs" $app
 
 Push-Location $app
 bun install --frozen-lockfile --ignore-scripts

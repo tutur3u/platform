@@ -10,6 +10,8 @@ import { PROTOCOL_SCHEME } from './config.ts';
 import type { Refusal } from './this-mac/gate.ts';
 
 const target = '__TARGET__';
+// The Microsoft Store package of this app, signed by the Store.
+const storeFamily = 'Tuturuuu.Tuturuuu_3fbz370g3eega';
 const expectedEngine = '__ENGINE__';
 const expectedGuardian = '__GUARDIAN__';
 
@@ -36,9 +38,15 @@ export async function betaRefusal(): Promise<Refusal | null> {
   if (!app.isPackaged || process.platform !== target || process.arch !== 'x64') return 'source';
   if (!plain()) return 'arguments';
   try {
-    const root = windows
-      ? join(windowsFolders().local, 'Programs', 'Tuturuuu Desktop')
-      : '/opt/tuturuuu-desktop';
+    let root = '/opt/tuturuuu-desktop';
+    if (windows) {
+      const { local, family, packagePath } = windowsFolders();
+      // A packaged app runs from its own package or not at all.
+      if (family && family !== storeFamily) return 'signature';
+      root = family && packagePath
+        ? packagePath
+        : join(local, 'Programs', 'Tuturuuu Desktop');
+    }
     const executable = join(root, windows ? 'Tuturuuu.exe' : 'tuturuuu');
     if (process.execPath !== executable || realpathSync.native(executable) !== executable ||
         app.getAppPath() !== join(root, 'resources', 'app.asar')) return 'signature';

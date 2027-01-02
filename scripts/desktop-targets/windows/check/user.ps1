@@ -1,4 +1,5 @@
-﻿# Runs as the standard user, without an account: writes tasks, closes the app,
+﻿param([switch]$Package)
+# Runs as the standard user, without an account: writes tasks, closes the app,
 # opens it again, in light and dark, at 100 and 150 percent. Made-up data only.
 $ErrorActionPreference = 'Stop'
 $report = "$PSScriptRoot\report"
@@ -54,6 +55,7 @@ function Open-App {
     } until ($script:app.MainWindowHandle -ne 0)
     $null = [Person]::SetForegroundWindow($script:app.MainWindowHandle)
     Start-Sleep -Seconds 8
+    if (Find 'could not start safely' 1) { throw 'The app refused to start from this place' }
 }
 function Close-App([string]$When) {
     $script:app.Refresh()
@@ -110,7 +112,16 @@ try {
     Add-Type -Path "$PSScriptRoot\input.cs"
     [Person]::Aware()
     $installed = "$local\Programs\Tuturuuu Desktop"
-    Copy-Item -Recurse "$PSScriptRoot\app" $installed
+    if (!$Package) { Copy-Item -Recurse "$PSScriptRoot\app" $installed }
+    else {
+        Step 'install' {
+            Add-AppxPackage -Path "$PSScriptRoot\package-0.msix"
+            $it = Get-AppxPackage -Name Tuturuuu.Tuturuuu
+            $script:installed = $it.InstallLocation
+            Note "PASS the package installed, version $($it.Version), family $($it.PackageFamilyName)"
+        }
+        if (!(Get-AppxPackage -Name Tuturuuu.Tuturuuu)) { exit 1 }
+    }
 
     Step 'first-use' {
         Set-Theme 1
@@ -127,7 +138,7 @@ try {
     Step 'again' {
         Open-App
         Check-Tasks 'after closing and opening again'
-        if (Press '\ATasks\z') { Shot 'tasks-light' } else { Note 'FAIL no Tasks button' }
+        if (Press '\ATasks\z') { Start-Sleep -Seconds 4; Shot 'tasks-light' } else { Note 'FAIL no Tasks button' }
         Close-App 'second start'
     }
     # The app starts its engine when a page needs it.
@@ -135,15 +146,55 @@ try {
         Open-App
         if (!(Press '\ASettings\z')) { throw 'No Settings button' }
         Shot 'settings'
-        foreach ($page in 'Models', 'Memory', 'History', 'Data') {
-            if (!(Press "\A$page\b" 5)) { continue }
-            Start-Sleep -Seconds 6
+        if (!(Press '\AShortcuts\z' 5)) { Note 'NOT SHOWN no Shortcuts page' }
+        else { Shot 'settings-shortcuts' }
+        foreach ($page in 'Models', 'Memory') {
+            if (!(Press "\A$page\z" 5)) { Note "FAIL no $page page in Settings"; continue }
+            Start-Sleep -Seconds 25
             Shot "settings-$($page.ToLower())"
-            if (Get-Process -Name lumen -ErrorAction SilentlyContinue) { break }
         }
-        if (Get-Process -Name lumen -ErrorAction SilentlyContinue) { Note "PASS the app started its engine (Settings, $page)" }
-        else { Note 'NOT SHOWN no page of Settings that was tried started the engine' }
+        $engine = @(Get-Process -Name lumen -ErrorAction SilentlyContinue)
+        if (!$engine) { Note 'FAIL the app did not start its engine' }
+        elseif (Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $engine.Id -contains $_.OwningProcess }) {
+            Note 'PASS the app started its engine and the engine listens'
+        } else { Note 'FAIL the engine runs but does not listen' }
         Close-App 'with the engine'
+    }
+    if ($Package) {
+        Step 'link' {
+            Start-Process 'com.tuturuuu.desktop://open'
+            Start-Sleep -Seconds 15
+            $script:app = Get-Process -Name Tuturuuu -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if (!$script:app) { throw 'The link did not open the app' }
+            Shot 'link'
+            Check-Tasks 'opened by a link'
+            Close-App 'after the link'
+        }
+        Step 'update' {
+            Add-AppxPackage -Path "$PSScriptRoot\package-1.msix"
+            $it = Get-AppxPackage -Name Tuturuuu.Tuturuuu
+            $script:installed = $it.InstallLocation
+            Note "PASS updated to version $($it.Version)"
+            Open-App
+            Check-Tasks 'after the update'
+            Shot 'after-update'
+            Close-App 'after the update'
+        }
+        Step 'remove' {
+            Get-AppxPackage -Name Tuturuuu.Tuturuuu | Remove-AppxPackage
+            if (Get-AppxPackage -Name Tuturuuu.Tuturuuu) { throw 'Still installed' }
+            Note 'PASS the package was removed'
+            Note "Data folder in the Windows account after removal: $(Test-Path "$env:APPDATA\Tuturuuu")"
+            Add-AppxPackage -Path "$PSScriptRoot\package-1.msix"
+            $script:installed = (Get-AppxPackage -Name Tuturuuu.Tuturuuu).InstallLocation
+            Open-App
+            if (Find ([regex]::Escape($plain)) 10) { Note 'Removing and installing again KEEPS the tasks' }
+            else { Note 'Removing and installing again LOSES the tasks' }
+            Shot 'installed-again'
+            Close-App 'installed again'
+            Get-AppxPackage -Name Tuturuuu.Tuturuuu | Remove-AppxPackage
+        }
+        exit 0
     }
     Step 'dark' {
         Set-Theme 0
@@ -179,12 +230,18 @@ try {
         Set-WinDefaultInputMethodOverride -InputTip $telex
         Open-App
         $null = Press '\AHome\z' 10
-        if (!(Press '\AAdd a task')) { throw 'No field to add a task' }
-        [Person]::Keys('tieengs vieetj')
-        [Person]::Keys(' ')
-        [Person]::Enter()
-        Start-Sleep -Seconds 2
-        if (Find 'tiếng việt' 10) { Note 'PASS Telex keys became Vietnamese words' }
+        # Switch the keyboard as a person does, until the words come out right.
+        $found = $false
+        foreach ($try in 1, 2) {
+            [Person]::NextKeyboard()
+            Start-Sleep -Seconds 3
+            if (!(Press '\AAdd a task')) { throw 'No field to add a task' }
+            [Person]::Keys('tieengs vieetj ')
+            [Person]::Enter()
+            Start-Sleep -Seconds 2
+            if (Find 'tiếng việt' 8) { $found = $true; break }
+        }
+        if ($found) { Note 'PASS Telex keys became Vietnamese words' }
         else { Note 'NOT SHOWN Telex keys did not become Vietnamese words; see the picture' }
         Shot 'telex'
         Close-App 'Telex'

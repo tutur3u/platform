@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
-let folders: { windows: string; local: string } | undefined;
+let folders:
+  | { windows: string; local: string; family?: string; packagePath?: string }
+  | undefined;
 
 export function windowsFolders() {
   if (folders) return folders;
@@ -12,7 +14,7 @@ export function windowsFolders() {
   if (realpathSync.native(file) !== file ||
       createHash('sha256').update(readFileSync(file)).digest('hex') !== '__SESSION__')
     throw new Error('Unknown Windows helper');
-  const [windows, local, extra] = execFileSync(file, [], {
+  const [windows, local, family, packagePath, extra] = execFileSync(file, [], {
     encoding: 'utf8', windowsHide: true, timeout: 5000,
     cwd: process.resourcesPath, stdio: ['ignore', 'pipe', 'ignore'],
     env: { SystemRoot: process.env.SystemRoot },
@@ -20,6 +22,8 @@ export function windowsFolders() {
   if (!windows || !local || extra !== undefined ||
       !isAbsolute(windows) || !isAbsolute(local) ||
       realpathSync.native(windows) !== windows ||
-      realpathSync.native(local) !== local) throw new Error('Unavailable Windows folders');
-  return folders = { windows, local };
+      realpathSync.native(local) !== local ||
+      (family !== undefined && (!packagePath || !isAbsolute(packagePath))))
+    throw new Error('Unavailable Windows folders');
+  return folders = { windows, local, family, packagePath };
 }

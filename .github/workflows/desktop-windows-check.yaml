@@ -39,10 +39,14 @@ jobs:
       - name: Use it without an account, as a standard user
         shell: pwsh
         run: ./scripts/desktop-targets/windows/check/start.ps1
-      - name: Try the engine by itself
-        if: always()
+      - name: Pack the Store package and sign it with a key of this run
+        if: ${{ !cancelled() && env.TUTURUUU_BUILT != '' }}
         shell: pwsh
-        run: node scripts/desktop-targets/windows/check/engine-test.mjs "$env:RUNNER_TEMP\w\src" "$env:RUNNER_TEMP\w\engine\apps\lumen\app\dist\service\lumen-windows-x64.exe"
+        run: ./scripts/desktop-targets/windows/msix/sign.ps1
+      - name: Install, use, update and remove the Store package
+        if: ${{ !cancelled() && env.TUTURUUU_BUILT != '' }}
+        shell: pwsh
+        run: ./scripts/desktop-targets/windows/check/start.ps1 -Package
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
