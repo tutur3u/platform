@@ -153,7 +153,10 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
   }
   const android = parsed.jobs['publish-android-internal'];
   const ios = parsed.jobs['publish-ios-testflight'];
-  assert.equal(ios.outputs, undefined);
+  // Only the notes status leaves the signing job.
+  assert.deepEqual(ios.outputs, {
+    vi_notes: '${{ steps.vi-notes.outputs.vi_notes }}',
+  });
   const iosPods = step(ios, 'Install iOS pods with refreshed specs');
   const iosBuild = step(ios, 'Build iOS IPA');
   assert.equal(iosPods.if, iosBuild.if);
