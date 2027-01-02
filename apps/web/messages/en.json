@@ -7690,7 +7690,9 @@
       "title_missing": "What’s not there yet",
       "title_update": "Update from an older version",
       "update_by_hand": "From **1.0**, follow these steps this once.",
-      "update_inside": "From **1.1.0** or later, it updates inside the app. If it can’t, follow these steps."
+      "update_inside": "From **1.1.0** or later, it updates inside the app. If it can’t, follow these steps.",
+      "update_later": "If the app says it couldn’t install a new version by itself, choose **Later** and wait for **Restart to update**. If that doesn’t appear, follow these steps.",
+      "update_later_why": "This message can appear when nothing is wrong, once the new version has been out for more than a day."
     },
     "before_install": "Before you install",
     "beta_opt_in": "Join the beta",

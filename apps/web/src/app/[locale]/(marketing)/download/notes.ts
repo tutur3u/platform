@@ -158,6 +158,8 @@ export function appNote(
               points: say(
                 'kept',
                 previous && 'update_inside',
+                previous && 'update_later',
+                previous && 'update_later_why',
                 'update_by_hand'
               ),
             },
