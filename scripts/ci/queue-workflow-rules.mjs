@@ -30,6 +30,7 @@ export const DECIDING = [
 export const CHECKING = [
   AUDIT,
   PROOF,
+  'scripts/ci/queue-workflow-gate.mjs',
   'scripts/ci/queue-workflow-proof.mjs',
   'scripts/ci/queue-workflow-rules.mjs',
   'scripts/ci/queue-workflow-yaml.rb',

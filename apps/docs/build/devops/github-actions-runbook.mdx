@@ -248,7 +248,17 @@ Trace its single-parent squashes back to the matched base, checking each
 PR number and tree in order. Repeat for any earlier groups in the push.
 Titles and ref names alone cannot establish a match.
 
-Both workflow files must match their base versions. Each verdict must belong
+A landed pull request may change a protected file only with a proof by `main`,
+see [changing a queue workflow](#changing-a-queue-workflow). The audit reads
+each landed commit for itself. It takes the newest proof run for the pull
+request's final head commit that started before the first verdict. That run must
+be the first attempt of the proof workflow, identified by its path and ID,
+started on a commit of `main` by `vhpx`, at most 30 days old, with a green
+comparison step and a green check from GitHub Actions before the first verdict.
+Two runs on the same commit of `main`, or a skipped job, do not count. What
+landed must be exactly the files and contents that the run listed, on a `main`
+that executes the same files as in the run. Each
+verdict must belong
 to its run, job and check suite, come from GitHub Actions (15368) and succeed
 before the merge. Look up verdicts within the queue run’s suite because a
 push can add a skipped check with the same name on the same commit.
@@ -266,11 +276,95 @@ finished green on attempt one. Rerun only the advisory audit on the original
 push. Rerunning a queue workflow changes its attempt and invalidates proof.
 
 A full page, incomplete
-response, rerun, workflow change or ambiguous evidence requires manual
+response, rerun, unproven workflow change or ambiguous evidence requires manual
 investigation. Verify the bot sender and
 grouped squash format during rollout. This checks content equality only.
-It cannot independently attest the workflow or replace main CI. See the
-synthetic cases in `scripts/ci/main-queue-audit.test.js`.
+It cannot replace main CI. The cases are in
+`scripts/ci/main-queue-audit.test.js` and `main-queue-audit-proof.test.js`.
+
+The audit of #8984 (`18cf8731e5d`, run 53128998842) stays red. That change moved
+Test to six shards before a proof existed. Its message, "Workflow changed in
+queue candidate" without a file name, is the only reason; every other check of
+that landing passed. The rules would also refuse #8984 as it landed, because
+`public-test-shard.js` did not state its number of shards, and Git had combined
+this page with another change of `main`.
+
+### Changing a queue workflow
+
+Some files decide whether a commit may land, or read that decision as proof.
+A pull request that changes one of them needs a check by main, because its own
+runs use its own definition. `scripts/ci/queue-workflow-rules.mjs` lists the
+files in two groups:
+
+- **Deciding:** Test, Type Check, the CI plan and the scripts that read their
+  results.
+- **Checking:** the main queue audit, the proof workflow, its rules, its YAML
+  reader and the gate.
+
+Change one group per pull request. To change a rule and a workflow, land the
+rule first.
+
+1. Rebase the pull request onto `main` and push.
+2. Someone other than the author prints the list of changes in a clean checkout
+   of the current `main`:
+
+   ```bash
+   node scripts/ci/queue-workflow-proof.mjs <number> <full head commit> "<reader>"
+   ```
+
+   The list names every changed file with its old and new contents, the points
+   that no rule judges, and what `main` has changed since the branch started in
+   the files that the checks can execute. The reader reads the change of each
+   file, together with those changes of `main`. A YES is given for the printed
+   fingerprint.
+3. After a YES, paste the command at the end of that output. It starts the run
+   with the reader's name and the fingerprint.
+4. Add `ready-for-ci` and wait for green.
+5. Wait until no other pull request is queued. If `main` has moved, repeat steps
+   2 and 3. Then add the pull request to the merge queue at once. Direct landing
+   stays closed for these files.
+
+The run computes the list again with the rules of `main`. An empty or another
+fingerprint is red. Start it as `vhpx`, at most once per head commit and commit
+of `main`, and never rerun it. The newest run counts. After a red run, push a new
+commit first.
+
+**A proof ends when `main` changes anything that the checks can execute.** That is
+every file except the folders `src`, `app`, `lib`, `test`, `tests`, `public`,
+`messages` and `supabase` of an app, and documentation pages: `PRODUCT` in
+`queue-workflow-rules.mjs`. Actions, workflows, scripts, shared packages, root
+files and app configuration all count, because no list of the called files is
+reliable. Three of four landings change such a file, so a proof often lasts only
+minutes, and a pull request ahead in the queue can end it too. Then repeat steps
+2 and 3. This needs no push.
+
+**Rebase and repeat from step 1 when `main` changes a listed file or one that the
+rules read.** Git would combine both changes into contents that nobody has read.
+The command in step 2 refuses such a list. The gate and the audit compare every
+listed file with the landing, including product files and pages.
+
+A new commit always needs a new run. A reading stays valid only when the command
+prints the same fingerprint again.
+
+A green run shows two things:
+
+- Under the rules in `queue-workflow-rules.mjs`, the changed definitions of the
+  verdicts are at least as strict as those of `main`.
+- Whoever started the run confirmed a reading of exactly this list.
+
+It runs no test, and no rule judges added commands, called scripts, shared
+actions, `package.json` scripts or configuration. Only the reading does. A change
+of a checking file can also relax the rules for the next pull request. Its reader
+compares it with the unchanged rules on `main` and looks for anything that
+becomes allowed.
+
+The commit that introduced the proof workflow had no run, because `main` did not
+have the workflow yet. An independent reader judged that exact commit. Every
+later change needs a run. There is no exception in the code.
+
+The gate and the audit contain one function, `workflowProof`. A test fails when
+the copies differ and gives the same cases to both. The gate has slightly
+narrower limits, so nothing that it accepts expires before the audit.
 
 ## Authorized CI Queue Cleanup
 
