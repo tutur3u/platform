@@ -4533,7 +4533,8 @@
         "stop": "Ngừng chia sẻ",
         "cancel": "Hủy lời mời",
         "remove": "Gỡ khỏi danh sách",
-        "disconnect": "Ngắt kết nối"
+        "disconnect": "Ngắt kết nối",
+        "rename": "Sửa tên"
       },
       "title": {
         "invite": "Mời phụ huynh của {child}",
@@ -4541,7 +4542,8 @@
         "stop": "Ngừng chia sẻ {child} với {parent}?",
         "cancel": "Hủy lời mời gửi {parent}?",
         "remove": "Gỡ {parent} khỏi {child}?",
-        "disconnect": "Ngắt kết nối {parent} với {child}?"
+        "disconnect": "Ngắt kết nối {parent} với {child}?",
+        "rename": "Sửa tên phụ huynh {parent}"
       },
       "hint": {
         "invite": "Phụ huynh đăng nhập bằng đúng email này và chấp nhận trong 14 ngày. Sau đó bạn xác minh rồi mới chia sẻ.",
@@ -4549,7 +4551,8 @@
         "stop": "Phụ huynh sẽ không còn xem được mọi mục đã gửi. Tài khoản Tuturuuu của họ và dữ liệu của học viên vẫn giữ nguyên.",
         "cancel": "Liên kết trong email sẽ không dùng được nữa. Bạn có thể mời lại.",
         "remove": "Tên và email của phụ huynh sẽ bị xóa khỏi danh sách này. Dữ liệu học tập và hóa đơn của học viên vẫn giữ nguyên.",
-        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại."
+        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại.",
+        "rename": "Tên mới hiện ở mọi học viên của phụ huynh này trong cổng phụ huynh. Tên trong tài khoản Tuturuuu của họ không đổi."
       },
       "confirm": {
         "invite": "Gửi lời mời",
@@ -4557,7 +4560,8 @@
         "stop": "Ngừng chia sẻ",
         "cancel": "Hủy lời mời",
         "remove": "Gỡ",
-        "disconnect": "Ngắt kết nối"
+        "disconnect": "Ngắt kết nối",
+        "rename": "Lưu tên"
       },
       "done": {
         "invite": "Đã gửi lời mời tới {email}.",
@@ -4565,7 +4569,8 @@
         "stop": "Phụ huynh này không còn xem được gì trong ứng dụng.",
         "cancel": "Đã hủy lời mời.",
         "remove": "Đã gỡ phụ huynh.",
-        "disconnect": "Đã ngắt kết nối phụ huynh."
+        "disconnect": "Đã ngắt kết nối phụ huynh.",
+        "rename": "Đã lưu tên phụ huynh."
       },
       "error": {
         "email_failed": "Không gửi được email. Hãy kiểm tra địa chỉ rồi mời lại.",

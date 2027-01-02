@@ -4533,7 +4533,8 @@
         "stop": "Stop sharing",
         "cancel": "Cancel invite",
         "remove": "Remove from the list",
-        "disconnect": "Disconnect"
+        "disconnect": "Disconnect",
+        "rename": "Edit name"
       },
       "title": {
         "invite": "Invite a parent of {child}",
@@ -4541,7 +4542,8 @@
         "stop": "Stop sharing {child} with {parent}?",
         "cancel": "Cancel the invite to {parent}?",
         "remove": "Remove {parent} from {child}?",
-        "disconnect": "Disconnect {parent} from {child}?"
+        "disconnect": "Disconnect {parent} from {child}?",
+        "rename": "Edit the name of {parent}"
       },
       "hint": {
         "invite": "They sign in with this exact email and accept within 14 days. You then verify them before anything is shared.",
@@ -4549,7 +4551,8 @@
         "stop": "They lose access to everything already sent. Their Tuturuuu account and the student's records stay.",
         "cancel": "The link in the email stops working. You can invite them again.",
         "remove": "Their name and email are cleared from this list. The student's records and invoices stay.",
-        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back."
+        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back.",
+        "rename": "Shown for every student of this parent in the parent portal. Their Tuturuuu account keeps its own name."
       },
       "confirm": {
         "invite": "Send invite",
@@ -4557,7 +4560,8 @@
         "stop": "Stop sharing",
         "cancel": "Cancel invite",
         "remove": "Remove",
-        "disconnect": "Disconnect"
+        "disconnect": "Disconnect",
+        "rename": "Save name"
       },
       "done": {
         "invite": "Invite sent to {email}.",
@@ -4565,7 +4569,8 @@
         "stop": "This parent can no longer see anything in the app.",
         "cancel": "Invite cancelled.",
         "remove": "Parent removed.",
-        "disconnect": "Parent disconnected."
+        "disconnect": "Parent disconnected.",
+        "rename": "Parent name saved."
       },
       "error": {
         "email_failed": "The email could not be sent. Check the address and invite again.",

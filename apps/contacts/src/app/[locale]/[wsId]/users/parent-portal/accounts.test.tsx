@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // The fixtures register the mocks, so they load before the component.
 import { mocks, renderWithClient, wsId } from './parent-portal-client.fixtures';
-import { daysLeft, nextStep, otherSteps } from './account-row';
+import { canRename, daysLeft, nextStep, otherSteps } from './account-row';
 import { Accounts } from './accounts';
 import type { AccountList, ParentStatus, StudentParent } from './accounts-api';
 
@@ -215,6 +215,25 @@ describe('parent accounts', () => {
       ['/accounts', { action: 'disconnect', linkId: uuid(22) }],
       ['/accounts', { action: 'remove', guardianId: uuid(14) }],
     ]);
+  });
+
+  it('shows the email and saves a new name for the parent', async () => {
+    renderWithClient(<Accounts wsId={wsId} />);
+    await screen.findByText('parent11@example.test');
+    await pick('Parent 11', 'accounts.action.rename');
+    const save = (await dialog()).getByRole('button', {
+      name: 'accounts.confirm.rename',
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByLabelText('accounts.email')).toBeNull();
+    type('accounts.name', ' Lan ');
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()).toEqual([
+      ['/accounts', { action: 'rename', guardianId: uuid(11), name: 'Lan' }],
+    ]);
+    expect(canRename(deleted)).toBe(true);
+    expect(canRename({ ...deleted, guardianId: null })).toBe(false);
   });
 
   it('filters by stage and by search', async () => {

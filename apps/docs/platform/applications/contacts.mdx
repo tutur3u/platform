@@ -134,6 +134,11 @@ closes or changes the account itself.
   emails.
 - **Who is listed:** current students in a class, and any student with a parent.
   Students without a login can have parents, because the link names the contact.
+- **Names and emails:** each parent is listed with their email. A parent who
+  connected through Learn shows the email and name of their Tuturuuu account.
+  Staff can edit the name in **Manage**; the new name shows for every student of
+  that parent in the parent portal, and the account keeps its own. The email
+  cannot be edited, because it decides who can accept the invite.
 - **Learn stays closed:** links made here never open the student's coursework in
   Learn (`learn_access` is false). Learn's own invites still do. A parent who
   already has a Learn link keeps that one link for both.
@@ -154,7 +159,8 @@ closes or changes the account itself.
   ends in the same step and the list says so. A new account needs a new invite
   and a new verification, even with the same email. The web deletion page warns
   a verified parent first; the mobile app's deletion screen does not.
-- **Removing:** clears the parent's name and email from the list. A connected
+- **Removing:** clears the parent's name and email from the list. A name staff
+  gave an account goes once it is connected to none of the students. A connected
   parent has to be disconnected first.
 
 Regression coverage lives in

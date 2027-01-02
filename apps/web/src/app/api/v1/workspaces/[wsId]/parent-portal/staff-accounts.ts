@@ -47,6 +47,12 @@ const change = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('cancel'), guardianId: id }),
   z.strictObject({ action: z.literal('disconnect'), linkId: id }),
   z.strictObject({
+    action: z.literal('rename'),
+    guardianId: id.optional(),
+    linkId: id.optional(),
+    name: z.string().trim().min(1).max(120),
+  }),
+  z.strictObject({
     action: z.literal('remove'),
     guardianId: id.optional(),
     linkId: id.optional(),
@@ -224,6 +230,15 @@ export async function handleStaffAccounts(
         p_link_id: body.linkId,
       });
       return error ? refuse(error) : reply({ disconnected: true });
+    }
+    case 'rename': {
+      const { error } = await rpc('staff_parent_portal_rename_parent', {
+        ...actor,
+        p_guardian_id: body.guardianId ?? null,
+        p_link_id: body.linkId ?? null,
+        p_name: body.name,
+      });
+      return error ? refuse(error) : reply({ renamed: true });
     }
     case 'remove': {
       const { error } = await rpc('staff_parent_portal_remove_guardian', {
