@@ -34,7 +34,7 @@ test('model settings come first and every page must load without an error', asyn
         seen.push(args.at(-1));
         return true;
       },
-      shows: () => true,
+      shows: () => !seen.includes('^Close$'),
       hasOnly: (content, gone) => {
         assert.match('This page stopped working', new RegExp(gone));
         if (seen.at(-1) === '^AI models and keys$' && !fault) {
@@ -120,7 +120,7 @@ appTest('the trial finds every English Settings control and row', async () => {
   const controls = [];
   await settingsFirst(
     {
-      shows: find,
+      shows: (name) => !controls.includes('^Close$') && find(name),
       hands(verb, name, item) {
         if (verb === 'menu')
           return (
@@ -266,6 +266,15 @@ appTest('the trial matches menu, planner, forms and upgrade text', () => {
   );
   // The app opens a tile only after a click that it saw itself.
   assert.match(read('made-up.mjs'), /await started\.openApp\('Forms'\);/u);
+  // So is the choice that keeps updates away on the way back.
+  assert.match(read('made-up.mjs'), /hands\('click', '\^Ask first\$'\)/u);
+  assert.match(
+    readFileSync(
+      join(copiedApp(), 'apps/desktop/app/src/main/settings/table.ts'),
+      'utf8'
+    ),
+    /afterClick: \[[^\]]*\.\.\.FOR_UPDATES/u
+  );
   for (const source of [
     'made-up.mjs',
     '../desktop-canary/signed-use/mac.mjs',

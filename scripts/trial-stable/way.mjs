@@ -25,6 +25,7 @@ import {
   addKey,
   addSlides,
   addSubtask,
+  addTask,
   appNow,
   askFirst,
   assertAsksFirst,
@@ -35,6 +36,7 @@ import {
   assertSettingsFirst,
   assertShown,
   assertStopped,
+  declineOffer,
   EARLIER,
   engineOf,
   fill,
@@ -146,6 +148,7 @@ await part('1.1.2 starts with them', async () => {
   await put('1.1.2');
   await open();
 });
+await part('no to the offer of the lock', () => declineOffer(started));
 await part('Settings first', () => assertSettingsFirst(started, NEWER));
 await part('1.1.2 has everything', () =>
   exceptTheKey(() => assertKept(started, entries, NEWER))
@@ -162,14 +165,7 @@ await part('the first subtask', async () => {
   return planner().join(', ');
 });
 await part('later changes', async () => {
-  press('menu', 'Go', 'Tasks');
-  press('click', '^Add a task$');
-  run(PATHS.hands, 'type', 'After the subtask');
-  run(PATHS.hands, 'key', '36');
-  need(
-    started.shows('^After the subtask$', 10),
-    'The later task was not added'
-  );
+  await addTask(started, 'After the subtask', NEWER);
   const { list } = await addRecord(await engineOf(started, NEWER));
   need(list, 'The later record was not added');
   later = list;
