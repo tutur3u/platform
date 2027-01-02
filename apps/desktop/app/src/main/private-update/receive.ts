@@ -13,7 +13,10 @@ import {
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import type { UpdateProgress } from '../../shared/updates.ts';
+import { createMeter } from '../update-core/meter.ts';
 import { CHUNK, eligible, requireUpdate } from './approval.ts';
+import { watchArriving } from './arriving.ts';
 import {
   decrypt,
   download,
@@ -125,7 +128,9 @@ export async function receive(
   current: Info,
   offer: Offer,
   active: () => boolean,
-  from: Source
+  from: Source,
+  /** Only for the person. Nothing here depends on it. */
+  progress?: (now: UpdateProgress) => void
 ) {
   directory(root);
   const { record, authority } = offer;
@@ -141,8 +146,12 @@ export async function receive(
   requireUpdate(bsize * bavail > 5 * record.cipher.size + 2 ** 30);
   const dir = await mkdtemp(join(root, '.receive-'));
   try {
-    requireUpdate((await from.download(dir, offer)) === authority.tip);
+    const meter = createMeter(record.cipher.size, progress);
+    const stop = watchArriving(dir, meter);
+    const tip = await from.download(dir, offer).finally(stop);
+    requireUpdate(tip === authority.tip);
     const cipher = await assemble(dir, offer, allowed);
+    meter.finish();
     const zip = join(dir, 'app.zip');
     requireUpdate(allowed());
     await from.decrypt(cipher, zip);
