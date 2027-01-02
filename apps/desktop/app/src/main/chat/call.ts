@@ -13,6 +13,8 @@ export type Call = {
   still(): void;
   /** Something may have reached the engine that changes a thing. */
   sent: boolean;
+  /** Only the page heard the press. A yes from before is not enough then. */
+  isReported: boolean;
   signal(): AbortSignal;
 };
 

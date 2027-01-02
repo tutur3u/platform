@@ -4,6 +4,7 @@ import { isWritingOwn } from '../src/main/engine/answers.ts';
 import type { ValReply } from '../src/shared/val/actions.ts';
 import type { ValChat } from '../src/main/val/actions.ts';
 import { aChatApp, CHAT, CLOUD, detail, until } from './chat-help.ts';
+import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 
 const LATER = '66666666-6666-4666-8666-666666666666';
 const VAL = { provider: 'rmit-val', model: 'one', place: 'cloud' };
@@ -106,6 +107,49 @@ test('Val gets the question and only what was asked of Val before', async (t) =>
   // The engine is asked for no answer, and nobody is asked a second time.
   assert.equal(app.sent().length, 0);
   assert.equal(app.now.asked.length, 0);
+});
+
+test('after a press that only the page heard, a box names Val each time', async (t) => {
+  const app = await withVal(t);
+  app.say.detail = mixed();
+  const own = createOwnCalls([app.table], () => app.now.isOpen);
+  const report = async () => {
+    const seen = await app.seen();
+    const answer = await own(
+      'chat.ask',
+      {
+        ...{ chat: CHAT, question: 'And the rolls?', locale: 'en', seen },
+        ...{ resolve: true, picked: VAL },
+      },
+      {
+        wasClicked: () => false,
+        wasReported: () => () => true,
+        page: app.page,
+      }
+    );
+    return answer.ok
+      ? (answer.value as { value?: { run: string }; code?: string })
+      : {};
+  };
+  app.now.button = 0;
+  assert.deepEqual(await report(), { code: 'cancelled' });
+  assert.equal(app.asked.length, 0);
+  assert.match(JSON.stringify(app.now.asked[0]), /RMIT Val/);
+
+  app.now.button = 1;
+  const run = (await report()).value?.run;
+  assert.ok(run);
+  assert.equal(app.asked.length, 1);
+  app.asked[0]?.reply({ kind: 'text', text: 'At six.' });
+  await app.ended(run);
+
+  // The yes from before is not enough.
+  const again = (await report()).value?.run;
+  assert.ok(again);
+  assert.equal(app.now.asked.length, 3);
+  assert.equal(app.asked.length, 2);
+  app.asked[1]?.reply({ kind: 'not sent' });
+  await app.ended(again);
 });
 
 test('a message asked again gives Val only what stands before it', async (t) => {
