@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   assertFresh,
   assertNoPrompt,
@@ -75,8 +76,13 @@ async function onWebsite() {
     last = pages();
     return last.some(({ place, hasField }) => place === PLACE && hasField);
   });
+  // Its words can be read before anything of it is drawn. The picture that
+  // follows has to show the page, and it has to be there still.
+  await sleep(10_000);
+  last = pages();
   const said = last.map(({ place, hasField }) => `${place} ${hasField}`);
-  need(isThere, `The website's sign-in is not there: ${said.join(', ')}`);
+  const stays = last.some(({ place, hasField }) => place === PLACE && hasField);
+  need(isThere && stays, `The website's sign-in is not there: ${said.join(', ')}`);
   need(last.length === 1, `Another page is there too: ${said.join(', ')}`);
   return said.join();
 }
