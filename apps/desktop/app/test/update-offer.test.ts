@@ -9,12 +9,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { brotliCompressSync } from 'node:zlib';
 import { checkList, readList } from '../src/main/update-core/list.ts';
 import {
-  isNewer,
-  notReplaced,
+  isUpdate,
   type Offer,
   OfferOver,
   readOffer,
@@ -34,6 +33,7 @@ const rule: Rule = {
   app: 'com.tuturuuu.desktop.dev',
   arch: 'arm64',
   offerKey: ours.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  requirement: 'anchor apple generic',
   longestMs: 7 * 24 * HOUR,
 };
 const offer: Offer = {
@@ -129,30 +129,40 @@ test('an offer that has ended says so, and only if all else is right', () => {
   );
 });
 
-test('only a newer build is an update, and only from a build that may take it', () => {
-  assert.equal(isNewer(offer, '1056'), true);
-  assert.equal(isNewer(offer, '1050'), true);
-  assert.equal(isNewer(offer, '1057'), false);
-  assert.equal(isNewer(offer, '1058'), false);
-  // As numbers: in text, "999" comes after "1057".
-  assert.throws(() => isNewer(offer, '999'), isRefused);
-  assert.throws(() => isNewer(offer, undefined), UpdateFailed);
-});
-
-test('a store can not bring back an offer that we have replaced', (t) => {
+const seenIn = (t: TestContext) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'offer-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const file = join(root, 'issued');
-  notReplaced(file, offer);
-  notReplaced(file, offer);
-  const later = { ...offer, issued: offer.issued + 1 };
-  notReplaced(file, later);
-  assert.throws(() => notReplaced(file, offer), isRefused);
-  assert.equal(readFileSync(file, 'utf8'), String(later.issued));
+  return join(root, 'issued');
+};
+
+test('only a newer build is an update, and only from a build that may take it', (t) => {
+  const seen = seenIn(t);
+  assert.equal(isUpdate(offer, seen, '1056'), true);
+  assert.equal(isUpdate(offer, seen, '1050'), true);
+  assert.equal(isUpdate(offer, seen, '1057'), false);
+  assert.equal(isUpdate(offer, seen, '1058'), false);
+  // As numbers: in text, "999" comes after "1057".
+  assert.throws(() => isUpdate(offer, seen, '999'), isRefused);
+  assert.throws(() => isUpdate(offer, seen, undefined), UpdateFailed);
+});
+
+test('a withdrawal is remembered, although it offers nothing new', (t) => {
+  const seen = seenIn(t);
+  assert.equal(isUpdate(offer, seen, '1056'), true);
+  const back = { ...offer, build: '1056', issued: offer.issued + 1 };
+  assert.equal(isUpdate(back, seen, '1056'), false);
+  assert.throws(() => isUpdate(offer, seen, '1056'), isRefused);
+  assert.equal(readFileSync(seen, 'utf8'), String(back.issued));
   for (const broken of ['', 'x', '1'.repeat(40)]) {
-    writeFileSync(file, broken);
-    assert.throws(() => notReplaced(file, later), UpdateFailed, broken);
+    writeFileSync(seen, broken);
+    assert.throws(() => isUpdate(back, seen, '1055'), UpdateFailed, broken);
   }
+});
+
+test('a private key can not stand in the rule of an app', () => {
+  const whole = ours.privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const wrong = { ...rule, offerKey: whole.toString() };
+  assert.throws(() => readOffer(fileOf({}), wrong, now), isRefused);
 });
 
 test('a list can not reach anything outside of the app', () => {
@@ -168,6 +178,17 @@ test('a list can not reach anything outside of the app', () => {
   const check = (...entries: unknown[]) => checkList({ schema: 1, entries });
   check(folder, file, link);
   check(folder, { ...link, to: '../Contents/a' });
+  const at = (path: string, to: string) => ({ path, is: 'link', to });
+  const deep = ['F', 'F/Versions', 'F/Versions/A'].map((path) => ({
+    path,
+    is: 'folder',
+  }));
+  // As in each framework of a Mac app.
+  check(
+    ...deep,
+    at('F/Versions/Current', 'A'),
+    at('F/Code', 'Versions/Current/Code')
+  );
   const wrong: unknown[][] = [
     [],
     [null],
@@ -189,6 +210,13 @@ test('a list can not reach anything outside of the app', () => {
     [folder, { ...link, to: '../../App.app/Contents' }],
     // Nothing is written through a link or below a file.
     [folder, { ...link, to: '.' }],
+    // Each step looks harmless, and together they lead out.
+    [
+      ...deep,
+      at('F/Versions/A/up', '../..'),
+      at('F/out', 'Versions/A/up/../../x'),
+    ],
+    [folder, at('Contents/b', 'c'), at('Contents/c', 'b')],
     [folder, link, { ...file, path: 'Contents/b/c' }],
     [folder, file, { ...file, path: 'Contents/a/c' }],
     [folder, { ...file, runs: 1 }],

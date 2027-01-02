@@ -1,4 +1,15 @@
-import { LIST_LIMIT, must, OFFER_LIMIT, UpdateFailed } from './offer.ts';
+import { constants } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  LIST_LIMIT,
+  must,
+  type Offer,
+  OFFER_LIMIT,
+  readOffer,
+  type Rule,
+  UpdateFailed,
+} from './offer.ts';
 import { LARGEST } from './pieces.ts';
 
 /**
@@ -53,6 +64,64 @@ async function within(answer: Response, limit: number): Promise<Buffer> {
     parts.push(part);
   }
   return Buffer.concat(parts);
+}
+
+/**
+ * A store in a folder of this Mac. Where a build is made and used on the same
+ * Mac, nothing has to travel. It is trusted no more than one in the network.
+ */
+export function folderStore(folder: string): Store {
+  const load = async (path: string, limit: number) => {
+    let file;
+    try {
+      file = await open(
+        join(folder, path),
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+      );
+      const info = await file.stat();
+      must(info.isFile() && info.size <= limit, 'server');
+      const bytes = Buffer.alloc(info.size);
+      const { bytesRead } = await file.read(bytes, 0, info.size, 0);
+      must(bytesRead === info.size, 'server');
+      return bytes;
+    } catch {
+      throw new UpdateFailed('server');
+    } finally {
+      await file?.close();
+    }
+  };
+  return {
+    offer: () => load('offer', OFFER_LIMIT),
+    list: (hash) => load(`lists/${hash}`, LIST_LIMIT),
+    piece: (hash) => load(`pieces/${hash}`, PACKED_LIMIT),
+  };
+}
+
+/**
+ * The newest good offer of all stores. One that is away, old or wrong never
+ * hides a good one. Without any, the answer of the last store counts.
+ */
+export async function latestOffer(
+  stores: readonly Store[],
+  rule: Rule,
+  signal: AbortSignal,
+  now: () => number = Date.now
+): Promise<Offer> {
+  const answers = await Promise.allSettled(
+    stores.map(async (store) =>
+      readOffer(await store.offer(signal), rule, now())
+    )
+  );
+  signal.throwIfAborted();
+  let newest: Offer | undefined;
+  let reason: unknown = new UpdateFailed('unknown');
+  for (const answer of answers) {
+    if (answer.status === 'rejected') reason = answer.reason;
+    else if (!newest || answer.value.issued > newest.issued)
+      newest = answer.value;
+  }
+  if (!newest) throw reason;
+  return newest;
 }
 
 /** `origin` is one that `storeAddress` has accepted. */

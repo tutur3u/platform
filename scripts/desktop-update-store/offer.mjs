@@ -1,42 +1,49 @@
-// Makes the signed offer for a finished app. The private key comes through
-// standard input only: never as an argument, in the environment or on the store.
-import {
-  createHash,
-  createPrivateKey,
-  createPublicKey,
-  sign,
-} from 'node:crypto';
+// Makes the signed offer for a finished app. The key itself never comes here:
+// signer.swift keeps it, and gives back only a signature.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import {
-  readOffer,
-  signedText,
-} from '../../apps/desktop/app/src/main/update-core/offer.ts';
+import { readOffer } from '../../apps/desktop/app/src/main/update-core/offer.ts';
 
 const execute = promisify(execFile);
 
-/** Signs, and then reads the offer as the app of this channel will. */
-export function signOffer(record, privateKey, rule, now = Date.now()) {
-  const key = createPrivateKey(privateKey);
-  const own = createPublicKey(key).export({ type: 'spki', format: 'der' });
-  const theirs = createPublicKey(rule.offerKey);
-  // An offer that no app accepts must not replace a good one.
-  if (!own.equals(theirs.export({ type: 'spki', format: 'der' })))
-    throw new Error('This is not the key that the app trusts');
+/**
+ * `sign` gets the record and gives back the signature. The offer is then read as
+ * the app of this channel will, so one that no app accepts never gets out.
+ */
+export async function makeOffer(record, sign, rule, now = Date.now()) {
   const bytes = Buffer.from(JSON.stringify(record));
-  const file = Buffer.concat([sign(null, signedText(bytes), key), bytes]);
+  const file = Buffer.concat([await sign(bytes), bytes]);
   readOffer(file, rule, now);
   return file;
 }
 
+/** Asks our own program. It looks at the app itself before it signs. */
+export function signWith(signer, app) {
+  return (record) =>
+    new Promise((resolve, reject) => {
+      const child = execFile(
+        signer,
+        ['sign', app],
+        { encoding: 'buffer', env: {}, timeout: 120_000, maxBuffer: 4096 },
+        (error, out) => (error ? reject(error) : resolve(out))
+      );
+      child.stdin.on('error', () => {});
+      child.stdin.end(record);
+    });
+}
+
 /** What the finished app says about itself. Only on a Mac. */
-export async function factsOf(app, arch) {
+export async function factsOf(app, { arch, requirement }) {
   const env = { LC_ALL: 'C', PATH: '/usr/bin:/bin' };
-  await execute('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], {
-    env,
-  });
+  // An app that the receiver refuses never gets an offer.
+  await execute(
+    '/usr/bin/codesign',
+    ['--verify', '--deep', '--strict', '-R', `=${requirement}`, app],
+    { env }
+  );
   const { stderr } = await execute(
     '/usr/bin/codesign',
     [

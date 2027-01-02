@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import {
   chmodSync,
   cpSync,
@@ -22,18 +22,30 @@ import { test } from 'node:test';
 import { setTimeout as turn } from 'node:timers/promises';
 import { brotliCompressSync } from 'node:zlib';
 import {
-  isNewer,
-  notReplaced,
+  isUpdate,
   OfferOver,
   readOffer,
+  signedText,
   UpdateFailed,
 } from '../../apps/desktop/app/src/main/update-core/offer.ts';
-import { receive } from '../../apps/desktop/app/src/main/update-core/receive.ts';
-import { httpStore } from '../../apps/desktop/app/src/main/update-core/store.ts';
-import { signOffer } from './offer.mjs';
+import {
+  ATTEMPTED,
+  receive,
+} from '../../apps/desktop/app/src/main/update-core/receive.ts';
+import {
+  folderStore,
+  httpStore,
+  latestOffer,
+} from '../../apps/desktop/app/src/main/update-core/store.ts';
+import { makeOffer, signWith } from './offer.mjs';
 import { clean, offerNow, publish, verifyStore } from './pack.mjs';
 import { createStoreServer } from './serve.mjs';
 
+const signAs =
+  ({ privateKey }) =>
+  (record) =>
+    sign(null, signedText(record), privateKey);
+const M3 = '100.64.0.3';
 const NAME = 'Tuturuuu (Dev).app';
 const HOUR = 3_600_000;
 const pem = (key, type) => key.export({ type, format: 'pem' }).toString();
@@ -43,6 +55,7 @@ const rule = {
   app: 'com.tuturuuu.desktop.dev',
   arch: 'arm64',
   offerKey: pem(ours.publicKey, 'spki'),
+  requirement: 'anchor apple generic',
   longestMs: 7 * 24 * HOUR,
 };
 /** Looks like chance, and is the same in every run. */
@@ -105,9 +118,9 @@ async function setUp(t) {
     ...{ issued: now, expires: now + HOUR },
     ...{ cdHash: 'b'.repeat(40), seal: 'c'.repeat(64), list },
   };
-  const file = signOffer(record, pem(ours.privateKey, 'pkcs8'), rule);
+  const file = await makeOffer(record, signAs(ours), rule);
   await offerNow(at('store'), file);
-  const server = createStoreServer(at('store'));
+  const server = createStoreServer(at('store'), [M3]);
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const close = () =>
     new Promise((done) => {
@@ -119,7 +132,7 @@ async function setUp(t) {
   const asked = [];
   const store = httpStore(`http://127.0.0.1:${port}`, (url, init) => {
     asked.push(new URL(url).pathname);
-    return fetch(url, init);
+    return fetch(url, { ...init, headers: { 'x-forwarded-for': M3 } });
   });
   const current = async () =>
     readOffer(await store.offer(AbortSignal.timeout(5000)), rule, Date.now());
@@ -332,34 +345,40 @@ test('the app that runs changes meanwhile: nothing mixed comes out', async (t) =
 test('only the key that the app trusts can make an offer', async (t) => {
   const { at, record, store } = await setUp(t);
   const other = generateKeyPairSync('ed25519');
-  assert.throws(() => signOffer(record, pem(other.privateKey, 'pkcs8'), rule));
-  const key = pem(ours.privateKey, 'pkcs8');
+  await assert.rejects(makeOffer(record, signAs(other), rule));
   for (const change of [
     { app: 'com.tuturuuu.desktop.canary' },
     { expires: Date.now() - 1 },
   ])
-    assert.throws(() => signOffer({ ...record, ...change }, key, rule));
+    await assert.rejects(
+      makeOffer({ ...record, ...change }, signAs(ours), rule)
+    );
   // A withdrawal: a newer offer names the build that is good.
   const seen = join(at('root'), 'issued');
   const first = await store.offer(AbortSignal.timeout(5000));
-  notReplaced(seen, readOffer(first, rule, Date.now()));
+  assert.equal(
+    isUpdate(readOffer(first, rule, Date.now()), seen, '1056'),
+    true
+  );
   const back = { ...record, build: '1056', issued: record.issued + 1 };
-  await offerNow(at('store'), signOffer(back, key, rule, Date.now() + 1));
+  await offerNow(
+    at('store'),
+    await makeOffer(back, signAs(ours), rule, Date.now() + 1)
+  );
   const now = Date.now() + 1;
   const next = readOffer(
     await store.offer(AbortSignal.timeout(5000)),
     rule,
     now
   );
-  notReplaced(seen, next);
-  assert.equal(isNewer(next, '1056'), false);
+  assert.equal(isUpdate(next, seen, '1056'), false);
   await offerNow(at('store'), first);
   const old = readOffer(
     await store.offer(AbortSignal.timeout(5000)),
     rule,
     now
   );
-  assert.throws(() => notReplaced(seen, old), why('refused'));
+  assert.throws(() => isUpdate(old, seen, '1056'), why('refused'));
 });
 
 test('the server gives out the three kinds of files and nothing else', async (t) => {
@@ -368,7 +387,8 @@ test('the server gives out the three kinds of files and nothing else', async (t)
   const hash = 'f'.repeat(64);
   symlinkSync(at('secret'), join(at('store'), 'pieces', hash));
   // Not with `fetch`, which tidies the path before it asks.
-  const ask = (path, options = {}) =>
+  const from = { 'x-forwarded-for': M3 };
+  const ask = (path, options = { headers: from }) =>
     new Promise((done, fail) => {
       request({ host: '127.0.0.1', port, path, ...options }, (answer) => {
         answer.resume();
@@ -378,7 +398,7 @@ test('the server gives out the three kinds of files and nothing else', async (t)
         .end();
     });
   assert.equal(await ask('/offer'), 200);
-  assert.equal(await ask('/offer', { method: 'HEAD' }), 200);
+  assert.equal(await ask('/offer', { method: 'HEAD', headers: from }), 200);
   for (const path of [
     '/',
     '/pieces',
@@ -392,10 +412,15 @@ test('the server gives out the three kinds of files and nothing else', async (t)
     '//offer',
   ])
     assert.equal(await ask(path), 404, path);
-  assert.equal(await ask('/offer', { method: 'PUT' }), 405);
-  // Were it ever opened to the internet, it still gives nothing out.
-  const headers = { 'tailscale-funnel-request': '?1' };
-  assert.equal(await ask('/offer', { headers }), 404);
+  assert.equal(await ask('/offer', { method: 'PUT', headers: from }), 405);
+  // Nor to another device, or to the internet were it ever opened to it.
+  for (const headers of [
+    { ...from, 'tailscale-funnel-request': '?1' },
+    { 'x-forwarded-for': '100.64.0.4' },
+    { 'x-forwarded-for': `100.64.0.4, ${M3}` },
+    {},
+  ])
+    assert.equal(await ask('/offer', { headers }), 404);
 });
 
 test('cleaning keeps all that the kept lists need', async (t) => {
@@ -431,3 +456,137 @@ const fresh = (at) => {
   mkdirSync(at('root2'), { mode: 0o700 });
   return at('root2');
 };
+
+test('a build that was made on this Mac does not travel at all', async (t) => {
+  const { at, asked, close, go } = await setUp(t);
+  const near = folderStore(at('store'));
+  const signal = AbortSignal.timeout(5000);
+  const offer = await latestOffer([near], rule, signal);
+  await close();
+  const slot = await go({ near, offer });
+  assert.deepEqual(look(join(slot, NAME)), look(at('new.app')));
+  assert.deepEqual(asked, []);
+});
+
+test('what the near store lacks or has wrong comes from the other one', async (t) => {
+  const { at, asked, go } = await setUp(t);
+  cpSync(at('store'), at('near'), { recursive: true });
+  const slot = await go();
+  rmSync(slot, { recursive: true });
+  const used = asked.filter((path) => path.startsWith('/pieces/'));
+  const [gone, changed, linked] = used.map((path) => join(at('near'), path));
+  rmSync(gone);
+  writeFileSync(changed, brotliCompressSync(noise(20_000, 'other')));
+  cpSync(linked, at('elsewhere'));
+  rmSync(linked);
+  symlinkSync(at('elsewhere'), linked);
+  asked.length = 0;
+  const again = await go({ near: folderStore(at('near')) });
+  assert.deepEqual(look(join(again, NAME)), look(at('new.app')));
+  assert.deepEqual(asked.slice(1).sort(), used.slice(0, 3).sort());
+});
+
+test('of several stores the newest good offer counts', async (t) => {
+  const { at, close, record, store } = await setUp(t);
+  const signal = AbortSignal.timeout(20_000);
+  const near = folderStore(at('near'));
+  mkdirSync(at('near'));
+  const say = async (change, who = ours, now) =>
+    offerNow(
+      at('near'),
+      now
+        ? await makeOffer({ ...record, ...change }, signAs(who), rule, now)
+        : Buffer.concat(
+            [Buffer.from(JSON.stringify({ ...record, ...change }))].flatMap(
+              (bytes) => [signAs(who)(bytes), bytes]
+            )
+          )
+    );
+  const first = () => latestOffer([near, store], rule, signal);
+  // Nothing near, something wrong near, and something older near.
+  assert.equal((await first()).build, '1057');
+  await say({ build: '1099' }, generateKeyPairSync('ed25519'));
+  assert.equal((await first()).build, '1057');
+  await say({ build: '1056', issued: record.issued - 1 });
+  assert.equal((await first()).build, '1057');
+  await say({ build: '1058', issued: record.issued + 1 }, ours, Date.now() + 1);
+  assert.equal((await first()).build, '1058');
+  // The other store is away. Then an old or wrong one near is no offer either.
+  await close();
+  assert.equal((await first()).build, '1058');
+  await say({ build: '1099' }, generateKeyPairSync('ed25519'));
+  await assert.rejects(first(), why('offline'));
+  await assert.rejects(
+    latestOffer([store, near], rule, signal),
+    why('refused')
+  );
+});
+
+test('the program that signs gets only the record, and a refusal stops the offer', async (t) => {
+  const { at, record } = await setUp(t);
+  const program = at('signer');
+  // Stands in for signer.swift, which needs a Mac.
+  writeFileSync(
+    program,
+    `#!/bin/sh\n[ "$*" = "sign /an app" ] || exit 3\ncat > "${at('got')}"\nexit 1\n`,
+    { mode: 0o755 }
+  );
+  await assert.rejects(makeOffer(record, signWith(program, '/an app'), rule));
+  assert.equal(readFileSync(at('got'), 'utf8'), JSON.stringify(record));
+});
+
+test('a damaged build is made again, and a tried one is kept and never retried', async (t) => {
+  const { at, asked, go } = await setUp(t);
+  const slot = await go();
+  const unused = join(at('root'), `stage-${'c'.repeat(40)}`);
+  const last = join(at('root'), `stage-${'d'.repeat(40)}`);
+  for (const folder of [unused, last]) mkdirSync(folder, { mode: 0o700 });
+  writeFileSync(join(last, ATTEMPTED), '{}');
+  const plist = join(slot, NAME, 'Contents/Info.plist');
+  writeFileSync(plist, 'damaged');
+  const assess = async (app) => {
+    const text = readFileSync(join(app, 'Contents/Info.plist'), 'utf8');
+    if (text !== 'build 1057') throw new UpdateFailed('refused');
+  };
+  assert.equal(await go({ assess }), slot);
+  assert.equal(readFileSync(plist, 'utf8'), 'build 1057');
+  assert.equal(existsSync(unused), false);
+  // It may hold the last app and the way back.
+  assert.equal(existsSync(last), true);
+  // Without an answer from macOS, nobody knows that it is damaged.
+  const unclear = async () => {
+    throw new UpdateFailed('unknown');
+  };
+  await assert.rejects(go({ assess: unclear }), why('unknown'));
+  assert.equal(existsSync(plist), true);
+  writeFileSync(join(slot, ATTEMPTED), '{}');
+  asked.length = 0;
+  await assert.rejects(go(), why('refused'));
+  assert.deepEqual(asked, ['/offer']);
+  assert.equal(existsSync(plist), true);
+});
+
+test('a refusal does not make it load everything again', async (t) => {
+  const { at, asked, go } = await setUp(t);
+  const assess = async () => {
+    throw new UpdateFailed('refused');
+  };
+  await assert.rejects(go({ assess }), why('refused'));
+  const pieces = readdirSync(join(at('root'), 'pieces'));
+  const damaged = join(at('root'), 'pieces', pieces[0]);
+  const { size } = lstatSync(damaged);
+  writeFileSync(damaged, noise(size, 'damaged'));
+  asked.length = 0;
+  await assert.rejects(go(), why('refused'));
+  assert.equal(asked.filter((path) => path.startsWith('/pieces/')).length, 0);
+  // Only the piece that the disk has damaged is loaded once more.
+  await go();
+  assert.equal(asked.filter((path) => path.startsWith('/pieces/')).length, 1);
+});
+
+test('an unchanged file that changes while it is copied is not taken', async (t) => {
+  const { at, go } = await setUp(t);
+  const program = join(at('old.app'), 'Contents/MacOS/program');
+  const progress = () => writeFileSync(program, noise(300_000, 'changed'));
+  await assert.rejects(go({ progress }), why('refused'));
+});

@@ -12,6 +12,8 @@ export type Rule = {
   arch: 'arm64' | 'x64';
   /** The public half of the key that signs the offers of this channel. */
   offerKey: string;
+  /** What macOS has to find in the signature of the app itself. */
+  requirement: string;
   /** An offer that says it lives longer is not one of ours. */
   longestMs: number;
 };
@@ -89,6 +91,8 @@ const has = (value: unknown, fields: string): value is object =>
  */
 export function readOffer(file: Buffer, rule: Rule, now: number): Offer {
   must(file.length > SIGNATURE && file.length <= OFFER_LIMIT);
+  // Node would also take a private key here, and that must never be in an app.
+  must(rule.offerKey.startsWith('-----BEGIN PUBLIC KEY-----\n'));
   const key = createPublicKey(rule.offerKey);
   must(key.asymmetricKeyType === 'ed25519');
   const record = file.subarray(SIGNATURE);
@@ -132,7 +136,7 @@ export function readOffer(file: Buffer, rule: Rule, now: number): Offer {
 }
 
 /** False: this build or a newer one runs already. */
-export function isNewer(offer: Offer, installed: unknown): boolean {
+function isNewer(offer: Offer, installed: unknown): boolean {
   must(isBuild(installed), 'unknown');
   if (Number(offer.build) <= Number(installed)) return false;
   must(Number(installed) >= Number(offer.minimumBuild));
@@ -140,14 +144,11 @@ export function isNewer(offer: Offer, installed: unknown): boolean {
 }
 
 /**
- * An offer replaces every earlier one. Without this, a store could bring back a
- * build that we have withdrawn, as long as its offer has not ended.
+ * An offer replaces every earlier one that this Mac has seen. A store that hides
+ * the newer one can still show the earlier one until that ends. Nothing signed
+ * can prevent this, so no offer lives long.
  */
-export function notReplaced(
-  path: string,
-  offer: Offer,
-  save = writeWhole
-): void {
+function notReplaced(path: string, offer: Offer, save = writeWhole): void {
   let last = 0;
   if (isThere(path)) {
     const text = readWithin(path, 32)?.toString('utf8') ?? '';
@@ -157,4 +158,17 @@ export function notReplaced(
   }
   must(offer.issued >= last);
   if (offer.issued > last) save(path, String(offer.issued));
+}
+
+/**
+ * Whether this offer is an update for the installed build. A withdrawal offers a
+ * build that is there already, so it is remembered before the builds are compared.
+ */
+export function isUpdate(
+  offer: Offer,
+  seen: string,
+  installed: unknown
+): boolean {
+  notReplaced(seen, offer);
+  return isNewer(offer, installed);
 }

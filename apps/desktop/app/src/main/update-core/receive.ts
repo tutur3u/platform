@@ -37,6 +37,8 @@ type Job = {
   installed: string;
   offer: Offer;
   store: Store;
+  /** Asked first. Whatever it lacks or has wrong comes from `store`. */
+  near?: Store;
   signal: AbortSignal;
   /** macOS has to find our signature on exactly this app, or this throws. */
   assess(app: string, offer: Offer): Promise<void>;
@@ -62,6 +64,21 @@ function own(path: string): void {
       (info.mode & 0o077) === 0,
     'unknown'
   );
+}
+
+/** From the near store if what it has is right, and otherwise from the other. */
+async function nearest<T>(
+  { near, store }: Pick<Job, 'near' | 'store'>,
+  ask: (from: Store) => Promise<T>
+): Promise<T> {
+  if (near) {
+    try {
+      return await ask(near);
+    } catch {
+      // It proves nothing, so its faults don't count either.
+    }
+  }
+  return ask(store);
 }
 
 const isFull = (error: unknown) =>
@@ -90,13 +107,16 @@ async function load(
       try {
         check();
         signal.throwIfAborted();
-        const packed = await job.store.piece(hash, signal);
-        const bytes = await unpack(packed, { maxOutputLength: LARGEST }).catch(
-          () => {
+        const bytes = await nearest(job, async (from) => {
+          const packed = await from.piece(hash, signal);
+          const piece = await unpack(packed, {
+            maxOutputLength: LARGEST,
+          }).catch(() => {
             throw new UpdateFailed('refused');
-          }
-        );
-        must(bytes.length === size && sha256(bytes) === hash);
+          });
+          must(piece.length === size && sha256(piece) === hash);
+          return piece;
+        });
         const target = join(folder, hash);
         const file = await open(`${target}.new`, 'w', 0o600);
         try {
@@ -129,6 +149,27 @@ async function load(
   );
 }
 
+async function compare(
+  path: string,
+  entry: Extract<Entry, { is: 'file' }>,
+  check: () => void
+): Promise<void> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    let at = 0;
+    for (const [hash, size] of entry.pieces) {
+      check();
+      const bytes = Buffer.alloc(size);
+      const { bytesRead } = await file.read(bytes, 0, size, at);
+      must(bytesRead === size && sha256(bytes) === hash);
+      at += size;
+    }
+    must((await file.stat()).size === at);
+  } finally {
+    await file.close();
+  }
+}
+
 /** One file from its pieces, each compared again right before it is written. */
 async function write(
   target: string,
@@ -138,14 +179,15 @@ async function write(
 ): Promise<void> {
   const { places, files } = from.index;
   const order = inOrder(entry.pieces.map(([hash]) => hash));
-  // The same file as before takes no space this way. macOS compares its content
-  // with the signature afterwards, like that of every other file.
+  // The same file as before takes no space this way.
   if (entry.pieces.length > 0 && files.get(entry.path) === order) {
     await copyFile(
       join(from.installed, entry.path),
       target,
       constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE
     );
+    // The app may have changed since it was read.
+    await compare(target, entry, check);
   } else {
     const opened = new Map<string, FileHandle>();
     const file = await open(target, 'wx', 0o600);
@@ -169,7 +211,10 @@ async function write(
             size,
             place?.at ?? 0
           );
-          must(bytesRead === size && sha256(bytes) === hash);
+          const isRight = bytesRead === size && sha256(bytes) === hash;
+          // Otherwise a piece that the disk has damaged stops every attempt.
+          if (!isRight && !place) await rm(path, { force: true });
+          must(isRight);
           await file.writeFile(bytes);
         } finally {
           if (!place) await source.close();
@@ -204,13 +249,35 @@ async function build(
   flush(app);
 }
 
+/** From here on the folder may hold the last app, and the way back needs it. */
+export const ATTEMPTED = 'attempted';
+
+/** A build that was set aside, and never put in the place of the app. */
+const isUnused = (root: string, name: string): boolean =>
+  /^stage-[a-f0-9]{40}$/.test(name) && !isThere(join(root, name, ATTEMPTED));
+
+/** False: it is not there, or it was damaged and is made once more. */
+async function isStaged(job: Job, slot: string): Promise<boolean> {
+  if (!isThere(slot)) return false;
+  own(slot);
+  // One that was tried already is never offered to the person again.
+  must(!isThere(join(slot, ATTEMPTED)));
+  try {
+    await job.assess(join(slot, job.name), job.offer);
+    return true;
+  } catch (error) {
+    if (error instanceof UpdateFailed && error.why === 'refused') return false;
+    throw error;
+  }
+}
+
 /**
  * Loads the offered build and sets it aside, whole and verified. Until then
  * nothing of it has the name of a finished one. The app that runs is only read.
  * Only one may run at a time: each clears away what a broken-off one has left.
  */
 export async function receive(job: Job): Promise<string> {
-  const { root, offer, store, signal } = job;
+  const { root, offer, signal } = job;
   const now = job.now ?? Date.now;
   const check = () => {
     signal.throwIfAborted();
@@ -219,20 +286,17 @@ export async function receive(job: Job): Promise<string> {
   check();
   own(root);
   const slot = slotOf(root, offer);
-  if (isThere(slot)) {
-    own(slot);
-    await job.assess(join(slot, job.name), offer);
+  if (await isStaged(job, slot)) {
     check();
     return slot;
   }
   for (const name of await readdir(root))
-    if (name.startsWith('.build-'))
+    if (name.startsWith('.build-') || isUnused(root, name))
       await rm(join(root, name), { recursive: true, force: true });
   let temp: string | undefined;
   try {
-    const list = await readList(
-      await store.list(offer.list.sha256, signal),
-      offer
+    const list = await nearest(job, async (from) =>
+      readList(await from.list(offer.list.sha256, signal), offer)
     );
     const index = await indexOf(job.installed, check);
     const missing = new Map<string, number>();
@@ -266,9 +330,6 @@ export async function receive(job: Job): Promise<string> {
     await rm(pieces, { recursive: true, force: true });
     return slot;
   } catch (error) {
-    // A piece that turned out wrong must not stop the next attempt too.
-    if (error instanceof UpdateFailed && error.why === 'refused')
-      await rm(join(root, 'pieces'), { recursive: true, force: true });
     throw isFull(error) ? new UpdateFailed('space') : error;
   } finally {
     if (temp) await rm(temp, { recursive: true, force: true });

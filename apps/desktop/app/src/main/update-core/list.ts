@@ -24,18 +24,34 @@ const isPath = (path: unknown): path is string =>
   !/[\0-\x1f\\]/.test(path) &&
   path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
-/** A link stays inside of the app, also step by step. */
-const isInside = (from: string, to: unknown): to is string => {
-  if (typeof to !== 'string' || !to || to.length > 1024) return false;
-  if (/[\0-\x1f\\]/.test(to) || to.startsWith('/')) return false;
-  let depth = from.split('/').length - 1;
-  for (const part of to.split('/')) {
-    if (part === '' || part === '.') return false;
-    depth += part === '..' ? -1 : 1;
-    if (depth < 0) return false;
+const isTarget = (to: unknown): to is string =>
+  typeof to === 'string' &&
+  to.length > 0 &&
+  to.length <= 1024 &&
+  !/[\0-\x1f\\]/.test(to) &&
+  to.split('/').every((part) => part !== '' && part !== '.');
+
+/** Where macOS ends up, also through other links. It never leaves the app. */
+function follow(from: string, links: ReadonlyMap<string, string>): void {
+  const here = from.split('/').slice(0, -1);
+  const left = links.get(sameName(from))!.split('/');
+  // As many links as macOS itself follows.
+  let most = 32;
+  while (left.length > 0) {
+    const part = left.shift()!;
+    if (part === '..') {
+      must(here.length > 0);
+      here.pop();
+      continue;
+    }
+    here.push(part);
+    const next = links.get(sameName(here.join('/')));
+    if (next === undefined) continue;
+    must(--most > 0);
+    here.pop();
+    left.unshift(...next.split('/'));
   }
-  return true;
-};
+}
 
 /** A Mac takes these two for the same name. */
 const sameName = (path: string) =>
@@ -52,6 +68,7 @@ export function checkList(value: unknown): FileList {
   must(list.entries.length > 0 && list.entries.length <= MOST_ENTRIES);
   const names = new Set<string>();
   const folders = new Set(['.']);
+  const links = new Map<string, string>();
   let total = 0;
   for (const entry of list.entries) {
     must(entry && typeof entry === 'object' && isPath(entry.path));
@@ -64,7 +81,8 @@ export function checkList(value: unknown): FileList {
       must(has(entry, 'is path'));
       folders.add(entry.path);
     } else if (entry.is === 'link') {
-      must(has(entry, 'is path to') && isInside(entry.path, entry.to));
+      must(has(entry, 'is path to') && isTarget(entry.to));
+      links.set(name, entry.to);
     } else {
       must(entry.is === 'file' && has(entry, 'is path pieces runs'));
       must(typeof entry.runs === 'boolean' && Array.isArray(entry.pieces));
@@ -77,6 +95,8 @@ export function checkList(value: unknown): FileList {
       }
     }
   }
+  for (const entry of list.entries)
+    if (entry.is === 'link') follow(entry.path, links);
   return list;
 }
 
