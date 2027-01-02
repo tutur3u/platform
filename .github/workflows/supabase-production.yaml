@@ -860,7 +860,7 @@ jobs:
     name: Build the expected state of a migration
     # Runs migration SQL on a fresh database in the runner. It has no secrets,
     # no production environment and no identity token.
-    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version != '' && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true }}
+    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version && inputs.list_only == false && inputs.sync_ai_provider_login_passwords == false }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -937,7 +937,7 @@ jobs:
     # A migration that commits by itself can be in production without its record.
     # This job never runs migration SQL there and never moves the marker. It
     # writes the one missing record, and only for a proof that was approved.
-    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version != '' && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true }}
+    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version && inputs.list_only == false && inputs.sync_ai_provider_login_passwords == false }}
     needs: [expected-state]
     timeout-minutes: 30
     runs-on: ubuntu-latest

@@ -419,7 +419,7 @@ test('the workflow records only an approved proof under the release lease', () =
     "github.ref == 'refs/heads/main'",
     'github.run_attempt == 1',
     'inputs.expected_sha == github.sha',
-    "inputs.unrecorded_version != ''",
+    'inputs.unrecorded_version &&',
   ]) {
     assert.ok(job.if.includes(condition), condition);
   }
