@@ -271,9 +271,13 @@ export function usePostDialog(wsId = '', groupId?: string) {
         title: postToEdit?.title ?? '',
         content: postToEdit?.content ?? '',
         notes: postToEdit?.notes ?? '',
-        ...(CONTACTS_EDUCATION_EXTRAS && {
-          formatted_content: postToEdit ? readPostContent(postToEdit) : null,
-        }),
+        ...(CONTACTS_EDUCATION_EXTRAS
+          ? {
+              formatted_content: postToEdit
+                ? readPostContent(postToEdit)
+                : null,
+            }
+          : {}),
       };
       setPost({
         ...fields,
