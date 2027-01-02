@@ -120,6 +120,12 @@ const cases = {
     ],
     'tuturuuu*.ts': ['tuturuuu.ts', 'tuturuuu.ci.ts'],
   },
+  'desktop-news': {
+    ...common,
+    'apps/desktop/app/assets/**': ['apps/desktop/app/assets/app-icons/a.png'],
+    'apps/desktop/app/pages/**': ['apps/desktop/app/pages/src/ui/app/home.tsx'],
+    'apps/desktop/app/src/**': ['apps/desktop/app/src/main/main.ts'],
+  },
   plugin: {
     '.github/**': common['.github/**'],
     'package.json': common['package.json'],

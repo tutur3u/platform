@@ -29,6 +29,7 @@ jobs:
       migrations: ${{ steps.paths.outputs.migrations || 'true' }}
       mobile: ${{ steps.paths.outputs.mobile || 'true' }}
       plugin: ${{ steps.paths.outputs.plugin || 'true' }}
+      desktop-news: ${{ steps.paths.outputs.desktop-news || 'true' }}
     steps:
       - name: Read the shared check map
         continue-on-error: true
@@ -75,6 +76,31 @@ jobs:
         run: |
           set -euo pipefail
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/commits" --jq '.[] | .commit.message + "\u0000"' | node scripts/ci/commit-trailer-check.js
+
+  desktop-news:
+    name: What's new in the Mac app
+    needs: scope
+    if: always() && !cancelled() && (needs.scope.result == 'failure' || needs.scope.result == 'cancelled' || needs.scope.outputs.desktop-news == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Read the news check
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/desktop-news-check.mjs
+      # It asks GitHub for the description, so running it again sees a new one.
+      - name: Require an entry or a reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/desktop-news-check.mjs
 
   staging-hosts:
     name: Staging cookie-domain isolation
@@ -230,6 +256,7 @@ jobs:
         migrations,
         mobile,
         plugin,
+        desktop-news,
       ]
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -261,6 +288,7 @@ jobs:
             migrations: full && scope.migrations === 'true',
             mobile: full && scope.mobile === 'true' && process.env.BASE_BRANCH === 'main',
             plugin: full && scope.plugin === 'true',
+            'desktop-news': full && scope['desktop-news'] === 'true',
           };
           for (const [name, job] of Object.entries(results)) {
             if (job.result === 'success') continue;

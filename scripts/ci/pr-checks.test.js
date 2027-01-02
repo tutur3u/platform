@@ -164,7 +164,13 @@ test('gated callers stay deferred until ready while script-only checks remain el
       name
     );
   }
-  for (const name of ['migration-timestamps', 'migrations', 'mobile', 'plugin'])
+  for (const name of [
+    'migration-timestamps',
+    'migrations',
+    'mobile',
+    'plugin',
+    'desktop-news',
+  ])
     assert.equal(
       Boolean(evaluateExpression(workflow.jobs[name].if, scope(false))),
       true,
@@ -195,6 +201,7 @@ test('a scope error or timeout runs the selected suite and a false output still 
     'migrations',
     'mobile',
     'plugin',
+    'desktop-news',
   ]) {
     assert.match(workflow.jobs[name].if, /^always\(\) && !cancelled\(\) && /u);
     assert.equal(
@@ -265,6 +272,7 @@ test('a missing path-filter output selects the check and the string false does n
     'migrations',
     'mobile',
     'plugin',
+    'desktop-news',
   ]) {
     const expression = workflow.jobs.scope.outputs[name];
     assert.equal(evaluateExpression(expression, { steps: {} }), 'true', name);
@@ -397,6 +405,36 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     createHash('sha256').update(bytes).digest('hex'),
     '112e7e0897e60f8c08b15fc5a516ebad80ac2891a08948a60348efda6736ad11'
   );
+});
+
+test('the news check of the Mac app reads the description without a shell', () => {
+  const job = workflow.jobs['desktop-news'];
+  assert.deepEqual(job.permissions, {
+    contents: 'read',
+    'pull-requests': 'read',
+  });
+  assert.equal(job.steps[0].with['persist-credentials'], false);
+  assert.deepEqual(job.steps[0].with['sparse-checkout'].trim().split('\n'), [
+    '/scripts/ci/desktop-news-check.mjs',
+  ]);
+  const step = job.steps.at(-1);
+  assert.equal(step.run, 'node scripts/ci/desktop-news-check.mjs');
+  assert.deepEqual(Object.keys(step.env), ['GH_TOKEN', 'PR']);
+  assert.doesNotMatch(
+    JSON.stringify(job),
+    /pull_request\.(?:body|title|head)/u
+  );
+  for (const [status, expected] of [
+    ['success', 0],
+    ['failure', 1],
+    ['skipped', 1],
+  ])
+    assert.equal(
+      gate(resultSet({ 'desktop-news': status }, { 'desktop-news': true }))
+        .status,
+      expected,
+      status
+    );
 });
 
 test('the commit trailer check runs on every full PR run and fails the aggregate', () => {
