@@ -20,6 +20,7 @@ import { HabitsPage } from '../src/ui/routes/habits';
 import { doneLast, keepPlaces } from '../src/ui/routes/habits/order';
 import { useHabits } from '../src/ui/routes/habits/use-habits';
 import { HomeHabits, MOST } from '../src/ui/routes/own-home/habits';
+import { quiet } from './quiet';
 
 const now = new Date();
 const day = localDay(now);
@@ -92,7 +93,7 @@ afterAll(() => {
     else Reflect.deleteProperty(globalThis, name);
 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+const settle = () => quiet(document);
 const page = () => document.getElementById('root') as unknown as HTMLElement;
 const text = () => page().textContent ?? '';
 const names = (row: string) =>
