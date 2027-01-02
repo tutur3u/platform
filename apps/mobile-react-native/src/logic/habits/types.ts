@@ -1,5 +1,7 @@
 // Matches apps/mobile/lib/data/models/habit_tracker.dart
 
+import type { PlannedHabit } from '@tuturuuu/habits-core';
+
 export type HabitTrackingMode = 'event_log' | 'daily_summary';
 
 export type HabitTargetPeriod = 'daily' | 'weekly';
@@ -117,6 +119,11 @@ export interface HabitTracker {
   readonly archivedAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /**
+   * Days off, the weekly goal and earlier goals. Missing where the server does
+   * not keep them.
+   */
+  readonly plan?: PlannedHabit;
 }
 
 export interface HabitMember {

@@ -241,6 +241,10 @@ test('it never signs while another run signs or may still sign', async () => {
     [[], { ...stable, status: 'pending' }],
     [[], { ...stable, status: 'requested' }],
     [[], { workflow: 'desktop-beta.yaml' }],
+    [
+      [job('sign', 'in_progress')],
+      { workflow: 'desktop-stable-promotion.yaml' },
+    ],
     [[], { workflow: 'lumen-release.yaml' }],
     [[], { workflow: 'lumen-linux-release.yaml' }],
   ])

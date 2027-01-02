@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { sourceTest as test } from './app-fixture.mjs';
 import {
   ANSWER_FINDING,
   RULE,
@@ -12,7 +12,7 @@ import {
   readBuild,
 } from '../desktop-publish/proof.mjs';
 import { RECHECK_LIMITS, RELEASE, SUCCESSOR } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { APP_TREE } from './release-source.mjs';
 import { repeatReceipt } from './recheck-receipt.mjs';
 import {
   assertOpening,
@@ -46,7 +46,7 @@ const signing = {
     },
   },
 };
-const pin = digest(JSON.stringify([source, signing, fixesNow()]));
+const pin = digest(JSON.stringify([source, signing, APP_TREE]));
 const approval = {
   schema: 1,
   kind: 'recheck',
@@ -90,7 +90,7 @@ const origin = {
   triggering_actor: actor,
   status: 'completed',
   conclusion: 'failure',
-  display_title: `stable-one-off 1.1.1 10101 claim-original ${source}`,
+  display_title: `stable-one-off 1.1.2 10102 claim-original ${source}`,
 };
 const permit = 'Confirm the approval before the checks';
 const receipt = 'Write the receipt';
@@ -145,8 +145,8 @@ function fixture(change = () => {}) {
     GITHUB_SHA: head,
     SIGNING_RUN: '10',
     RELEASE_CHANNEL: 'stable',
-    RELEASE_VERSION: '1.1.1',
-    RELEASE_BUILD: '10101',
+    RELEASE_VERSION: '1.1.2',
+    RELEASE_BUILD: '10102',
     RELEASE_SOURCE_SHA: source,
     RELEASE_EXPECTED_SHA: tools,
     RELEASE_CLAIM_ID: 'claim-second',
@@ -163,7 +163,7 @@ function fixture(change = () => {}) {
     run_number: 1,
     path: RECHECK,
     head_sha: head,
-    display_title: `stable-recheck 1.1.1 10101 claim-second ${tools} ${digest(text)} 10`,
+    display_title: `stable-recheck 1.1.2 10102 claim-second ${tools} ${digest(text)} 10`,
     status: 'in_progress',
     conclusion: null,
   };
@@ -492,7 +492,7 @@ test('a green repeat of an older version does not block this one', async () => {
   older.conclusion = 'success';
   older.display_title = title('1.1.0 10100');
   for (const mode of ['admit', 'approve', 'finish']) await f.gate(mode);
-  older.display_title = title('1.1.1 10101');
+  older.display_title = title('1.1.2 10102');
   await assert.rejects(f.gate('admit'), /made already/u);
 });
 

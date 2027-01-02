@@ -1,5 +1,5 @@
 import type { Polar } from '@tuturuuu/payment/polar';
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 
 /** Statuses in which a subscription counts seats (`workspace_has_available_seats`). */

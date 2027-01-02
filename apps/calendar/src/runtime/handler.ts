@@ -15,6 +15,7 @@ import {
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { resolveTuturuuuWebAppUrl } from '@tuturuuu/utils/next-config';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
+import { withWorkerRequestLog } from '@tuturuuu/utils/worker-request-log';
 import {
   isCalendarOAuthCallbackHead,
   openCalendarOAuthReturn,
@@ -71,6 +72,16 @@ const providerHandoffs = [
   '/api/v1/calendar/auth/microsoft',
   '/api/v1/calendar/auth/microsoft/callback',
 ];
+
+export function fetchCalendarRequest(
+  request: Request,
+  env: CalendarWorkerEnvironment,
+  ctx: CalendarExecutionContext
+): Promise<Response> {
+  return withWorkerRequestLog(request, () =>
+    handleCalendarRequest(request, env, ctx)
+  );
+}
 
 export async function handleCalendarRequest(
   request: Request,

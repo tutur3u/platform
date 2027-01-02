@@ -21,9 +21,14 @@ export type NewDesktopLimit =
   | 'memories_read_only'
   | 'native_details'
   | 'native_gaps'
+  | 'native_keys_kept'
   | 'native_library'
+  | 'native_missing'
   | 'native_replaces'
+  | 'native_replaces_both'
+  | 'native_tar_again'
   | 'native_update'
+  | 'native_update_both'
   | 'no_account'
   | 'no_ai_keys'
   | 'no_lumen'
@@ -135,15 +140,35 @@ export const NEW_DESKTOP: Readonly<
       'lumen_keep',
       'lumen_cloud',
       'native_gaps',
+      'native_keys_kept',
+      'native_missing',
       'native_replaces',
+      'native_replaces_both',
+      'native_tar_again',
       'native_update',
+      'native_update_both',
     ],
     since: {
       native_gaps: '1.1.0',
+      native_keys_kept: '1.1.2',
+      native_missing: '1.1.2',
       native_replaces: '1.1.1',
+      native_replaces_both: '1.1.2',
+      native_tar_again: '1.1.2',
       native_update: '1.1.1',
+      native_update_both: '1.1.2',
     },
-    solvedIn: { native_update: '1.1.2' },
+    // What 1.1.2 lacks, its update steps and its way back were checked for that
+    // version alone, so each later one needs its own.
+    solvedIn: {
+      lumen_tar: '1.1.2',
+      native_keys_kept: '1.1.3',
+      native_missing: '1.1.3',
+      native_replaces: '1.1.2',
+      native_tar_again: '1.1.3',
+      native_update: '1.1.2',
+      native_update_both: '1.1.3',
+    },
   },
   macosIntel: {
     newest: true,

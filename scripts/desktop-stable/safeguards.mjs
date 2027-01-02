@@ -37,7 +37,7 @@ export const NEEDED = [
     file: 'src/main/main.ts',
     patterns: [
       /!\(\s*await mayStart\(app\.getPath\('userData'\), text\)\s*\)/u,
-      /\.whenReady\(\)\s*\.then\(begin\)/u,
+      /\.whenReady\(\)\s*\.then\((?:begin|async \(\) =>\s*\(await returnsToLastBuild\(isPlain\)\) \? app\.quit\(\) : begin\(\)\s*)\)/u,
     ],
   },
   {

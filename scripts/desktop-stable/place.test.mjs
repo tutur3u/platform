@@ -21,26 +21,39 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('it looks for the words that the signed app has', () => {
   const place = read('./place.mjs');
-  const patch = read('./app-fixes.patch');
+  const app = read('../../apps/desktop/app/src/main/updates/place.ts');
   for (const [mine, own] of [
-    ["'^Put There and Restart$'", "+    yes: 'Put There and Restart',"],
+    ["'^Put There and Restart$'", "yes: 'Put There and Restart',"],
     [
       '`^${PRODUCT} couldn’t be put in Applications$`',
-      '+    failedTitle: (name: string) => `${name} couldn’t be put in Applications`,',
+      'failedTitle: (name: string) => `${name} couldn’t be put in Applications`,',
     ],
   ]) {
     assert.ok(place.includes(mine), mine);
-    assert.ok(patch.includes(own), own);
+    assert.ok(app.includes(own), own);
   }
 });
 
-test('the workflow has one secret, no input and nothing that it could write', () => {
+test('the workflow has one secret and nothing that it could write', () => {
   const workflow = read('../../.github/workflows/desktop-stable-place.yaml');
   assert.deepEqual(
     [...workflow.matchAll(/secrets\.(\w+)/gu)].map(([, name]) => name),
     ['STABLE_CHECK_AGE_KEY', 'STABLE_CHECK_AGE_KEY']
   );
-  assert.doesNotMatch(workflow, /: write|inputs\.|actions\/cache/u);
+  assert.doesNotMatch(workflow, /: write|actions\/cache/u);
+  // What somebody typed in is only ever a value, never a part of a command.
+  for (const line of workflow
+    .split('\n')
+    .filter((one) => /inputs\./u.test(one)))
+    assert.match(
+      line,
+      /^(?:run-name: .+| +(?:artifact-ids|SIGNING_RUN|RELEASE_SOURCE_SHA|(?:RELEASE|SUCCESSOR)_(?:TAR|SEALED)_SHA256): \$\{\{ inputs\.\w+ \}\})$/u
+    );
+  // Values that the signed run did not say start no Mac.
+  assert.match(
+    workflow,
+    /  values:[^]+fill\.mjs place "\$SIGNING_RUN"[^]+\| diff - [^]+\n  starts:\n    needs: values\n/u
+  );
   // Nothing that could reach the storage of the downloads.
   assert.doesNotMatch(workflow, /r2 object|cloudflare/iu);
 });
@@ -48,7 +61,7 @@ test('the workflow has one secret, no input and nothing that it could write', ()
 test('Nightly is there only if its files lie beside the release', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'stable-nightly-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const next = { version: '1.1.1', list: LISTS.release };
+  const next = { version: '1.1.2', list: LISTS.release };
   const base = '/desktop/nightly/';
   const name = 'Tuturuuu-Nightly-macos-arm64.zip';
   assert.equal(

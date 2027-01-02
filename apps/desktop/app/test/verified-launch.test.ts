@@ -122,6 +122,74 @@ test('bind the running image and refuse a changed parent', async () => {
   await assert.rejects(check(11, 10), /Unverified/);
   assert.equal(calls, 2);
 });
+// In pieces, because the packaging of the public app changes whole names in
+// the tests as well.
+const ROOT = ['com', 'tuturuuu', 'desktop'].join('.');
+const ENGINES = new Map([
+  [ROOT, ROOT + '.lumen'],
+  ...['nightly', 'canary', 'dev'].map(
+    (name) => [ROOT + '.' + name, ROOT + '.' + name + '.engine'] as const
+  ),
+]);
+
+test('each app accepts an engine with its own name and no other', async () => {
+  const names = [
+    ...ENGINES.values(),
+    ...ENGINES.keys(),
+    ROOT + '.engine',
+    ROOT + '.nightly.lumen',
+    ROOT + '.canary.lumen',
+    ROOT + '.lumen.engine',
+  ];
+  for (const [bundle, own] of ENGINES)
+    for (const signed of names) {
+      const check = processCheck(bundle, 'a'.repeat(40), async (tool, args) => {
+        if (tool === '/bin/ps') return ' 10 start';
+        // What codesign does with the whole rule: one wrong line is a no.
+        if (!args[2]?.split(' and ').includes(`identifier "${signed}"`))
+          throw new Error('another name');
+        return '';
+      });
+      if (signed === own) await check(11, 10);
+      else
+        await assert.rejects(
+          check(11, 10),
+          /another name/,
+          `${bundle} with ${signed}`
+        );
+    }
+});
+
+test('an app with any other ID starts no engine', async () => {
+  for (const bundle of [
+    '',
+    'com.tuturuuu',
+    ROOT + '.',
+    ROOT + '.lumen',
+    ROOT + '.engine',
+    ROOT + '.beta',
+    ROOT + '.Canary',
+    ROOT + '.canary.trial',
+    ROOT + '.nightly\n',
+    ROOT + '" or identifier "x',
+    'x' + ROOT,
+    'com.example.desktop',
+  ]) {
+    assert.throws(
+      () => processCheck(bundle, 'a'.repeat(40), async () => ''),
+      /Unverified/,
+      bundle
+    );
+    await assert.rejects(
+      authorizeBuild(bundle, 44, 'a'.repeat(64), 'b'.repeat(40), async () => {
+        throw new Error('asked the system');
+      }),
+      /Unverified/,
+      bundle
+    );
+  }
+});
+
 for (const port of [
   4747,
   41111,

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/dist/server/web/spec-extension/response';
 import type { NextRequest } from 'next/server';
 import { createHash } from 'node:crypto';
-import { handleCalendarRequest } from './handler';
 import { expect, vi } from 'vitest';
 import { sharedFakeCalendarOAuthNonceLedger } from '../lib/calendar/calendar-oauth-nonce-ledger.test-utils';
+import { fetchCalendarRequest } from './handler';
 
 const fake = vi.hoisted(() => ({
   auth: { getUser: vi.fn(), getClaims: vi.fn() },
@@ -229,6 +229,7 @@ export function setup() {
   sharedFakeCalendarOAuthNonceLedger().reset();
   signedIn();
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://fixture.supabase.co');
+  vi.stubEnv('PLATFORM_LOG_DRAIN_ENABLED', '0');
   vi.stubEnv('GOOGLE_CLIENT_ID', 'google-client');
   vi.stubEnv('GOOGLE_CLIENT_SECRET', 'mock-google-secret');
   vi.stubEnv('GOOGLE_REDIRECT_URI', root + auth + '/callback');
@@ -297,14 +298,13 @@ export const input = {
   codeChallenge: hash(verifier),
 };
 export const request = (url: string, init: RequestInit) =>
-  handleCalendarRequest(
+  fetchCalendarRequest(
     new Request(url, init),
     {
       ASSETS: { fetch: async () => new Response('asset') },
       TTR_ONE_ORIGIN_CALENDAR: 'on',
     },
-    { waitUntil: () => {} },
-    { setActor: () => {}, cron: async (_options, handler) => handler() }
+    { waitUntil: () => {} }
   );
 export function post(
   base: string,

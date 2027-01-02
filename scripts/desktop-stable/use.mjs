@@ -2,11 +2,13 @@
 // `check` reads the signed files. `upgrade` installs the version UPDATE_FROM,
 // uses it as a person does and puts the next one in its place. Version 1.0.0 is
 // replaced from the disk image, because that is how people get the release. The
-// updater of 1.0.3 does it at the quit, that of 1.1.0 and of the release with
+// updater of 1.0.3 does it at the quit, that of 1.1.1 and of the release with
 // "Install now".
 // `offline` starts that one without a network. `back` takes the planner to its
-// copy for version 1.0 and puts that version there again, which has to open
-// everything still. Version 1.1.0 opens the same planner, so it needs no copy.
+// copy for the older version and puts that version there again, which has to
+// open everything still. Version 1.0 reads no form, and 1.1.1 no subtask. The
+// steps back to 1.1.1 are those of the download page, in the same order, after
+// the case that its last step helps with: 1.1.1 was installed without the copy.
 // The next version is the release, or its private successor when the release
 // itself updates. Every entry is made up.
 // The log is public: it gets the names of the steps and fixed words. Pictures
@@ -35,19 +37,29 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { NOT_TESTED, Stop } from '../desktop-canary/signed-use/words.mjs';
 import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
-import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
+import { CHECKSUMS, FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
+import { planDesktop } from '../lumen-packs/desktop.stable.mjs';
 import { asked, traced, up } from './address.mjs';
 import { dragFrom, openDragged } from './by-hand.mjs';
 import { olderFrom, PUBLIC, requestFrom } from './contract.mjs';
-import { inspectRelease } from './inspect.mjs';
+import { engine } from './engine.mjs';
+import { inspectRelease, sha256 } from './inspect.mjs';
+import { checkApp, readApp } from './licence-check.mjs';
 import { OTHER_LIST } from './feed.mjs';
 import { isInstallingIn, finishRecovery, offerState } from './proof.mjs';
 import {
+  addKey,
+  assertRemovedKey,
+  assertSavedKey,
   addForm,
   addSlides,
+  addSubtask,
   appNow,
+  askFirst,
+  assertAsksFirst,
   assertKept,
+  assertNoSubtask,
   assertShown,
   assertSettingsFirst,
   assertStopped,
@@ -60,6 +72,8 @@ import {
   NEWER,
   NO_FORMS,
   openNew,
+  removeKey,
+  shownBy,
   TARGET,
 } from './made-up.mjs';
 import { assertPublic } from './older.mjs';
@@ -82,15 +96,8 @@ const candidate = join(
 const older = from.isRelease
   ? join(paths.release, UPDATE)
   : join(temp, 'older', UPDATE);
-/** What the older version shows of Lumen, and which engine it has. */
-const OLDER = from.isNative
-  ? NEWER
-  : {
-      version: from.version,
-      field: '^Explorer$',
-      onlyShowsMemories: false,
-      engine: { version: from.engine },
-    };
+/** What the older version shows, and which engine it has. */
+const OLDER = shownBy(from);
 /** The numbers of the made-up entries, for the start without a network. */
 const kept = join(PATHS.root, 'entries.json');
 /** This file says that the person has answered the question. */
@@ -99,11 +106,17 @@ const answered = join(TARGET.data, 'read-1.1');
 const MENU = from.isNative
   ? [PRODUCT, 'Updates', 'Install now']
   : [PRODUCT, 'Restart to Update'];
-/** The app names the newest copy that version 1.0 can open. */
-const COPY = '^Use the copy last changed .* · Newest copy for 1\\.0$';
+/**
+ * The app names the newest copy that version 1.0 can open. Of the others, only
+ * the one from before the subtask has the slides, which 1.0 cannot read.
+ */
+const COPY = from.isNative
+  ? '^Use the copy last changed .* · Requires a newer version than 1\\.0$'
+  : '^Use the copy last changed .* · Newest copy for 1\\.0$';
 const OFFER = '^An update is ready$';
+const TOO_NEW = '^Your planner needs a newer Tuturuuu$';
 const QUESTION = '^Before you use this new version$';
-const MINUTES = { check: 12, upgrade: 26, offline: 6, back: 9 };
+const MINUTES = { check: 12, upgrade: 26, offline: 6, back: 17 };
 
 const versionNow = () => {
   try {
@@ -153,6 +166,16 @@ async function check() {
   await step('signed files', () =>
     inspectRelease(paths[part], inspected, request)
   );
+  // The publication asks the same once more. By then the release is signed.
+  await step('licences and library sources', () =>
+    checkApp(readApp(candidate, engine.sha256))
+  );
+  await step('files as the publication reads them', () =>
+    planDesktop(
+      paths.release,
+      sha256(readFileSync(join(paths.release, CHECKSUMS)))
+    )
+  );
   if (!from.isRelease)
     await step('sums for an approval to publish', async () => {
       for (const line of await sumsOf(paths.release, inspected))
@@ -198,6 +221,14 @@ async function answerQuestion(started, before) {
   return again;
 }
 
+async function restarted(started) {
+  await started.quit();
+  await assertStopped('The app or its engine still runs');
+  const again = await openNew();
+  await again.home();
+  return again;
+}
+
 /** The new version with what the older one had, and its first new entry. */
 async function lookAfter(started, entries) {
   await step('no to the offer of the lock', () => declineOffer(started));
@@ -220,6 +251,29 @@ async function lookAfter(started, entries) {
   await step('text in slides after a real click', async () => {
     await addSlides(started);
     picture('slides');
+  });
+  // The last change, so the copy from before it has everything else.
+  if (from.isNative)
+    await step('something that version 1.1.1 cannot open', async () => {
+      await addSubtask(started);
+      picture('subtask');
+    });
+  let slot;
+  await step('a new key is saved', async () => {
+    slot = await addKey(started, `sk-made-up-${randomUUID()}`, NEWER);
+  });
+  await step('the new key after a restart', async () => {
+    started = await restarted(started);
+    await assertSavedKey(started, slot, NEWER);
+  });
+  let others;
+  await step('the new key is removed', async () => {
+    others = await removeKey(started, slot, NEWER);
+  });
+  await step('it is still gone after a restart', async () => {
+    started = await restarted(started);
+    const { active } = entries.key;
+    await assertRemovedKey(started, slot, others, NEWER, active);
   });
   await step('quit', () => started.quit());
 }
@@ -258,7 +312,7 @@ async function replaceByHand(old, entries) {
   });
   started = await answerQuestion(started, before);
   await step('Settings first with 1.0.0 data', () =>
-    assertSettingsFirst(started)
+    assertSettingsFirst(started, NEWER)
   );
   await lookAfter(started, entries);
 }
@@ -281,7 +335,7 @@ async function upgrade() {
   });
   if (from.isNative)
     await step('Settings first with an empty profile', () =>
-      assertSettingsFirst(started)
+      assertSettingsFirst(started, OLDER)
     );
   await step('made-up entries', async () => {
     entries = await fill(started, `sk-made-up-${randomUUID()}`, OLDER);
@@ -390,6 +444,29 @@ async function offline() {
   });
 }
 
+/** Version 1.1.1 cannot open the subtask, says so and changes nothing. */
+async function withoutTheCopy(started) {
+  await started.quit();
+  await assertStopped('The new app or its engine still runs');
+  await installOlder();
+  const old = await openNew();
+  need(old.shows(TOO_NEW, 60), 'It does not say that it needs a newer version');
+  picture('needs-newer');
+  return newAgain(old);
+}
+
+/** The new version in the place of the older one, which still runs. */
+async function newAgain(old) {
+  await old.quit();
+  await assertStopped('The older app or its engine still runs');
+  rmSync(TARGET.app, { force: true, recursive: true });
+  run('ditto', candidate, TARGET.app);
+  await assertCandidate();
+  const again = await openNew();
+  await again.home();
+  return again;
+}
+
 /** For somebody who does not want the new version after all. */
 async function back() {
   let started;
@@ -399,35 +476,40 @@ async function back() {
     need(versionNow() === request.version, 'Another version', NOT_TESTED);
     started = await openNew();
     await started.home();
-    if (from.isNative) {
-      await started.quit();
-      return assertStopped('The new app or its engine still runs');
-    }
+    if (from.isNative) return;
     await forms(started);
     need(started.shows(FORM_ROW), 'The form is lost');
   });
-  if (!from.isNative)
-    await step('go back to the copy for 1.0', async () => {
-      const press = (words) =>
-        need(started.hands('press', words), `press ${words}`, NOT_TESTED);
-      need(
-        started.hands('menu', 'File', 'Go back to a copy…'),
-        'File > Go back to a copy…',
-        NOT_TESTED
-      );
-      need(started.shows(COPY, 30), 'There is no copy for version 1.0');
-      picture('copies');
-      press(COPY);
-      await started.home();
+  if (from.isNative) {
+    await step('updates ask first', () => askFirst(started));
+    await step(`${from.version} without the copy`, async () => {
+      started = await withoutTheCopy(started);
+    });
+  }
+  await step(`go back to the copy for ${from.version}`, async () => {
+    const press = (words) =>
+      need(started.hands('press', words), `press ${words}`, NOT_TESTED);
+    need(
+      started.hands('menu', 'File', 'Go back to a copy…'),
+      'File > Go back to a copy…',
+      NOT_TESTED
+    );
+    need(started.shows(COPY, 30), 'There is no copy for the older version');
+    picture('copies');
+    press(COPY);
+    await started.home();
+    if (from.isNative) await assertNoSubtask(started);
+    else {
       await forms(started);
       // Its button is there before the list, so only an empty list says enough.
       need(started.shows(NO_FORMS, 30), 'The list of forms is not empty');
       need(started.hasOnly(NO_FORMS, FORM_ROW), 'The form is still there');
-      await assertKept(started, entries, NEWER);
-      picture('copy-in-the-new-version');
-      await started.quit();
-      await assertStopped('The new app or its engine still runs');
-    });
+    }
+    await assertKept(started, entries, NEWER);
+    picture('copy-in-the-new-version');
+    await started.quit();
+    await assertStopped('The new app or its engine still runs');
+  });
   await step(`install ${from.version} again`, installOlder);
   await step(`start ${from.version} again`, async () => {
     started = await openNew();
@@ -435,10 +517,24 @@ async function back() {
   });
   await step('entries in the older version', async () => {
     await assertKept(started, entries, OLDER);
+    if (from.isNative) assertAsksFirst('It updates without a question');
     picture('entries-back');
     assertNoPrompt();
   });
-  await step('quit the older version', () => started.quit());
+  // The last steps, because all before them need this key.
+  if (from.isNative) {
+    const { active } = entries.key;
+    let others;
+    await step(`the key of ${from.version} is removed`, async () => {
+      started = await newAgain(started);
+      others = await removeKey(started, active, NEWER);
+    });
+    await step('that key is still gone after a restart', async () => {
+      started = await restarted(started);
+      await assertRemovedKey(started, active, others, NEWER);
+    });
+  }
+  await step('quit', () => started.quit());
 }
 
 const modes = { check, upgrade, offline, back };

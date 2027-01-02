@@ -229,6 +229,12 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
       step.includes('CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}')
     );
   assert.match(steps[2], /ci-approval\.mjs publish/);
+  // A fresh switch read comes right before signing and right before publishing.
+  assert.match(steps[2], /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  for (const step of steps.slice(1)) {
+    const before = approval.split(step)[0].split('\n      - ').at(-2);
+    assert.match(before, /node scripts\/desktop-canary\/ci-main\.mjs\s*$/);
+  }
   assert.equal(approval.match(/ci-main\.mjs/gu).length, 3);
   assert.ok(
     build.includes('ref: ${{ needs.canary-admission.outputs.source }}')
@@ -278,7 +284,6 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
   };
   for (const change of [
     { CANARY_CLOCK_ENABLED: 'false' },
-    { CANARY_OWNER_ENABLED: 'false' },
     { CANARY_EXPECTED_SHA: 'other' },
     { CANARY_PUBLIC_VERSION: '1.0.0' },
     { GITHUB_RUN_ATTEMPT: '2' },

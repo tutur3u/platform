@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 
 /**

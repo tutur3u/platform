@@ -22,7 +22,7 @@ import {
   missingEvidence,
 } from './compare.mjs';
 import { Device } from './device.mjs';
-import { ENTRIES, NOTICE } from './expected.mjs';
+import { ENTRIES } from './expected.mjs';
 import {
   CACHE_KEY,
   madeUpSession,
@@ -312,16 +312,9 @@ async function proveCheckFails(before) {
   requireUnchanged(before, await device.record(), 'after-restoring-the-byte');
 }
 
-async function requireNotice(name) {
-  await screen.find(`${name} notice`, byId('keptDataNotice'), { seconds: 180 });
-  for (const text of NOTICE) await screen.find(text, byText(text));
-  screen.save(name);
-  pass(`${name}: the notice says ${NOTICE.map((t) => `"${t}"`).join(', ')}`);
-}
-
 async function startReactNative(name) {
   await device.start();
-  await requireNotice(name);
+  await screen.requireNoWarning(name, 'emailField', 180);
   await sleep(10_000);
   device.assertHealthy();
   await device.stop();
@@ -343,16 +336,18 @@ async function signIn(before) {
     await screen.tap('passwordField', byId('passwordField'), { scroll: true });
     device.shell('input text not-a-real-password');
     await screen.tap('signInButton', byId('signInButton'), { scroll: true });
-    await screen.find('signed-in home', byId('openAccount'), { seconds: 120 });
+    await screen.requireNoWarning('react-native-signed-in', 'openAccount', 120);
     pass('React Native signed in afresh against the stand-in services');
-    await requireNotice('react-native-signed-in');
     device.assertHealthy();
     await device.stop();
     requireUnchanged(before, await recordAs('5-signed-in'), 'after-sign-in');
 
     await device.start();
-    await screen.find('signed-in home', byId('openAccount'), { seconds: 120 });
-    await requireNotice('react-native-signed-in-restart');
+    await screen.requireNoWarning(
+      'react-native-signed-in-restart',
+      'openAccount',
+      120
+    );
     if (!options['sign-out']) {
       await device.stop();
       requireUnchanged(

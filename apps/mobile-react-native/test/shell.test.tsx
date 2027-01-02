@@ -1,7 +1,7 @@
 // Synthetic fixtures only. No real people or accounts.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Text } from 'react-native';
+import { BackHandler, Dimensions, Text } from 'react-native';
 import { BackSwipe, beginsBackSwipe } from '../src/connected/shell/BackSwipe';
 import { backSteps, goBack } from '../src/connected/shell/backSteps';
 import {
@@ -101,6 +101,41 @@ test.each([
   expect(
     screen.container.queryAll(({ props }) => props.source?.uri === url)
   ).toHaveLength(count);
+});
+
+describe('on a tablet', () => {
+  const resize = (width: number) => {
+    const size = { width, height: 1000, scale: 2, fontScale: 1 };
+    return act(async () => Dimensions.set({ window: size, screen: size }));
+  };
+  const { width } = Dimensions.get('window');
+  afterEach(() => resize(width));
+
+  test('every app stands beside the page', async () => {
+    await resize(1024);
+    await start();
+    expect(screen.getByTestId('side-bar')).toBeOnTheScreen();
+    expect(screen.getByTestId('tab-tasks')).toBeSelected();
+    await press('tab-notes');
+    expect(screen.getByText('Notes of mine, apps')).toBeOnTheScreen();
+    expect(screen.getByTestId('tab-notes')).toBeSelected();
+    await press('tab-tasks');
+    expect(screen.getByText('Task t-mine')).toBeOnTheScreen();
+    await press('openAccount');
+    expect(screen.getByText(email)).toBeOnTheScreen();
+  });
+
+  test('a page keeps its text when the screen is split', async () => {
+    await resize(1024);
+    await start();
+    await fireEvent.changeText(screen.getByTestId('my-tasks-search'), 'mine');
+    await resize(500);
+    expect(screen.queryByTestId('side-bar')).toBeNull();
+    expect(screen.getByTestId('tab-tasks')).toBeSelected();
+    expect(screen.getByTestId('my-tasks-search').props.value).toBe('mine');
+    await resize(1024);
+    expect(screen.getByTestId('my-tasks-search').props.value).toBe('mine');
+  });
 });
 
 test('back closes one thing at a time and leaves the app at the end', async () => {

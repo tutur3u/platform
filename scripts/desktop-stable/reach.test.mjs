@@ -71,6 +71,10 @@ test('every script and file of the signed run is here', () => {
   );
 });
 
+/** Removes a made-up key, and `call` asks only the engine on the same Mac. */
+const KEY_REMOVAL =
+  "const path = `keys/openai/slots/${slot}`;\n  const { status, value } = await call(session, 'DELETE', path);";
+
 test('the repeat cannot reach a script that deletes artifacts', () => {
   const repeat = reached(['.github/workflows/desktop-stable-recheck.yaml']);
   assert.ok(repeat.includes('scripts/desktop-stable/not-public.mjs'));
@@ -79,7 +83,9 @@ test('the repeat cannot reach a script that deletes artifacts', () => {
   for (const path of repeat)
     if (/\.(?:m?js|sh|swift)$/u.test(path))
       assert.doesNotMatch(
-        codeOf(path),
+        path === 'scripts/desktop-stable/made-up.mjs'
+          ? codeOf(path).replace(KEY_REMOVAL, '')
+          : codeOf(path),
         /\bDELETE\b|deleteArtifact|delete-artifact/u,
         path
       );

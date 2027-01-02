@@ -13,14 +13,14 @@ import {
   useTasksCard,
 } from './cards';
 import { HomeCard } from './HomeCard';
+import { WeekAheadBars } from './WeekAheadBars';
 
 const layout: HomeLayout = [
-  { id: 'tasks', wide: true },
-  { id: 'calendar', wide: true },
+  { id: 'calendar', wide: false },
+  { id: 'tasks', wide: false },
   { id: 'habits', wide: true },
 ];
-/** The order is the same for everybody, so there is nothing to save. */
-const preferences = { scope: 'connected', load: async () => layout };
+const readOnly = { scope: 'connected', load: async () => layout };
 
 /** Today in one workspace. Every card reads and fails by itself. */
 export function HomeFeature({
@@ -58,7 +58,7 @@ export function HomeFeature({
     />
   );
   // The day of the events, which can be another one than the phone's.
-  const { today } = events;
+  const { today, week } = events;
 
   return (
     <DashboardScreen
@@ -73,7 +73,8 @@ export function HomeFeature({
       }).format(wallToEpochPseudoMs(today))}
       notice={<TaskNotices notice={notice} locale={locale} />}
       home={{
-        preferences,
+        preferences:
+          api.homeLayout?.(api.userId, workspace.id, layout) ?? readOnly,
         cards: {
           tasks: card(tasks, 'tasks', m.homeCardsTasks, m.homeTodayEmpty),
           calendar: card(
@@ -81,6 +82,25 @@ export function HomeFeature({
             'calendar',
             m.homeCardsCalendar,
             m.homeNoMoreEvents
+          ),
+          'week-ahead': (
+            <HomeCard
+              state={week}
+              name={m.homeCardsWeekAhead}
+              empty={m.homeWeekAheadEmpty}
+              locale={locale}
+              testID="home-week-ahead"
+              onOpen={() => onOpenFeature?.('calendar')}
+              onRetry={events.refresh}
+            >
+              {week.days.length > 0 ? (
+                <WeekAheadBars
+                  state={week}
+                  name={m.homeCardsWeekAhead}
+                  onOpen={() => onOpenFeature?.('calendar')}
+                />
+              ) : null}
+            </HomeCard>
           ),
           habits: card(habits, 'habits', m.homeCardsHabits, m.homeHabitsNone),
         },

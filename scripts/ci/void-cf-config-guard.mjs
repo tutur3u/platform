@@ -57,7 +57,13 @@ const FIELDS = {
     'not_found_handling',
     'html_handling',
   ],
-  observability: ['enabled', 'head_sampling_rate', 'logs'],
+  observability: [
+    'enabled',
+    'head_sampling_rate',
+    'redact_query_string',
+    'logs',
+    'traces',
+  ],
   secrets: ['required'],
   durable_objects: ['bindings'],
 };
@@ -123,6 +129,7 @@ export function assertSupportedConfig(config) {
       'head_sampling_rate',
       'invocation_logs',
     ]);
+  onlyFields('observability.traces', config.observability?.traces, ['enabled']);
   if (config.ratelimits !== undefined && config.ratelimits !== null) {
     assert.ok(Array.isArray(config.ratelimits), 'ratelimits must be an array');
     for (const entry of config.ratelimits) {

@@ -135,15 +135,15 @@ test('it writes nothing but the deletion and pins every action', () => {
 test('each secret has one place', () => {
   assert.doesNotMatch(
     workflow,
-    /CANARY_ENGINE_URL|desktop-canary\/ci-transport\.mjs engine/u
+    /CANARY_ENGINE_URL|STABLE_ENGINE_URL|desktop-(?:canary\/ci-transport|stable\/transport)\.mjs engine/u
   );
-  const download = steps('sign')[at('sign', 'secrets.STABLE_ENGINE_URL')];
+  const download = steps('sign')[at('sign', 'secrets.NIGHTLY_ENGINE_URL')];
   assert.ok(
-    download.includes('STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}')
+    download.includes('NIGHTLY_ENGINE_URL: ${{ secrets.NIGHTLY_ENGINE_URL }}')
   );
   assert.ok(
     download.includes(
-      'run: node tools/scripts/desktop-stable/transport.mjs engine'
+      'run: node tools/scripts/desktop-nightly-release/transport.mjs engine'
     )
   );
   const places = Object.keys(jobs).flatMap((job) =>
@@ -154,7 +154,7 @@ test('each secret has one place', () => {
     )
   );
   assert.deepEqual(places, [
-    'sign: STABLE_ENGINE_URL',
+    'sign: NIGHTLY_ENGINE_URL',
     'sign: CANARY_SIGNING_AGE_KEY',
     'sign: MACOS_DEVELOPER_ID_PROFILE_B64',
     'sign: MACOS_CERTIFICATE_P12_B64',
@@ -367,13 +367,13 @@ test('the private successor is made once, checked and never kept for long', () =
         `${job} ${part}`
       );
   for (const step of steps('upgrade').filter((one) => /successor/u.test(one)))
-    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.1'$/mu);
+    assert.match(step, /^ {8}if: matrix\.from == '1\.1\.2'$/mu);
 });
 
 test('each older version is replaced on a Mac of its own', () => {
   assert.match(
     jobs.upgrade,
-    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0', '1\.1\.1'\]$/mu
+    /^ {8}from: \['1\.0\.0', '1\.0\.3', '1\.1\.0', '1\.1\.1', '1\.1\.2'\]$/mu
   );
   assert.match(jobs.upgrade, /^ {6}fail-fast: false$/mu);
   const order = [
@@ -398,7 +398,7 @@ test('fresh Macs check both signed files before each idle case', () => {
   assert.match(jobs.idle, /^ {4}runs-on: macos-26$/mu);
   assert.match(jobs.idle, /^ {6}fail-fast: false$/mu);
   assert.match(jobs.idle, /^ {8}scenario: \[draft, answer, clean\]$/mu);
-  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.1'$/mu);
+  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.2'$/mu);
   assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
   assert.doesNotMatch(
     jobs.idle,

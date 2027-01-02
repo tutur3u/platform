@@ -26,7 +26,7 @@ class BridgeTests(unittest.TestCase):
             self.calls.append(args)
             if args[0] == "whoami":
                 return {"loggedIn": True, "user": {"id": TASK}}
-            return [{"id": WS, "name": "Workspace", "secret": "hidden"}] if args[0] == "workspaces" else {"tasks": self.rows}
+            return [{"id": WS, "name": "Workspace", "access_type": "member", "secret": "hidden"}] if args[0] == "workspaces" else {"tasks": self.rows}
         self.bridge = ReadBridge(run)
 
     def test_explicit_scope_projection_and_no_cache(self):

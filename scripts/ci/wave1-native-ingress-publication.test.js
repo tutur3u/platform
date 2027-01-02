@@ -1,6 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { publisher } = require('./wave1-native-publication-harness.cjs');
+const {
+  oldId,
+  newId,
+  publisher,
+} = require('./wave1-native-publication-harness.cjs');
 
 // Ingress preflight (design §6.1) runs before any ledger write or upload.
 for (const [label, mutate, message] of [
@@ -93,5 +97,20 @@ test('a service-token-only bootstrap topology publishes once', async (t) => {
   p.state.phase = 'bootstrap';
   p.state.topology = healthyTopology('calendar', 'bootstrap');
   await p.run();
+  assert.deepEqual(p.state.settingsReadVersions, [oldId, newId]);
   assert.equal(p.state.writes, 1);
+});
+
+test('Calendar staging refuses observability drift before writing an attempt or uploading', async (t) => {
+  const p = await publisher(t, 'calendar');
+  p.state.scriptSettings.observability.logs.invocation_logs = true;
+  await assert.rejects(
+    p.run,
+    /live script settings differ from the release profile before deploy/
+  );
+  assert.deepEqual(p.state.settingsReadVersions, [oldId]);
+  assert.equal(p.state.ledgerQueries, 0);
+  assert.equal(p.state.ledgerWrites, 0);
+  assert.equal(p.state.writes, 0);
+  assert.equal(p.state.active, oldId);
 });

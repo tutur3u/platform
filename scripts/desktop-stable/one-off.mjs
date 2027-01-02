@@ -1,6 +1,6 @@
 // Usage: one-off.mjs admit | approve | recheck LIMIT | finish
 //        one-off.mjs run LIMIT -- PROGRAM WORDS...
-// Decides whether one dispatched run may build, sign and try Stable 1.1.1. It
+// Decides whether one dispatched run may build, sign and try Stable 1.1.2. It
 // holds for this one version and ends by itself. It reads neither the approvals
 // nor the switches of the regular releases, and it allows no publishing.
 //
@@ -26,7 +26,7 @@ import {
   SUCCESSOR,
   WITHDRAWN,
 } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { APP_TREE } from './release-source.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const WORKFLOW = 'desktop-stable-one-off.yaml';
@@ -50,7 +50,7 @@ export function timeOf(text) {
 }
 
 /** What the one-off approval of this request has to say, but for who and when. */
-const wanted = (request) => ({
+export const wanted = (request) => ({
   schema: 1,
   kind: 'one-off',
   app: 'com.tuturuuu.desktop',
@@ -59,7 +59,7 @@ const wanted = (request) => ({
   successor: SUCCESSOR,
   source_sha: request.source,
   tools_sha: request.tools,
-  fixes: fixesNow(),
+  app_tree: APP_TREE,
   claim_id: request.claim,
   sign: true,
   publish: false,

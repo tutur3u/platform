@@ -19,11 +19,16 @@ export const releaseRecipes = Object.fromEntries(
   })
 );
 export function observabilityFor(app) {
+  const settings = profiles.apps[app]?.observability ?? {
+    enabled: true,
+    head_sampling_rate: 0.05,
+  };
+  if (app !== 'calendar') return { ...settings };
   return {
-    ...(profiles.apps[app]?.observability ?? {
-      enabled: true,
-      head_sampling_rate: 0.05,
-    }),
+    ...settings,
+    redact_query_string: true,
+    logs: { ...settings, invocation_logs: false },
+    traces: { enabled: false },
   };
 }
 

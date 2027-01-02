@@ -4,9 +4,6 @@ description: "Calendar behavior across Web, standalone Calendar, and mobile."
 updatedAt: "2026-11-20"
 audience: users
 ---
-
-
-
 ## Public authentication completion document
 
 Standalone Calendar renders its existing `/verify-token`, `/en/verify-token` and
@@ -64,7 +61,9 @@ sources also declare `Cache-Control: private, no-store`: `/` goes to
 segment is `calendar`, `api`, `_next`, `_vercel`, `serwist`, `monitoring` or
 `.well-known`. Next's built-in 308 removes a trailing slash first.
 
-The Calendar Worker serves unprefixed API requests in place. The root-host handler tests cover unprefixed cron and OAuth callback routing, and the mounted API tests cover prefixed requests.
+The Calendar Worker serves unprefixed API requests in place. Root-host tests cover unprefixed cron and OAuth callbacks, and mounted API tests cover prefixed requests.
+Calendar sign-in request summaries contain the HTTP method, path, status, duration, and Cloudflare Ray ID when present.
+See [Calendar sign-in diagnostics](/build/devops/observability-analytics#calendar-sign-in-diagnostics).
 
 `apps/calendar/src/runtime/public-completion.test.ts` covers the real proxy,
 shared token consumer, locale resolution, anonymous page model, security policy,

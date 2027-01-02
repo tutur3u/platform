@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           test -d .cloudflare/output
           grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
-          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | { grep -vxF "$PLAYGROUND_IMAGE" || test $? -eq 1; })"
           test -z "$others"
           for name in PlaygroundCoordinator PlaygroundSlot PlaygroundChecker PlaygroundQualifier; do
             grep -rqF "$name" .cloudflare/output
@@ -107,7 +107,7 @@ jobs:
           set -euo pipefail
           [[ "$PLAYGROUND_IMAGE" =~ ^registry\.cloudflare\.com/[a-f0-9]{32}/tuturuuu-playground@sha256:[a-f0-9]{64}$ ]]
           grep -rFl "$PLAYGROUND_IMAGE" .cloudflare/output > /dev/null
-          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | grep -vxF "$PLAYGROUND_IMAGE" || true)"
+          others="$(grep -rhoE 'registry\.cloudflare\.com/[^"[:space:]]+' .cloudflare/output | sort -u | { grep -vxF "$PLAYGROUND_IMAGE" || test $? -eq 1; })"
           test -z "$others"
       - name: Deploy the staging Worker with its secrets
         working-directory: apps/playground-execution

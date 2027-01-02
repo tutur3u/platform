@@ -1,3 +1,4 @@
+import { MEET_STREAM_TIERS } from '@tuturuuu/realtime/meet';
 import { describe, expect, it, test } from 'vitest';
 import {
   encodingBudget,
@@ -62,6 +63,46 @@ describe('media bandwidth budgets', () => {
       await settle();
       expect(applied).toHaveLength(2);
     } finally {
+      watcher.dispose();
+    }
+  });
+
+  test('looks again when a picture changes during a pass', async () => {
+    const applied: RTCRtpSendParameters[] = [];
+    let height = 720;
+    let finish = () => {};
+    const sender = {
+      track: { kind: 'video', getSettings: () => ({ height }) },
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: (parameters: RTCRtpSendParameters) => {
+        applied.push(parameters);
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    } as unknown as RTCRtpSender;
+    const peer = {
+      connectionState: 'connected',
+      signalingState: 'stable',
+      getStats: async () => new Map(),
+    } as unknown as RTCPeerConnection;
+    const watcher = watchSenderBandwidth({
+      readPeer: () => peer,
+      readSenders: () => new Map([['screen', sender]]),
+      mode: () => 'auto',
+      hasAudience: () => true,
+    });
+    try {
+      await settle();
+      height = 2160;
+      watcher.refresh();
+      finish();
+      await settle();
+      expect(
+        applied.map(({ encodings }) => encodings[0]?.scaleResolutionDownBy)
+      ).toEqual([1, 3]);
+    } finally {
+      finish();
       watcher.dispose();
     }
   });
@@ -207,5 +248,44 @@ it.each([
         camera
       ).some((layer) => layer.active)
     ).toBe(true);
+  }
+);
+
+it.each([
+  ['detail', 'auto', 'paid', 'maintain-resolution', false],
+  ['motion', 'auto', 'paid', 'maintain-framerate', true],
+  ['motion', 'saver', 'paid', 'maintain-framerate', false],
+  // The plan's ceiling holds.
+  ['motion', 'auto', 'free', 'maintain-framerate', false],
+] as const)(
+  'sends a %s screen in %s mode on a %s plan with %s',
+  async (contentHint, mode, plan, degradationPreference, smooth) => {
+    const applied: RTCRtpSendParameters[] = [];
+    const sender = {
+      track: { kind: 'video', contentHint },
+      getParameters: () => ({ encodings: [{}], transactionId: 'same' }),
+      setParameters: async (parameters: RTCRtpSendParameters) => {
+        applied.push(parameters);
+      },
+    } as unknown as RTCRtpSender;
+    const peer = {
+      connectionState: 'connected',
+      signalingState: 'stable',
+      getStats: async () => new Map(),
+    } as unknown as RTCPeerConnection;
+    const watcher = watchSenderBandwidth({
+      readPeer: () => peer,
+      readSenders: () => new Map([['screen', sender]]),
+      mode: () => mode,
+      hasAudience: () => true,
+      streamLimits: () => ({ tier: plan, ...MEET_STREAM_TIERS[plan] }),
+    });
+    try {
+      await settle();
+      expect(applied[0]).toMatchObject({ degradationPreference });
+      expect(applied[0]?.encodings[0]?.maxFramerate === 30).toBe(smooth);
+    } finally {
+      watcher.dispose();
+    }
   }
 );

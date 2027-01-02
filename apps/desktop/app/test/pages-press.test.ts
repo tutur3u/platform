@@ -95,7 +95,8 @@ async function aHome(t: TestContext, place = '/home') {
   });
   /** The event that the page gets. The app sees no mouse and no key. */
   const press = (isTrusted = true) => {
-    for (const run of clicks) run({ isTrusted, target: null });
+    for (const run of clicks)
+      run({ isTrusted, target: null, composedPath: () => [] });
   };
   const wait = (ms: number) => t.mock.timers.tick(ms);
   return {

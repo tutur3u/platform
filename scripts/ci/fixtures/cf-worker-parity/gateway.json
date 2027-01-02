@@ -10,11 +10,13 @@
     "observability": {
       "enabled": true,
       "headSamplingRate": 0.01,
+      "redactQueryString": true,
       "logs": {
         "enabled": true,
         "headSamplingRate": 0.01,
-        "invocationLogs": true
-      }
+        "invocationLogs": false
+      },
+      "traces": { "enabled": false }
     },
     "crons": [],
     "routes": [{ "pattern": "tuturuuu.com/*", "zone": "tuturuuu.com" }],

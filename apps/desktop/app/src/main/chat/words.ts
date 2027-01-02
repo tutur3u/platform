@@ -22,6 +22,8 @@ const en = {
   turnOff:
     'You can’t review the findings or turn this off here. Choose Cancel to avoid these requests.',
   costs: 'It runs on the internet and may cost money.',
+  getsVal:
+    'It runs on the internet. It gets your question, and what you asked it before in this chat with its answers.',
   at: (address: string) => `It runs on another computer: ${address}`,
   unsure:
     'It may run on another computer that is linked with LM Studio. Chat can’t rule that out.',
@@ -69,6 +71,8 @@ const vi: typeof en = {
   turnOff:
     'Bạn chưa thể xem kết quả hoặc tắt tính năng này tại đây. Chọn Hủy để không gửi các yêu cầu này.',
   costs: 'Mô hình chạy trên internet và có thể tốn tiền.',
+  getsVal:
+    'Mô hình chạy trên internet. Mô hình nhận câu hỏi của bạn, cùng những câu bạn đã hỏi mô hình này trước đó trong cuộc trò chuyện và các câu trả lời.',
   at: (address) => `Mô hình chạy trên một máy tính khác: ${address}`,
   unsure:
     'Mô hình có thể chạy trên một máy tính khác được liên kết với LM Studio. Trò chuyện không thể loại trừ điều đó.',
@@ -204,6 +208,16 @@ export function maySend(
       once,
     ].join('\n\n'),
     buttons,
+  };
+}
+
+/** RMIT Val gets no records and no files, only its own part of the chat. */
+export function maySendToVal(language: Language, model: string): Question {
+  const text = TEXT[language];
+  return {
+    message: text.who(`${plain(model)} (RMIT Val)`),
+    detail: text.getsVal,
+    buttons: [text.no, text.yes],
   };
 }
 

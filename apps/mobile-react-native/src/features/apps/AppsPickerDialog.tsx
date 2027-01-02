@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
+  AppLogo,
   Badge,
   Banner,
   EmptyState,
@@ -305,8 +306,7 @@ export function AppsPickerDialog({
                       testID={`apps-picker-result-${app.id}`}
                       title={app.name}
                       subtitle={app.description}
-                      leadingIcon={app.icon}
-                      leadingTone={app.tone ?? 'blue'}
+                      leading={<AppLogo app={app.id} icon={app.icon} />}
                       showChevron={!hasBlockingDraft}
                       disabled={hasBlockingDraft}
                       divider={idx < searchMatches.visible.length - 1}
@@ -324,8 +324,7 @@ export function AppsPickerDialog({
                       testID={`apps-picker-hidden-${app.id}`}
                       title={app.name}
                       subtitle={app.description}
-                      leadingIcon={app.icon}
-                      leadingTone="gray"
+                      leading={<AppLogo app={app.id} icon={app.icon} />}
                       trailing={
                         <Badge label={m.appsHiddenSection} tone="neutral" />
                       }
@@ -361,8 +360,7 @@ export function AppsPickerDialog({
                     testID={`apps-picker-recent-${app.id}`}
                     title={app.name}
                     subtitle={app.description}
-                    leadingIcon={app.icon}
-                    leadingTone={app.tone ?? 'blue'}
+                    leading={<AppLogo app={app.id} icon={app.icon} />}
                     showChevron={!hasBlockingDraft}
                     disabled={hasBlockingDraft}
                     divider={idx < resolvedRecentApps.length - 1}
@@ -388,8 +386,7 @@ export function AppsPickerDialog({
                       testID={`apps-picker-item-${app.id}`}
                       title={app.name}
                       subtitle={app.description}
-                      leadingIcon={app.icon}
-                      leadingTone={app.tone ?? 'blue'}
+                      leading={<AppLogo app={app.id} icon={app.icon} />}
                       showChevron={!hasBlockingDraft}
                       disabled={hasBlockingDraft}
                       divider={idx < group.items.length - 1}

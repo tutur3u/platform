@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkLists, expectedFrom, sha256 } from './lists.mjs';
@@ -33,7 +33,12 @@ const { PRODUCT, readInfo } = await from('desktop-nightly/app-info.mjs');
 const { assertSignatures, TEAM } = await from('desktop-nightly/signature.mjs');
 const { ENGINE } = await from('desktop-nightly/contents.mjs');
 const { LISTS, OLDER, PUBLIC } = await from('desktop-stable/contract.mjs');
-const { engine } = await from('desktop-stable/engine-pin.mjs');
+// Versions before 1.1.2 have the engine that `engine-pin.mjs` names.
+const { engine } = await from(
+  existsSync(join(tools, 'scripts/desktop-stable/engine.mjs'))
+    ? 'desktop-stable/engine.mjs'
+    : 'desktop-stable/engine-pin.mjs'
+);
 const { inspectRelease } = await from('desktop-stable/inspect.mjs');
 const made = await from('desktop-stable/made-up.mjs');
 const { assertPublic } = await from('desktop-stable/older.mjs');
@@ -129,7 +134,9 @@ await step(`first start of ${older.version}`, async () => {
   await started.firstPage();
 });
 await step('made-up entries', async () => {
-  entries = await made.fill(started, `sk-made-up-${randomUUID()}`, made.NEWER);
+  // Steps from before 1.1.2 know one form of both versions.
+  const shown = made.shownBy?.(older) ?? made.NEWER;
+  entries = await made.fill(started, `sk-made-up-${randomUUID()}`, shown);
 });
 await step(`${older.version} finds the update on the website`, async () => {
   const isReady = () => started.asked('item', ...MENU) === 'plain';

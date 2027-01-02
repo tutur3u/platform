@@ -11,7 +11,7 @@ import {
   buildReceipt,
   receiptMarkdown,
 } from './store-receipt.mjs';
-import { vietnameseTestNotes } from './testflight-vi-notes.mjs';
+import { notesStatus, vietnameseTestNotes } from './testflight-vi-notes.mjs';
 
 const base = {
   GITHUB_SHA: 'a'.repeat(40),
@@ -108,6 +108,60 @@ test('alerts go to the internal task sink, never GitHub', async () => {
     }),
     'unconfigured'
   );
+});
+
+test('an external build without Vietnamese notes alerts until a complete run', async () => {
+  const external = { ...base, TESTFLIGHT_EXTERNAL_BETA_GROUPS: 'VIP' };
+  for (const TESTFLIGHT_VI_NOTES of ['missing', '', undefined]) {
+    const receipt = buildReceipt({ ...external, TESTFLIGHT_VI_NOTES });
+    assert.equal(receipt.status, 'published');
+    assert.equal(alertState(receipt), 'failing');
+    assert.match(
+      receiptMarkdown(receipt),
+      /Vietnamese TestFlight notes: missing/
+    );
+    let sent;
+    await syncAlert(
+      receipt,
+      { TTR_CI_ALERT_TOKEN: 'test-token' },
+      async (_url, init) => {
+        sent = JSON.parse(init.body);
+        return new Response(JSON.stringify({ action: 'open' }), {
+          status: 200,
+        });
+      }
+    );
+    assert.equal(sent.title, 'TestFlight build lacks Vietnamese notes');
+  }
+  const present = buildReceipt({ ...external, TESTFLIGHT_VI_NOTES: 'present' });
+  assert.equal(alertState(present), 'recovered');
+  assert.equal(
+    alertState(buildReceipt({ ...external, RESULT_ANDROID: 'skipped' })),
+    'failing'
+  );
+  assert.equal(buildReceipt(base).vietnameseNotes, 'not required');
+  assert.equal(
+    buildReceipt({ ...external, RESULT_IOS: 'failure' }).vietnameseNotes,
+    'not checked'
+  );
+});
+
+test('the notes step reports missing notes without failing the upload', () => {
+  for (const result of ['preserved', 'filled', 'created'])
+    assert.equal(notesStatus(result), 'present');
+  assert.equal(notesStatus('no-english-notes'), 'missing');
+  const output = path.join(
+    mkdtempSync(path.join(tmpdir(), 'vi-notes-')),
+    'output'
+  );
+  const script = fileURLToPath(
+    new URL('./testflight-vi-notes.mjs', import.meta.url)
+  );
+  execFileSync(process.execPath, [script, 'not-a-build'], {
+    env: { GITHUB_OUTPUT: output, PATH: process.env.PATH },
+    stdio: 'pipe',
+  });
+  assert.equal(readFileSync(output, 'utf8'), 'vi_notes=missing\n');
 });
 
 test('receipt CLI writes the receipt without contacting GitHub', () => {

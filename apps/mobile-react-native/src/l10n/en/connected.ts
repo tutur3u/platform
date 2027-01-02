@@ -34,9 +34,6 @@ export const enConnected = {
   connectedCheckCancelled: 'Security check cancelled. Nothing was sent.',
   connectedCheckRejected: 'The security check was not accepted. Try again.',
   connectedConfigMissing: 'This version is not set up. Missing: {names}.',
-  connectedKeptTitle: 'Do not uninstall the app',
-  connectedKeptBody:
-    'Entries from the previous version are kept on this phone. Some may not be sent yet, and this version cannot show them. Uninstalling deletes them.',
   connectedAccount: 'Account',
   connectedSwitchWorkspace: 'Switch workspace',
   connectedSignOutTitle: 'Sign out?',

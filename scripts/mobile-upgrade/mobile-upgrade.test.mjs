@@ -27,7 +27,7 @@ import {
 import { isCertificate, readKeystore } from './keystore.mjs';
 import { offlineNote, openChanges, sealChanges } from './offline-changes.mjs';
 import { answer, signOutScopes } from './stand-in.mjs';
-import { isShown, parseBounds, parseNodes } from './ui.mjs';
+import { isShown, parseBounds, parseNodes, Screen } from './ui.mjs';
 
 const recording = () => ({
   files: {
@@ -352,4 +352,35 @@ test('the workflow starts only by hand and keeps no React Native app', () => {
   const uploads = workflow.split('actions/upload-artifact@').slice(1);
   assert.equal(uploads.length, 1);
   assert.match(uploads[0], /name: next-flutter-bundle/u);
+});
+
+test('the upgrade requires a readable screen and checks that exact reading', async (t) => {
+  const evidence = mkdtempSync(path.join(tmpdir(), 'upgrade-screen-'));
+  t.after(() => rmSync(evidence, { recursive: true, force: true }));
+  const node = (id) =>
+    `<node resource-id="${id}" package="p" bounds="[0,0][10,10]" />`;
+  let xml;
+  const device = {
+    shell(command) {
+      if (!command.startsWith('cat ')) return '';
+      if (!xml) throw new Error('unreadable');
+      const current = xml;
+      xml = null;
+      return current;
+    },
+    screenshot: () => Buffer.alloc(0),
+  };
+  const screen = new Screen({ device, evidence, app: 'p' });
+  const check = () => screen.requireNoWarning('home', 'openAccount', -1);
+  await assert.rejects(check, /did not appear/);
+  xml = node('emailField');
+  await assert.rejects(check, /did not appear/);
+  xml = node('openAccount') + node('keptDataNotice');
+  await assert.rejects(check, /unexpected uninstall warning/);
+  xml = node('openAccount');
+  await check();
+  assert.equal(
+    readFileSync(path.join(evidence, 'home-screen.xml'), 'utf8'),
+    node('openAccount')
+  );
 });

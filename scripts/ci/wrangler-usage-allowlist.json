@@ -1029,20 +1029,20 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/storefront",
-        "reason": "Mount /storefront and its subtree on tuturuuu-gateway through MOUNT_STOREFRONT."
+        "decision": "https://github.com/tutur3u/platform/pull/9011",
+        "reason": "The gateway publisher uses this configuration for query redaction and request-summary sampling, with invocation logs and traces disabled."
       },
-      "digest": "f45f038a6c2c96b42b1ec282db6afdc8e7a17380aaa79aea9e99c2eb556181b4"
+      "digest": "469397c71443591dc337f4eee7e30af3e1a19e16972f756912732061cbd52ef9"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/c096e260b45ab89e1dab5f5c104d005ce85e46c9",
-        "reason": "The legacy redirect commits the serving allowlist (Apps, Mail, Calendar, Meet, Tasks, Finance, Tools, Learn, Teach and Admin), the Tasks 301 status and all eleven APP_ bindings, pinned by redirect-live-preimage.json, with same-zone global fetch routing and per-app rollout gates. The filename remains the only Wrangler use."
+        "decision": "https://github.com/tutur3u/platform/pull/9011",
+        "reason": "The legacy redirect publisher uses this configuration for query redaction and request-summary sampling, with invocation logs and traces disabled."
       },
-      "digest": "b0188b6c48ff227672a15e12fcd7e8ec288af6f4fc55d9d9f107b8e7a86197da"
+      "digest": "1ed0bec83a35cd9e32300a2af28893018f92a612ef79aa52e5815226d6197b58"
     },
     "apps/git/.gitignore": {
       "lines": 1,

@@ -12,6 +12,33 @@ signals per app and Worker, privacy-preserving product analytics, the Admin
 explains the concepts; this page records the sources, schema, bounds and
 delivery plan.
 
+## Calendar sign-in diagnostics
+
+For the gateway, legacy redirect, and Calendar Workers, filter Workers Logs for
+`event = http.request` and correlate by `rayId` when present. A null status
+identifies an invocation that failed before returning a response. The gateway
+and redirect Worker sample 1% of invocations. Calendar samples every invocation.
+Use Workers Logs for Calendar sign-in diagnostics and keep raw live tails and
+Logpush captures out of that workflow.
+
+The first release with this policy requires approved script settings on all
+three Workers. Keep Workers Logs enabled at the established sampling rates,
+enable query string redaction, and disable invocation logs and traces. Verify
+that log and trace destinations and tail consumer lists are empty and Worker
+Logpush is off. Verify that no zone-level Logpush job exports request addresses.
+
+| Worker | Head sampling | Release settings check |
+| --- | --- | --- |
+| `tuturuuu-gateway` | 0.01 | The version publisher activates traffic, then synchronizes settings from the release commit. Apply the policy after the last release carrying older settings. Read back the policy immediately before and after the first activation. Use only commits that preserve the policy for subsequent releases. |
+| `tuturuuu-apex-redirect` | 0.01 | Wrangler's versioned deployment activates traffic before the settings update and can report a settings failure as a warning. Apply and verify the policy before publishing, then read back the settings after publication. |
+| `tuturuuu-calendar` | 1 | Apply the settings before staging and production publication. Both preflights refuse a mismatch before upload or activation and verify the settings again after activation. |
+
+Capture the active version and script settings for each Worker before release.
+Keep this logging policy in place when rolling back code to the captured
+version. Use a version-only rollback that preserves script settings. Changing
+the script settings requires its own approval and readback. Restore a prior
+setting only from the captured script settings for that Worker.
+
 ## Inventory
 
 ### Golden signals

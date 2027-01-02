@@ -76,7 +76,7 @@ test('only a protected first dispatch can reach the two opening steps per matrix
   );
   assert.deepEqual(
     [...head.matchAll(/^      (\w+):$/gmu)].map((m) => m[1]),
-    ['expected_sha', 'signing_run', 'approval_id', 'claim_id']
+    ['expected_sha', 'source_sha', 'signing_run', 'approval_id', 'claim_id']
   );
   assert.deepEqual(
     [...body.matchAll(/^  (\w+):$/gmu)].map((m) => m[1]),

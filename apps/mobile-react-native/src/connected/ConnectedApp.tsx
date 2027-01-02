@@ -33,7 +33,6 @@ export interface ConnectedServices {
   readonly providers: ProviderAvailability;
   readonly pictureHosts: readonly string[];
   readonly missingConfig: readonly string[];
-  readonly keptData: boolean;
   readonly appearance: AppearanceStore;
   /** The language of the phone, as far as the app has it. */
   readonly locale: Locale;
@@ -110,7 +109,6 @@ function Root({
             server={services.server}
             appearance={services.appearance}
             features={features}
-            keptData={services.keptData}
             version={services.version}
             locale={locale}
             onSessionEnded={session.expire}
@@ -135,7 +133,6 @@ function Root({
       providers={services.providers}
       missingConfig={services.missingConfig}
       notice={notice}
-      keptData={services.keptData}
       locale={locale}
     />
   );

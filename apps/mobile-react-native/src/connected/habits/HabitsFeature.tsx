@@ -10,10 +10,11 @@ import type { WaitingEntry } from '../../data/kept-entries';
 import { WorkspaceRequests } from '../../data/workspace-requests';
 import { resolveDefaultTimeZone } from '../../features/habits/habitEntryModel';
 import { HabitDetailScreen } from '../../features/habits/HabitDetailScreen';
-import { HabitsScreen } from '../../features/habits/HabitsScreen';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import type { HabitClock } from '../../logic/habits';
-import { LISTED_ENTRIES } from '../../state/habit-entry-controller';
+import { HabitDay } from '../../state/habit-day';
+import { LISTED_ENTRIES } from '../../state/habit-entry-rules';
+import { HabitHistory } from '../../state/habit-history';
 import {
   HabitsController,
   type OpenHabit,
@@ -22,10 +23,12 @@ import { Banner, EmptyState, Screen } from '../../ui';
 import { screenStatus } from '../requestMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
+import { workspaceLabel } from '../workspaceLabel';
 import { ArchivedHabitsPage } from './ArchivedHabitsPage';
 import { HabitEntryPage } from './HabitEntryPage';
 import { HabitFormPage } from './HabitFormPage';
-import { shownTotal, toHabitDetail, toHabitItem } from './habitItems';
+import { HabitsDayPage } from './day/HabitsDayPage';
+import { shownTotal, toHabitDetail } from './habitItems';
 import {
   entryChangeProblem,
   habitChangeProblem,
@@ -47,42 +50,72 @@ export function HabitsFeature({
   clock = phoneClock,
 }: FeatureProps & { readonly clock?: () => HabitClock }) {
   const m = getMessages(locale);
-  const [controller] = useState(
-    () =>
-      new HabitsController(
-        workspace.id,
-        new HabitsApi(new WorkspaceRequests({ ...api, base: api.tasksBase })),
+  const [{ controller, history, actions }] = useState(() => {
+    const service = new HabitsApi(
+      new WorkspaceRequests({ ...api, base: api.tasksBase })
+    );
+    const newId = () => api.newId().toLowerCase();
+    const kept = api.keptEntries.for(api.userId, workspace.id);
+    const days = new HabitHistory(workspace.id, service);
+    const habitsOf = new HabitsController(
+      workspace.id,
+      service,
+      clock,
+      newId,
+      api.sessionEnded,
+      kept,
+      days
+    );
+    return {
+      controller: habitsOf,
+      history: days,
+      actions: new HabitDay({
+        workspaceId: workspace.id,
+        api: service,
         clock,
-        () => api.newId().toLowerCase(),
-        api.sessionEnded,
-        api.keptEntries.for(api.userId, workspace.id)
-      )
-  );
+        newId,
+        kept,
+        habits: habitsOf,
+        history: days,
+      }),
+    };
+  });
   const state = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot
   );
-  const [query, setQuery] = useState('');
+  /** Null is today. It stays while a form or a habit is open. */
+  const [day, setDay] = useState<string | null>(null);
   const {
-    load,
     failure,
     habits,
     userId,
     open,
     form,
+    formDay,
     habitForm,
     archived,
-    problem,
     waiting,
+    undoing,
   } = state;
 
   useEffect(() => {
     controller.start();
-    return controller.dispose;
-  }, [controller]);
+    actions.start();
+    return () => {
+      actions.dispose();
+      controller.dispose();
+    };
+  }, [controller, actions]);
   const { refreshing, refresh } = useReload(controller.refresh, {
     paused: form !== null || habitForm !== null || archived !== null,
   });
+
+  // What the person asks for also reads the days that look unchanged.
+  const refreshAll = () => {
+    history.expire();
+    refresh();
+  };
 
   const isOpen = open !== null;
   useEffect(() => {
@@ -97,16 +130,11 @@ export function HabitsFeature({
     return () => subscription.remove();
   }, [controller, isOpen]);
 
-  const items = useMemo(
-    () =>
-      (habits ?? []).map((row) => toHabitItem(row, clock(), locale, waiting)),
-    [clock, habits, locale, waiting]
-  );
-
   if (form) {
     return (
       <HabitEntryPage
         form={form}
+        day={formDay}
         scopeKey={workspace.id}
         shared={!workspace.personal}
         clock={clock}
@@ -185,43 +213,24 @@ export function HabitsFeature({
   }
 
   return (
-    <HabitsScreen
-      status={screenStatus(load, failure, habits !== null)}
-      offline={failure === 'offline'}
-      errorBanner={
-        problem
-          ? entryChangeProblem(problem, locale)
-          : habits && failure && failure !== 'offline'
-            ? habitReadProblem(failure, locale)
-            : null
-      }
-      errorDescription={failure ? habitReadProblem(failure, locale) : undefined}
+    <HabitsDayPage
+      controller={controller}
+      history={history}
+      actions={actions}
+      chosenDay={day}
+      onChangeDay={setDay}
+      workspace={workspaceLabel(workspace, locale)}
+      clock={clock}
       locale={locale}
-      tabs={['overview']}
-      activeTab="overview"
-      onTabChange={() => {}}
-      searchQuery={query}
-      onSearchChange={setQuery}
-      habits={items}
-      onCreateHabit={habits ? () => controller.openHabitForm(null) : undefined}
-      onOpenArchived={habits ? controller.openArchived : undefined}
-      onQuickCheck={({ id }) => controller.checkOff(id)}
-      onQuickAdd={({ id }, value) => void controller.quickAdd(id, value)}
-      onStartLog={({ id }) => controller.openForm(id)}
-      onOpenHabit={({ id }) => controller.openHabit(id)}
       refreshing={refreshing}
-      onRefresh={refresh}
-      onRetry={() => {
-        controller.dismissProblem();
-        refresh();
-      }}
+      onRefresh={refreshAll}
       onBack={onBack}
       notice={
         <>
           {/* One tap logs from here, without another page that says so. */}
           {workspace.personal ? null : <Banner title={m.habitsSharedList} />}
           <WaitingPanel
-            waiting={waiting}
+            waiting={[...waiting, ...undoing]}
             habits={habits}
             locale={locale}
             onReview={controller.reviewWaiting}

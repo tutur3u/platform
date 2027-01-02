@@ -15,14 +15,15 @@ import {
   writing,
 } from './proof.mjs';
 
+const source = 'e'.repeat(40);
 const env = {
-  RELEASE_SOURCE_SHA: '01f67b744e4dcb198e8fdcba5f8e54cc2fa4988b',
-  UPDATE_FROM: '1.1.1',
+  RELEASE_SOURCE_SHA: source,
+  UPDATE_FROM: '1.1.2',
 };
 const old = {
   CFBundleIdentifier: 'com.tuturuuu.desktop',
-  CFBundleShortVersionString: '1.1.1',
-  CFBundleVersion: '10101',
+  CFBundleShortVersionString: '1.1.2',
+  CFBundleVersion: '10102',
 };
 const next = {
   ...old,
@@ -39,13 +40,15 @@ test('missing, invalid or short system idle evidence fails closed', () => {
 
 test('only the three cases and reviewed release source are admitted', () => {
   for (const IDLE_CASE of ['draft', 'clean', 'answer'])
-    assert.ok(supports({ ...env, IDLE_CASE }));
+    assert.ok(supports({ ...env, IDLE_CASE }, source));
   for (const IDLE_CASE of [undefined, 'idle', 'constructor', 'CLEAN'])
-    assert.equal(supports({ ...env, IDLE_CASE }), false);
+    assert.equal(supports({ ...env, IDLE_CASE }, source), false);
   const clean = { ...env, IDLE_CASE: 'clean' };
-  assert.equal(supports({ ...clean, UPDATE_FROM: '1.0.3' }), false);
+  // Before a commit is named, nothing is admitted.
+  assert.equal(supports(clean, null), false);
+  assert.equal(supports({ ...clean, UPDATE_FROM: '1.0.3' }, source), false);
   assert.equal(
-    supports({ ...clean, RELEASE_SOURCE_SHA: 'a'.repeat(40) }),
+    supports({ ...clean, RELEASE_SOURCE_SHA: 'a'.repeat(40) }, source),
     false
   );
 });
@@ -69,7 +72,7 @@ test('a clean exit alone, an unfinished install or a wrong successor fails', () 
     assert.equal(restarted(41, pid, next, false), false);
   for (const installing of [true, undefined, null])
     assert.equal(restarted(41, 42, next, installing), false);
-  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10101' }])
+  for (const bad of [old, undefined, { ...next, CFBundleVersion: '10102' }])
     assert.equal(restarted(41, 42, bad, false), false);
 });
 

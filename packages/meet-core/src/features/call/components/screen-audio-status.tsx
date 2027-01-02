@@ -59,13 +59,13 @@ function SilentShareBadge({
   );
 }
 
-export function ScreenAudioStatus({ stream }: { stream: MediaStream }) {
-  const t = useTranslations('meet.call');
+/** Why a share has or lacks audio, once a silent track had its time to start. */
+export function useScreenAudioReason(stream: MediaStream | null) {
   // Subscribes to track mute and end events; the classification is re-read
   // on each of them.
   useStreamReadiness(stream);
   const [waited, setWaited] = useState(false);
-  const pending = describeScreenAudio(stream).reason === 'pending';
+  const pending = !!stream && describeScreenAudio(stream).reason === 'pending';
   // The wait restarts whenever the stream or the track state changes.
   useEffect(() => {
     setWaited(false);
@@ -73,7 +73,12 @@ export function ScreenAudioStatus({ stream }: { stream: MediaStream }) {
     const timer = setTimeout(() => setWaited(true), PENDING_AUDIO_MS);
     return () => clearTimeout(timer);
   }, [stream, pending]);
-  const { reason } = describeScreenAudio(stream, waited);
+  return stream ? describeScreenAudio(stream, waited).reason : 'unknown';
+}
+
+export function ScreenAudioStatus({ stream }: { stream: MediaStream }) {
+  const t = useTranslations('meet.call');
+  const reason = useScreenAudioReason(stream);
   // A muted track may start delivering, so nothing is claimed until it does.
   if (reason === 'pending') return null;
   if (reason === 'sharing') {

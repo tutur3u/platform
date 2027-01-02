@@ -1,5 +1,6 @@
 // Matches apps/mobile/lib/data/models/habit_tracker.dart
 
+import { readPlan } from '@tuturuuu/habits-core';
 import {
   asBooleanOrDefault,
   asNullableInt,
@@ -241,6 +242,12 @@ export function parseHabitTracker(raw: unknown): HabitTracker {
     archivedAt: asNullableString(obj['archived_at']),
     createdAt: asStringOrDefault(obj['created_at'], ''),
     updatedAt: asStringOrDefault(obj['updated_at'], ''),
+    ...(isRecord(obj['plan_history']) && {
+      plan: {
+        ...readPlan(asNullableNumber(obj['target_value']) ?? 0, obj),
+        exact: obj['target_operator'] === 'eq',
+      },
+    }),
   };
 }
 

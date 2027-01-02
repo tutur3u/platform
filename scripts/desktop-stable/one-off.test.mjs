@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CHECKS, LIMITS, WITHDRAWN } from './contract.mjs';
-import { fixesNow } from './fixes.mjs';
+import { APP_TREE } from './release-source.mjs';
 import { assertApproval, decide, runUntil, titleOf } from './one-off.mjs';
 
 import { assertCleanupTime } from './cleanup.mjs';
@@ -25,12 +25,12 @@ const right = {
   kind: 'one-off',
   app: 'com.tuturuuu.desktop',
   architecture: 'arm64',
-  version: '1.1.1',
-  build: '10101',
+  version: '1.1.2',
+  build: '10102',
   successor: { version: '1.1.99', build: '10199' },
   source_sha: source,
   tools_sha: tools,
-  fixes: fixesNow(),
+  app_tree: APP_TREE,
   claim_id: 'stable-110-a',
   sign: true,
   publish: false,
@@ -43,8 +43,8 @@ const envFor = (text) => ({
   RELEASE_CHANNEL: 'stable',
   RELEASE_EXPECTED_SHA: tools,
   RELEASE_SOURCE_SHA: source,
-  RELEASE_VERSION: '1.1.1',
-  RELEASE_BUILD: '10101',
+  RELEASE_VERSION: '1.1.2',
+  RELEASE_BUILD: '10102',
   RELEASE_APPROVAL_ID: sum(text),
   RELEASE_CLAIM_ID: 'stable-110-a',
   RELEASE_ONE_OFF: text,
@@ -64,7 +64,7 @@ const run = {
   run_number: 2,
   actor: { login: 'vhpx' },
   triggering_actor: { login: 'vhpx' },
-  display_title: `stable-one-off 1.1.1 10101 stable-110-a ${source}`,
+  display_title: `stable-one-off 1.1.2 10102 stable-110-a ${source}`,
   status: 'in_progress',
   conclusion: null,
 };
@@ -74,7 +74,7 @@ const failed = {
   run_number: 1,
   status: 'completed',
   conclusion: 'failure',
-  display_title: `stable-one-off 1.1.1 10101 stable-110-0 ${source}`,
+  display_title: `stable-one-off 1.1.2 10102 stable-110-0 ${source}`,
 };
 
 /** GitHub in memory. `change` edits its answers. */
@@ -126,8 +126,8 @@ test('the exact request passes in every mode', async () => {
     runs: [{ ...run, run_number: 1 }],
   });
   assert.equal(
-    titleOf({ version: '1.1.1', build: '10101', claim: 'x', source: 'y' }),
-    'stable-one-off 1.1.1 10101 x y'
+    titleOf({ version: '1.1.2', build: '10102', claim: 'x', source: 'y' }),
+    'stable-one-off 1.1.2 10102 x y'
   );
   await assert.rejects(ask('publish'), /Unknown word/u);
 });
@@ -135,10 +135,10 @@ test('the exact request passes in every mode', async () => {
 test('an approval for anything else is refused', async () => {
   const others = [
     { version: '1.1.99' },
-    { build: '10102' },
+    { build: '10103' },
     { architecture: 'x64' },
     { app: 'com.tuturuuu.desktop.nightly' },
-    { successor: { version: '1.1.1', build: '10101' } },
+    { successor: { version: '1.1.2', build: '10102' } },
     { successor: undefined },
     { source_sha: head },
     { tools_sha: head },
@@ -388,7 +388,7 @@ test('a running or successful repeat blocks a second signing', async () => {
   await ask('admit', { repeats: [failed] });
 });
 
-test('after the one withdrawn repeat, 1.1.1 can be made once more and no more', async () => {
+test('after the one withdrawn repeat, a version can be made once more and no more', async () => {
   const green = { ...failed, conclusion: 'success' };
   const withdrawn = { ...green, id: Number(WITHDRAWN.repetition) };
   await ask('admit', { repeats: [withdrawn, failed] });
@@ -398,7 +398,7 @@ test('after the one withdrawn repeat, 1.1.1 can be made once more and no more', 
       ask('admit', { repeats: [{ ...green, id }] }),
       /made already/u
     );
-  // The second 1.1.1 is there, by its signing run or by a repeat of its checks.
+  // It is there now, by its signing run or by a repeat of its checks.
   for (const second of [
     { repeats: [withdrawn], runs: [run, green] },
     { repeats: [withdrawn, green] },
@@ -459,8 +459,8 @@ test('a green run of an older version does not block this one', async () => {
 test('a green run of this version or without a clear title blocks it', async () => {
   const own = { ...run, run_number: 6 };
   const titles = [
-    `stable-one-off 1.1.1 10101 stable-111-b ${source}`,
-    `stable-recheck 1.1.1 10101 stable-111-b ${tools} ${sum('')} 5`,
+    `stable-one-off 1.1.2 10102 stable-112-b ${source}`,
+    `stable-recheck 1.1.2 10102 stable-112-b ${tools} ${sum('')} 5`,
     'stable-one-off 1.1.0',
     'stable-one-off 1.1.0.1 10100 claim',
     'Desktop Stable 1.1.0 10100 claim',

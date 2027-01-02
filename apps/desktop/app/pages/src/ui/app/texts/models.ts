@@ -23,7 +23,7 @@ export const en = {
   'aiModels.keptInFile':
     'Lumen stores keys in an unencrypted file on this Mac. Anyone who can read that file can see the keys. You can’t add keys here.',
   'aiModels.keptNever':
-    'This version of the app can’t save or change keys. A later version will let you save one.',
+    'Saving, changing and removing keys isn’t available in this version. Keys you saved earlier still work. To stop using an old key, cancel it at the service.',
   'aiModels.keptUnclear':
     'No key can be added right now, because it isn’t clear where it would be kept.',
   'aiModels.noKey': 'No key yet',
@@ -71,6 +71,8 @@ export const en = {
     'The list of your keys can’t be read, so no key is used and none can be changed.',
   'aiModels.keychain_unavailable':
     'The keychain didn’t answer. Unlock your Mac’s keychain and try again.',
+  'aiModels.keychain_missing':
+    'macOS can’t find your keychain, so nothing was changed. Any keys in it are still there.',
   'aiModels.keychain_off':
     'Lumen doesn’t use the keychain now, so nothing was changed.',
   'aiModels.key_removal_pending':
@@ -126,7 +128,7 @@ export const vi: Record<keyof typeof en, string> = {
   'aiModels.keptInFile':
     'Lumen lưu khóa trong một tệp không mã hóa trên máy Mac này. Ai đọc được tệp cũng xem được khóa. Bạn không thể thêm khóa ở đây.',
   'aiModels.keptNever':
-    'Phiên bản này của ứng dụng chưa lưu hay thay đổi được khóa. Một phiên bản sau sẽ cho bạn lưu khóa.',
+    'Phiên bản này chưa có tính năng lưu, thay đổi hoặc gỡ khóa. Các khóa bạn đã lưu trước đây vẫn dùng được. Để ngừng dùng một khóa cũ, hãy hủy khóa đó tại dịch vụ đã cấp.',
   'aiModels.keptUnclear':
     'Hiện chưa thêm được khóa, vì chưa rõ khóa sẽ được giữ ở đâu.',
   'aiModels.noKey': 'Chưa có khóa',
@@ -174,6 +176,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Không đọc được danh sách khóa của bạn, nên không khóa nào được dùng và chưa thay đổi được khóa nào.',
   'aiModels.keychain_unavailable':
     'Chuỗi khóa không trả lời. Hãy mở khóa chuỗi khóa của máy Mac rồi thử lại.',
+  'aiModels.keychain_missing':
+    'macOS không tìm thấy chuỗi khóa của bạn, nên chưa có gì thay đổi. Các khóa trong đó vẫn còn.',
   'aiModels.keychain_off':
     'Lumen hiện không dùng chuỗi khóa, nên chưa có gì thay đổi.',
   'aiModels.key_removal_pending':

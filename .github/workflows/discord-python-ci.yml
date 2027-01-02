@@ -245,9 +245,18 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      - name: Run security audit with Safety
-        run: uv tool run safety check --json
-        continue-on-error: true
+      - name: Audit the locked dependencies
+        run: |
+          set -euo pipefail
+          uv export --locked --all-groups --no-emit-project --quiet \
+            --output-file "$RUNNER_TEMP/discord-requirements.txt"
+          # An empty list would pass the audit.
+          grep -q '^modal==' "$RUNNER_TEMP/discord-requirements.txt"
+          # GHSA-rr9w-vmjp-9cg9 (medium, no fixed Pillow yet) needs ImageMath
+          # division, which neither the bot nor markitdown calls.
+          uvx pip-audit==2.10.1 --strict --disable-pip --require-hashes \
+            --requirement "$RUNNER_TEMP/discord-requirements.txt" \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   matrix-test:
     name: Multi-Version Test

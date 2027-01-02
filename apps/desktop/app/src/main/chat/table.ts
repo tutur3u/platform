@@ -40,6 +40,7 @@ import {
   type Label,
   type Model,
   modelList,
+  needsModel,
   type Models,
   openChat,
   QUESTION,
@@ -267,7 +268,10 @@ export function createChatTable(host: ChatHost): OwnTable {
       // The page names Val itself, so it has shown where the question goes.
       if (followsDefault) throw new Failed('place_changed');
       return askVal(
-        { val: host.val, runs: val, host, get, change, engineNow, readers },
+        {
+          ...{ val: host.val, runs: val, host, get, change, engineNow },
+          ...{ readers, confirm, readChat },
+        },
         call,
         input,
         chat,
@@ -276,7 +280,9 @@ export function createChatTable(host: ChatHost): OwnTable {
       );
     }
     if (input.question.length > QUESTION) throw new Failed('too_long');
-    const { models } = await readModels(call);
+    const list = await readModels(call);
+    if (needsModel(list)) throw new Failed('no_model');
+    const { models } = list;
     const selected = target
       ? models.find(
           (m) => m.provider === target.provider && m.model === target.model
@@ -312,7 +318,7 @@ export function createChatTable(host: ChatHost): OwnTable {
       now.files?.receivers.length
     ) {
       const yes = yesFor(call, now);
-      if (!agreed.has(yes)) {
+      if (call.isReported || !agreed.has(yes)) {
         const search = searchOf(now);
         await confirm(call, maySend(host.language, now));
         // Somebody may have changed something while the question was open.
@@ -612,7 +618,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     names: NAMES.map((name) => `chat.${name}`),
     afterClick: ['chat.ask', 'chat.deleteChat', 'chat.skills', 'chat.models'],
     asks: ['chat.ask', 'chat.deleteChat'],
-    async run(given, value, isCurrent, page) {
+    async run(given, value, isCurrent, page, isReported = false) {
       const name = nameOf(given);
       const lock = lockTurn();
       const no = (code: string) => ({ ok: true, value: { code } }) as const;
@@ -671,7 +677,7 @@ export function createChatTable(host: ChatHost): OwnTable {
         const signal = () => AbortSignal.timeout(LIMIT_MS);
         call = {
           ...{ page, actor, accounts, engine },
-          ...{ project, still, sent: false, signal },
+          ...{ project, still, sent: false, isReported, signal },
         };
         still();
         const answer = await run(call, name, value);

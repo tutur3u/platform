@@ -241,16 +241,16 @@ export async function refusesOthers({ origin, secret }) {
   return statuses.join() === '401,401,403';
 }
 
-export const saveKey = async (session, value) =>
+export const saveKey = async (session, value, provider = 'openai') =>
   codeOf(
-    await call(session, 'POST', 'keys/openai/slots', {
+    await call(session, 'POST', `keys/${provider}/slots`, {
       label: 'Made up',
       value,
     })
   );
 /** The engine reads the saved key from where it is kept, and says only that. */
-export const readKey = async (session) =>
-  codeOf(await call(session, 'POST', 'keys/openai/allow', {}));
+export const readKey = async (session, provider = 'openai') =>
+  codeOf(await call(session, 'POST', `keys/${provider}/allow`, {}));
 export async function keyPlace(session) {
   const { value } = await call(session, 'GET', 'keys');
   const { active, slots } =

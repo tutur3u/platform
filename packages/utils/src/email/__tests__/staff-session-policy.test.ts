@@ -11,6 +11,7 @@ const XWF_GATES = [
   'apps/track/src/lib/management-access.ts',
   'apps/web/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/inquiries/page.tsx',
   'apps/web/src/app/[locale]/games/farm/layout.tsx',
+  'apps/web/src/app/api/v1/inquiries/[id]/media-urls/route.ts',
   'apps/web/src/app/api/v1/inquiries/[id]/route.ts',
   'apps/web/src/app/api/v1/inquiries/route.ts',
   'apps/web/src/app/api/v1/workspaces/[wsId]/settings/permissions/route.ts',

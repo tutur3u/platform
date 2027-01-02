@@ -15,6 +15,7 @@ import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
 import { useStoredRoomLanguage } from '../../live-assistant/assistant-language-setting';
 import { useCallShellAudio } from '../hooks/use-call-shell-audio';
 import { useCallMediaActions } from '../hooks/call-media-actions';
+import { useScreenSharing } from '../hooks/use-screen-sharing';
 import { type GuestExit, useCallLeave } from '../hooks/use-call-leave';
 import { useMeetRoom } from '../hooks/use-meet-room';
 import { useRoomRecording } from '../hooks/use-room-recording';
@@ -55,7 +56,8 @@ import { CallHeaderControls } from './call-header-controls';
 import type { CallShellContentProps } from './call-shell-props';
 import { SidePanel } from './side-panel';
 import { roomHidesEarlierChat } from '../lib/room-chat-visibility';
-import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
+import { CallStageOverlays } from './call-stage-overlays';
+import { ScreenShareControls } from './screen-share-controls';
 import { CallAudio } from './stage-audio';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
@@ -258,6 +260,7 @@ function CallShellContent({
     t: aiT,
   });
   const mediaActions = useCallMediaActions(meetingId, leftRef);
+  const sharing = useScreenSharing(room, sharedAudio, mediaActions, left);
   if (panel === 'chat' && lastReadChatId !== newestChatId)
     setLastReadChatId(newestChatId);
   const lifecycle = selectCallLifecycle(state, joined);
@@ -464,7 +467,7 @@ function CallShellContent({
       <FollowBanner nav={nav} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="relative min-h-0 min-w-0 flex-1 p-2 sm:p-3">
-          <StageScreenAudio stream={room.screenStream} />
+          <ScreenShareControls {...sharing.controls} />
           <CallAudio remoteMedia={room.remoteMedia} audio={audio} />
           <RoomStage
             controller={stage}
@@ -626,10 +629,7 @@ function CallShellContent({
         }}
         onDrawer={setDrawer}
         sharedAudio={sharedAudio}
-        busyDevices={mediaActions.busyDevices}
-        runMediaAction={(...action) =>
-          void mediaActions.runMediaAction(...action)
-        }
+        {...sharing.dock}
         recording={recording}
         handRaised={selfHandRaised}
         participantCount={participants.length + (hasMira ? 1 : 0)}

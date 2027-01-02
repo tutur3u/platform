@@ -9,7 +9,7 @@ import {
 import { AppState } from 'react-native';
 import { HabitsFeature } from '../src/connected/habits/HabitsFeature';
 import { KeptEntries } from '../src/data/kept-entries';
-import { en, type Locale } from '../src/l10n';
+import { en, type Locale, vi } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
@@ -48,24 +48,37 @@ function twoHabits() {
   return server;
 }
 
+/** Opens the habits that are done, which wait a moment before they move. */
+const showDone = async () =>
+  fireEvent.press(
+    await screen.findByTestId('habits-completed', {}, { timeout: 5000 })
+  );
+
 test("lists habits with today's state and streak", async () => {
   const server = twoHabits();
   server.entry('water', '2026-06-10', 1500);
   server.entry('read', '2026-06-10', true);
   await render(page(server));
-  expect(await screen.findByText('1,500 of 2,000 ml today')).toBeTruthy();
-  expect(screen.getByText('No streak yet')).toBeTruthy();
-  expect(screen.getByText('Done today')).toBeTruthy();
-  expect(screen.getByText('1 day in a row')).toBeTruthy();
+  expect(await screen.findByText('1.5 / 2 L')).toBeTruthy();
+  expect(screen.getByText('1 of 2 done today')).toBeTruthy();
+  expect(screen.getByText('Next: Water')).toBeTruthy();
+  expect(screen.getByText('500 ml left')).toBeTruthy();
+  // What is done makes room for what is not.
+  expect(screen.queryByText('Reading')).toBeNull();
+  await showDone();
+  expect(screen.getByText('Done')).toBeTruthy();
+  expect(
+    await screen.findByText(/^Week: 1 of .* · 1 day in a row$/)
+  ).toBeTruthy();
 });
 
 test('says the same in Vietnamese', async () => {
   const server = twoHabits();
   server.entry('water', '2026-06-10', 1500);
   await render(page(server, 'vi'));
-  expect(await screen.findByText('Hôm nay 1.500/2.000 ml')).toBeTruthy();
-  expect(screen.getByText('Hôm nay chưa làm')).toBeTruthy();
-  expect(screen.getAllByText('Chưa có chuỗi')).toHaveLength(2);
+  expect(await screen.findByText('1,5 / 2 L')).toBeTruthy();
+  expect(screen.getByText(vi.habitDayNotDone)).toBeTruthy();
+  expect(screen.getByText('Còn 500 ml')).toBeTruthy();
 });
 
 test('opens one habit with its history', async () => {
@@ -165,7 +178,7 @@ test('logs an amount and shows it once it is saved', async () => {
   ).toBe('500');
   server.rule = null;
   await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
-  expect(await screen.findByText('500 of 2,000 ml today')).toBeTruthy();
+  expect(await screen.findByText('500 ml / 2 L')).toBeTruthy();
 });
 
 test('shows the entry from elsewhere before it is replaced', async () => {
@@ -181,15 +194,21 @@ test('shows the entry from elsewhere before it is replaced', async () => {
   await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
   expect(await screen.findByText(/From the tablet/)).toBeTruthy();
   await fireEvent.press(screen.getByTestId('habit-entry-conflict-replace'));
-  expect(await screen.findByText('71 of 3 today')).toBeTruthy();
+  await showDone();
+  expect(screen.getByText('71')).toBeTruthy();
 });
 
 test('marks a habit as done with one tap', async () => {
   const server = twoHabits();
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habit-check-read'));
-  expect(await screen.findByText('Done today')).toBeTruthy();
-  expect(screen.queryByTestId('habit-check-read')).toBeNull();
+  expect(await screen.findByLabelText('Mark Reading as not done')).toBeTruthy();
+  expect(screen.getByText('1 of 2 done today')).toBeTruthy();
+  await showDone();
+  // Another tap takes it back.
+  await fireEvent.press(screen.getByTestId('habit-check-read'));
+  expect(await screen.findByText('0 of 2 done today')).toBeTruthy();
+  expect(server.entries).toHaveLength(0);
 });
 
 test("changes and deletes only the person's own entries", async () => {
@@ -219,8 +238,9 @@ test('an entry just after midnight counts at once, with its streak', async () =>
   server.now = new Date('2026-06-10T17:30:00Z');
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habit-check-read'));
-  expect(await screen.findByText('Done today')).toBeTruthy();
-  expect(await screen.findByText('2 days in a row')).toBeTruthy();
+  await showDone();
+  expect(screen.getByText('Done')).toBeTruthy();
+  expect(await screen.findByText(/2 days in a row/)).toBeTruthy();
 
   await fireEvent.press(screen.getByTestId('habit-open-read'));
   await fireEvent.press(
@@ -298,7 +318,7 @@ test('creates a habit from a template', async () => {
   server.rule = null;
   await fireEvent.press(screen.getByTestId('habit-form-save'));
   expect(await screen.findByText('Tea')).toBeTruthy();
-  expect(screen.getByText('0 of 8 glasses today')).toBeTruthy();
+  expect(screen.getByText('0 / 8 glasses')).toBeTruthy();
 });
 
 test.each([
@@ -349,24 +369,26 @@ test('one tap adds an amount, and says what is not sent yet', async () => {
   const water = server.trackers.find(({ id }) => id === 'water');
   if (water) water.quick_add_values = [250, 500];
   await render(page(server));
-  const add = await screen.findByLabelText('Water: +250 ml');
+  const add = await screen.findByTestId('habit-add-water');
+  expect(add).toHaveProp('accessibilityLabel', 'Add 250 ml to Water');
   // A habit that is done or not done has no amounts.
-  expect(screen.queryByTestId('habit-add-read-1')).toBeNull();
+  expect(screen.queryByTestId('habit-add-read')).toBeNull();
 
   server.rule = () => {
     throw new Error('no network');
   };
   await fireEvent.press(add);
-  expect(await screen.findByText('250 of 2,000 ml today')).toBeTruthy();
+  expect(await screen.findByText('250 ml / 2 L')).toBeTruthy();
   expect(
     await screen.findByText('1 entry is saved on this phone, not sent yet')
   ).toBeTruthy();
   expect(server.entries).toHaveLength(0);
 
   server.rule = null;
-  await fireEvent.press(screen.getByLabelText('Water: +500 ml'));
-  expect(await screen.findByText('750 of 2,000 ml today')).toBeTruthy();
-  expect(screen.queryByText(/not sent yet/)).toBeNull();
+  await fireEvent(screen.getByTestId('habit-open-water'), 'longPress');
+  await fireEvent.press(screen.getByTestId('habits-amount-500'));
+  expect(await screen.findByText('750 ml / 2 L')).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText(/not sent yet/)).toBeNull());
   expect(server.entries.map(({ values }) => values.value)).toEqual([250, 500]);
 });
 
@@ -389,10 +411,48 @@ test('what waits can be shown and deleted', async () => {
   await render(page(server));
   await fireEvent.press(await screen.findByText('Show'));
   expect(screen.getByText('Jun 10, 2026 · 300 ml')).toBeTruthy();
+  // It was sent without an answer, so the server may have it.
   await fireEvent.press(screen.getByTestId('habits-drop-kept-1'));
-  await fireEvent.press(
-    within(screen.getByTestId('habits-drop-dialog')).getByText('Delete')
-  );
+  const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
+  expect(dialog().getByText('Delete it from the server too?')).toBeTruthy();
+  await fireEvent.press(dialog().getByText('Delete everywhere'));
+  // Until the server has answered there is nothing more to delete.
+  expect(
+    await screen.findByText(/^Taken back on this phone\. The server may/)
+  ).toBeTruthy();
+  expect(screen.queryByTestId('habits-drop-kept-1')).toBeNull();
+  expect(server.phone.value).not.toBeNull();
+});
+
+test('an entry sent while the question is open is asked about again', async () => {
+  const server = twoHabits();
+  const entries = new KeptEntries(server.phone).for(ME, WS);
+  await entries.add({
+    key: 'kept-1',
+    habitId: 'water',
+    content: {
+      entryDate: '2026-06-10',
+      values: { value: 300 },
+      note: null,
+      tags: [],
+    },
+    loggedAt: '2026-06-10T05:00:00.000Z',
+  });
+  await entries.stop({ key: 'kept-1', undone: false }, 'refused');
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habits-drop-kept-1'));
+  const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
+  expect(dialog().getByText(/deleted from this phone only/)).toBeTruthy();
+  const row = JSON.parse(server.phone.value ?? '');
+  row.entries[0].sent = [row.entries[0].content];
+  server.phone.value = JSON.stringify(row);
+  await fireEvent.press(dialog().getByText('Delete'));
+  expect(
+    await screen.findByText('Delete it from the server too?')
+  ).toBeTruthy();
+  expect(server.phone.value).not.toBeNull();
+  expect(server.writes).toEqual([]);
+  await fireEvent.press(dialog().getByText('Delete everywhere'));
   await waitFor(() => expect(server.phone.value).toBeNull());
 });
 
@@ -410,7 +470,7 @@ test('an entry that cannot be sent is deleted only after a question', async () =
     },
     loggedAt: '2026-06-09T05:00:00.000Z',
   });
-  await entries.stop('kept-1', 'refused');
+  await entries.stop({ key: 'kept-1', undone: false }, 'refused');
   await render(page(server));
   expect(await screen.findByText('Jun 9, 2026 · 300 ml')).toBeTruthy();
   expect(

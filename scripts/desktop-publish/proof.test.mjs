@@ -1,23 +1,23 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { sourceTest as test } from '../desktop-stable/app-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { CHECKS } from '../desktop-stable/contract.mjs';
 import { receiptFrom } from '../desktop-stable/receipt.mjs';
 import {
-  approval,
   checkOpened,
   checkPublic,
   checkSources,
   decision,
   digest,
-  exception,
   keys,
-  source,
+  source as named,
   sources,
 } from './approval.mjs';
 import { checkBuild, checkReceipt } from './proof.mjs';
 import { restore } from './state.mjs';
 
+/** The tests that need the named commit are skipped while there is none. */
+const source = named ?? 'f'.repeat(40);
 const now = Date.parse('2026-12-29T16:00:00.000Z');
 const hash = digest('sample');
 const tools = 'b'.repeat(40);
@@ -31,8 +31,8 @@ const receipt = receiptFrom({
   RELEASE_CHANNEL: 'stable',
   RELEASE_EXPECTED_SHA: tools,
   RELEASE_SOURCE_SHA: source,
-  RELEASE_VERSION: '1.1.1',
-  RELEASE_BUILD: '10101',
+  RELEASE_VERSION: '1.1.2',
+  RELEASE_BUILD: '10102',
   RELEASE_APPROVAL_ID: hash,
   RELEASE_CLAIM_ID: signing_claim,
   GITHUB_RUN_ID: run,
@@ -46,11 +46,8 @@ const receipt = receiptFrom({
 });
 const bytes = Buffer.from(JSON.stringify(receipt));
 const licence = {
-  approved_by: 'test',
-  on_behalf_of: 'Tuturuuu JSC',
-  approved_at: time,
-  version: '1.1.1',
-  build: 10101,
+  version: '1.1.2',
+  build: 10102,
   app_commit: source,
   run_id: run,
   receipt_sha256: digest(bytes),
@@ -58,22 +55,15 @@ const licence = {
   zip_sha256: hash,
   signed_engine_sha256: hash,
   notice_text_sha256:
-    '6eb5da7464951759a28385e45087b0d53dab5edbae4fc99da7bcfe5009969efc',
+    'c3b9bc12be86e96f33e788d899dc86d126de969756bdee0ef09bf0b1045f2c8f',
   source_files: sources,
-  accepted_exception: exception,
-  review: {
-    reviewer: 'tester',
-    result: 'yes',
-    time,
-    confirmation_sha256: hash,
-  },
 };
 const value = {
   mode: 'publish',
   tools,
   claim,
   latest_start: new Date(now + 1000).toISOString(),
-  previous_version: '1.1.0',
+  previous_version: '1.1.1',
   until,
   worker,
   keys,
@@ -84,9 +74,9 @@ const value = {
   signing_approval: hash,
   licence,
 };
-function read(input, overrides = {}, parse = decision) {
+function read(input, overrides = {}) {
   const text = JSON.stringify(input);
-  return parse(
+  return decision(
     text,
     {
       approval: digest(text),
@@ -99,13 +89,12 @@ function read(input, overrides = {}, parse = decision) {
     now
   );
 }
-test('approval binds the complete inventory, review and run', () => {
+test('a decision binds the complete inventory and run', () => {
   assert.deepEqual(read(value), value);
-  assert.throws(() => read(value, {}, approval));
   for (const change of [
     (v) => delete v.licence,
-    (v) => (v.licence.review.result = 'pending'),
-    (v) => (v.licence.review.time = new Date(now + 1).toISOString()),
+    (v) => (v.licence.approved_by = 'anybody'),
+    (v) => (v.source_completed_at = new Date(now + 1).toISOString()),
     (v) => v.licence.source_files.pop(),
     (v) => v.licence.source_files.push(sources[0]),
     (v) => v.licence.source_files[0].size++,
@@ -115,7 +104,6 @@ test('approval binds the complete inventory, review and run', () => {
     (v) => (v.licence.build = 10199),
     (v) => (v.licence.app_commit = tools),
     (v) => (v.licence.run_id = '124'),
-    (v) => (v.licence.accepted_exception = ''),
     (v) => (v.other = true),
   ]) {
     const copy = structuredClone(value);
@@ -130,6 +118,18 @@ test('approval binds the complete inventory, review and run', () => {
     { run: '124' },
   ])
     assert.throws(() => read(value, invalid));
+});
+test('a decision is judged by the clock of this Mac', () => {
+  const soon = new Date(Date.now() + 60_000).toISOString();
+  const later = new Date(Date.now() + 120_000).toISOString();
+  const judge = (input) => {
+    const text = JSON.stringify(input);
+    const request = { approval: digest(text), tools, claim, run };
+    return decision(text, { ...request, mode: 'publish' });
+  };
+  const open = { ...value, latest_start: soon, until: later };
+  assert.deepEqual(judge(open), open);
+  assert.throws(() => judge(value));
 });
 test('receipt reconstruction rejects a different app even with a matching receipt digest', () => {
   assert.deepEqual(checkReceipt(bytes, value), receipt.sha256);
@@ -147,7 +147,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
   const origin = {
     id: 123,
     path: '.github/workflows/desktop-stable-one-off.yaml',
-    display_title: 'stable-one-off 1.1.1 10101 ' + signing_claim + ' ' + source,
+    display_title: 'stable-one-off 1.1.2 10102 ' + signing_claim + ' ' + source,
     head_branch: 'main',
     head_repository: { full_name: 'tutur3u/platform' },
     head_sha: tools,
@@ -171,6 +171,7 @@ test('every signing and cleanup job must pass on the approved dispatch', () => {
     'From 1.0.3 to the next version',
     'From 1.1.0 to the next version',
     'From 1.1.1 to the next version',
+    'From 1.1.2 to the next version',
     'Idle update with clean',
     'Idle update with draft',
     'Idle update with answer',
@@ -226,8 +227,8 @@ test('public reads fail on unavailable, short, long or different content', async
 test('the signed engine, notices and both packages are bound', () => {
   const plan = {
     latest: {
-      version: '1.1.1',
-      build: 10101,
+      version: '1.1.2',
+      build: 10102,
       files: { image: { sha256: hash }, zip: { sha256: hash } },
     },
   };
@@ -258,7 +259,7 @@ test('rollback requires its own decision and the exact saved record', async () =
     publication_run: run,
     journal_sha256: hash,
   };
-  assert.deepEqual(read(back, { mode: 'rollback' }, approval), back);
+  assert.deepEqual(read(back, { mode: 'rollback' }), back);
   assert.throws(() => read(back));
   await assert.rejects(
     restore(Buffer.from('changed'), back, '', () => assert.fail())

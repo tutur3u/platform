@@ -144,9 +144,12 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
         `${getLaunchableApp('docs')?.productionUrl}/reference/packages/sdk`,
       ])
     );
-    const { lumen, macos, mobile_invite, windows } = copy.desktop_download;
-    // Everything longer is folded, except what to read before installing.
-    const folds = Array.from(document.querySelectorAll('details.dl-fold'));
+    const { lumen, macos, mobile_account, mobile_invite, windows } =
+      copy.desktop_download;
+    // Everything longer is folded.
+    const folds = Array.from(
+      document.querySelectorAll('[aria-labelledby=know] details.dl-fold')
+    );
     expect(folds).toHaveLength(3);
     for (const item of folds) expect(item.hasAttribute('open')).toBe(false);
     expect(folds[1]!.textContent).toContain(macos.installation);
@@ -164,7 +167,8 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
       sha256,
     ])
       expect(notes[0]!.textContent).toContain(part);
-    expect(notes[1]!.textContent).toContain(mobile_invite);
+    for (const part of [mobile_invite, mobile_account])
+      expect(notes[1]!.textContent).toContain(part);
     for (const note of notes) expect(note.closest('details')).toBeNull();
     // Each download names its own version.
     const shown = Array.from(

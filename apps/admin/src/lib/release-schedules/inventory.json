@@ -66,12 +66,17 @@
       "channel": "stable",
       "platform": "macos-arm64",
       "start": "hand",
-      "cron": null,
-      "timer": null,
+      "cron": "0 3 * * 3",
+      "timer": "desktop-stable-promotion.yaml",
       "workflow": "desktop-nightly-release.yaml",
       "evidence": "desktop-nightly-release.yaml",
       "runs": "^Release Tuturuuu from ",
       "also": [
+        {
+          "workflow": "desktop-stable-promotion.yaml",
+          "runs": "^stable-promotion ",
+          "publishes": false
+        },
         {
           "workflow": "desktop-stable-one-off.yaml",
           "runs": "^stable-one-off ",
@@ -330,7 +335,7 @@
       "lane": "admin",
       "follow": "admin",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-contacts",
@@ -390,7 +395,7 @@
       "lane": "learn",
       "follow": "learn",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-teach",
@@ -550,7 +555,7 @@
       "lane": "calendar",
       "follow": "calendar",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-mail",
@@ -570,7 +575,7 @@
       "lane": "mail",
       "follow": "mail",
       "live": null,
-      "note": "policy_held"
+      "note": null
     },
     {
       "id": "web-finance",

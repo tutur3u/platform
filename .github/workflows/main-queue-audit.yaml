@@ -85,6 +85,9 @@ jobs:
               requireProof(initial === snapshot(rows), 'Queue listing changed');
               return rows;
             }
+            async function read(path) {
+              return (await github.request('GET /repos/' + full + '/' + path)).data;
+            }
             async function commit(id) {
               requireProof(sha(id), 'Invalid commit ID');
               const { data } = await github.rest.git.getCommit({ ...repo, commit_sha: id });
@@ -146,6 +149,7 @@ jobs:
             }
 
             async function verifyVerdicts([test, types], base, head, mergedAt) {
+              const times = [];
               for (const [run, label] of [[test, 'Test'], [types, 'Types']]) {
                 const name = 'Queue verdict: ' + label;
                 // A push on the same SHA can add a skipped namesake in another suite.
@@ -167,11 +171,14 @@ jobs:
                   requireProof(job.status === 'completed' && Date.parse(job.completed_at) <= mergedAt &&
                     Date.parse(run.created_at) <= Date.parse(check.completed_at), 'Invalid landing job time');
                 }
-                await unchanged(run.path, base, head);
+                if (direct) await unchanged(run.path, base, head);
+                times.push(Date.parse(check.completed_at));
               }
+              return Math.min(...times);
             }
 
-            // A candidate cannot supply its own base attestation or verdict definition.
+            // A direct landing cannot supply its own base attestation or verdict
+            // definition. Queue groups can, with a proof by main for each change.
             async function unchanged(path, base, head) {
               const blobs = [];
               for (const revision of [base, head]) {
@@ -180,6 +187,161 @@ jobs:
                 blobs.push(data.sha);
               }
               requireProof(blobs[0] === blobs[1], 'Workflow changed in queue candidate');
+            }
+
+            // A change of these files needs a proof by main. PROTECTED in
+            // queue-workflow-rules.mjs is the same list.
+            const protectedFiles = [
+              '.github/workflows/turbo-unit-tests.yaml',
+              '.github/workflows/type-check.yaml',
+              '.github/workflows/ci-plan.yaml',
+              'scripts/ci/queue-test-proof.mjs',
+              'scripts/ci/trusted-public-receipts.js',
+              'scripts/ci/root-queue-comparison.js',
+              'scripts/ci/independent-release-ci.mjs',
+              'scripts/ci/land-main.mjs',
+              '.github/workflows/main-queue-audit.yaml',
+              '.github/workflows/queue-workflow-proof.yaml',
+              'scripts/ci/queue-workflow-gate.mjs',
+              'scripts/ci/queue-workflow-proof.mjs',
+              'scripts/ci/queue-workflow-rules.mjs',
+              'scripts/ci/queue-workflow-yaml.rb',
+            ];
+            // PRODUCT in the same file: what the checks do not execute.
+            const product =
+              /^(?:apps\/[^/]+\/(?:src|app|lib|tests?|public|messages|supabase)(?:\/|$)|(?:apps\/docs|docs|docs-internal|plans)\/.*\.mdx?$)/u;
+            // queue-workflow-gate.mjs runs the same function before landing.
+            async function workflowProof({ read, base, head, source, pull, before, stage }) {
+              const full = 'tutur3u/platform';
+              const path = '.github/workflows/queue-workflow-proof.yaml';
+              const how = head => 'let someone else read the output of this command on a clean copy of main, then start the run that it prints: ' +
+                'node scripts/ci/queue-workflow-proof.mjs ' + pull + ' ' + head + ' "<reader>"';
+              const start = 'First ' + how(source);
+              const again = 'Without a new push, ' + how(source);
+              const renew = 'Push a new commit to #' + pull + ', then ' + how('<new head commit>');
+              const rebase = 'Rebase #' + pull + ' onto main and push, then ' + how('<new head commit>');
+              const commit = id => /^[0-9a-f]{40}$/.test(id);
+              const some = files => files.slice(0, 5).join(', ') + (files.length > 5 ? ' and ' + (files.length - 5) + ' more' : '');
+
+              // GitHub cuts a listing of the whole repository short. This one opens only the
+              // folders that differ, so it is complete.
+              const folders = new Map();
+              async function open(id) {
+                if (!id) return new Map();
+                if (!folders.has(id)) {
+                  if (folders.size >= 1500) throw new Error('Too many changed folders to compare');
+                  const listing = await read('git/trees/' + id);
+                  if (listing.truncated !== false || !Array.isArray(listing.tree)) throw new Error('Incomplete file listing');
+                  folders.set(id, new Map(listing.tree.map(row => [row.path, row])));
+                }
+                return folders.get(id);
+              }
+              async function differ(left, right, wanted, parent = '') {
+                const [a, b] = await Promise.all([open(left), open(right)]);
+                const found = [];
+                const key = row => row && row.mode + ' ' + row.type + ' ' + row.sha;
+                const folder = row => row?.type === 'tree';
+                for (const name of new Set([...a.keys(), ...b.keys()])) {
+                  const sides = [a.get(name), b.get(name)];
+                  if (key(sides[0]) === key(sides[1]) || !wanted(parent + name)) continue;
+                  if (sides.some(folder))
+                    found.push(...await differ(...sides.map(row => folder(row) ? row.sha : ''), wanted, parent + name + '/'));
+                  if (sides.some(row => row && !folder(row))) found.push(parent + name);
+                }
+                return found;
+              }
+              // These files and the folders above them.
+              function within(files) {
+                const all = new Set(files);
+                for (const file of files)
+                  for (let at = file.indexOf('/'); at > 0; at = file.indexOf('/', at + 1)) all.add(file.slice(0, at));
+                return path => all.has(path);
+              }
+
+              const edited = new Set(await differ(base, head, within(protectedFiles)));
+              const changed = protectedFiles.filter(file => edited.has(file));
+              if (!changed.length) return undefined;
+              function must(ok, reason, advice, wait = false) {
+                if (ok) return;
+                throw Object.assign(new Error('Workflow changed in queue candidate: ' + changed.join(', ') +
+                  '. Only main can check such a change, and ' + reason + '. ' + advice), { wait });
+              }
+
+              // A proof is valid for 30 days. Before landing the limits are narrower, so that
+              // nothing expires between both checks. Every page must agree on the total.
+              const [days, limit] = stage === 'landed' ? [30, 500] : [29, 400];
+              const oldest = before - days * 86_400_000;
+              const since = new Date(oldest).toISOString().slice(0, 19) + 'Z';
+              const rows = [];
+              for (let page = 1, total = 1; rows.length < total; page++) {
+                const listing = await read('actions/workflows/queue-workflow-proof.yaml/runs?event=workflow_dispatch&branch=main&created=' +
+                  encodeURIComponent('>=' + since) + '&per_page=100&page=' + page);
+                const batch = listing.workflow_runs;
+                must(Array.isArray(batch) && listing.total_count <= limit && (page === 1 || listing.total_count === total) &&
+                  batch.length === Math.min(100, listing.total_count - rows.length), 'the list of proofs is incomplete', 'Try again');
+                total = listing.total_count;
+                rows.push(...batch);
+              }
+              const title = 'Queue workflow proof: #' + pull + ' ' + source;
+              const runs = rows.filter(run => run.display_title === title && !(Date.parse(run.created_at) > before));
+              must(runs.length > 0, 'its proof is missing', start, true);
+              // A new run on a later main replaces the ones before. Only the newest counts.
+              const run = runs.reduce((a, b) => b.id > a.id ? b : a);
+              must(runs.filter(other => other.head_sha === run.head_sha).length === 1,
+                'there is more than one proof for this commit on the same main', renew);
+              // The name of a run is free text. Its file, ID and commit are not.
+              const definition = await read('actions/workflows/queue-workflow-proof.yaml');
+              const writer = actor => actor?.id === 81307469 && actor.type === 'User';
+              must(definition.path === path && Number.isSafeInteger(definition.id) && run.workflow_id === definition.id &&
+                run.path === path && run.event === 'workflow_dispatch' && run.head_branch === 'main' &&
+                run.repository?.full_name === full && run.head_repository?.full_name === full &&
+                writer(run.actor) && writer(run.triggering_actor) && run.run_attempt === 1 &&
+                Number.isSafeInteger(run.id) && Number.isSafeInteger(run.check_suite_id) &&
+                commit(run.head_sha), 'the proof has the wrong origin', renew);
+              const { status } = await read('compare/' + run.head_sha + '...main?per_page=1');
+              must(['ahead', 'identical'].includes(status), 'the proof ran on a commit outside main', renew);
+              must(run.status === 'completed', 'its proof is still running', 'Wait for run ' + run.id, true);
+              must(run.conclusion === 'success', 'its proof failed', 'Read run ' + run.id + '. ' + renew);
+              must(Date.parse(run.created_at) >= oldest && Date.parse(run.created_at) <= Date.parse(run.updated_at) &&
+                Date.parse(run.updated_at) <= before, 'its proof is too old or too late', again);
+              const { jobs, total_count } = await read('actions/runs/' + run.id + '/attempts/1/jobs?per_page=100');
+              const [job] = jobs;
+              const steps = job?.steps?.filter(step => step.name === 'Compare the pull request with main') ?? [];
+              must(total_count === 1 && jobs.length === 1 && job.name === 'Check the changed queue files' &&
+                job.run_id === run.id && job.run_attempt === 1 && job.head_sha === run.head_sha && job.conclusion === 'success' &&
+                steps.length === 1 && steps[0].conclusion === 'success', 'its proof did not finish the comparison', renew);
+
+              const check = await read('check-runs/' + String(job.check_run_url).split('/').at(-1));
+              must(Number.isSafeInteger(check.id) && job.check_run_url === 'https://api.github.com/repos/' + full + '/check-runs/' + check.id &&
+                check.app?.id === 15368 && check.name === job.name && check.head_sha === run.head_sha &&
+                check.check_suite?.id === run.check_suite_id && check.status === 'completed' && check.conclusion === 'success' &&
+                Date.parse(check.completed_at) <= before, 'the check of its proof has the wrong origin, result or time', renew);
+
+              // The reader saw every file that `source` changes. What lands must be exactly
+              // that: the same contents, and no other file.
+              const { merge_base_commit } = await read('compare/' + run.head_sha + '...' + source + '?per_page=1');
+              must(commit(merge_base_commit?.sha), 'GitHub does not show where #' + pull + ' started', 'Try again');
+              const listed = await differ(merge_base_commit.sha, source, () => true);
+              const other = await differ(source, head, within(listed));
+              must(!other.length, 'its proof covers other contents of ' + some(other), rebase);
+              const seen = new Set(listed);
+              const extra = (await differ(base, head, () => true)).filter(file => !seen.has(file));
+              must(!extra.length, 'its proof does not cover ' + some(extra), rebase);
+              // And it lands on a main that executes the same files as in the proof.
+              const moved = stage === 'pull' ? [] : await differ(run.head_sha, base, file => !product.test(file));
+              must(!moved.length, 'main has changed ' + some(moved) + ' since the proof', again);
+              return { run, job, changed };
+            }
+            async function prove(group, before) {
+              const proofs = [];
+              for (const { pr, landed } of group) {
+                const proof = await workflowProof({
+                  read, base: landed.parents[0].sha, head: landed.sha,
+                  source: pr.head.sha, pull: pr.number, before, stage: 'landed'
+                });
+                if (proof) proofs.push(proof.run.id);
+              }
+              return proofs;
             }
 
             const workflows = ['turbo-unit-tests.yaml', 'type-check.yaml'];
@@ -288,7 +450,9 @@ jobs:
               requireProof(group.every(({ pr }) => runs.every(run =>
                 Date.parse(run.created_at) >= Date.parse(pr.created_at))), 'Queue run predates PR');
 
-              await verifyVerdicts(runs, base, head, mergedAt);
+              // The gate ran before the first verdict. Later proofs do not count.
+              const judgedAt = await verifyVerdicts(runs, base, head, mergedAt);
+              const proofs = await prove(group, judgedAt);
               const tested = await commit(head);
               let cursor = tested;
               for (let i = group.length - 1; i >= 0; i--) {
@@ -301,7 +465,7 @@ jobs:
                 else cursor = await commit(parent);
               }
               reports.push(JSON.stringify({ before: base, after: landed.sha, prs: group.map(({ pr }) => pr.number),
-                head, runs: runs.map(r => r.id), landed: landed.tree.sha, tested: tested.tree.sha }));
+                head, runs: runs.map(r => r.id), proofs, landed: landed.tree.sha, tested: tested.tree.sha }));
             }
 
             // Verdicts can precede workflow completion. Share one deadline across all groups.

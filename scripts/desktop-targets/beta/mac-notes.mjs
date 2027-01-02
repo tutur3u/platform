@@ -1,7 +1,12 @@
-// "What's new" is written for the Mac app. These notes are about its channels,
-// its move to another folder and its way back to 1.0, so they help nobody on
-// Windows or Linux. Choose by id: words alone would also take harmless notes.
-export const MAC_ONLY = ['v111-switch-in-place', 'v110-go-back'];
+// "What's new" is written for the Mac app. These notes are about its way back
+// to 1.0, and about sharing a screen and App Lock, which the app starts on a Mac
+// only. Choose by id: words alone would also take harmless notes.
+export const MAC_ONLY = [
+  'v110-go-back',
+  'meet-share-screen',
+  'lock-after-a-day',
+  'app-lock-page',
+];
 
 const MAC_STEPS =
   /\b(?:Mac|macOS|Finder|Dock|Keychain|Touch ID|Applications|System Settings|Launchpad|Spotlight)\b|⌘|thư mục Ứng dụng|Cài đặt hệ thống/u;

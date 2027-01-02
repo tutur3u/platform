@@ -22,6 +22,8 @@ import { entryChangeProblem, habitReadProblem } from './habitMessages';
 
 export interface HabitEntryPageProps {
   readonly form: HabitEntryController;
+  /** The day a new entry starts with. Null means today. */
+  readonly day?: string | null;
   readonly scopeKey: string;
   /** True where other people see the entries. */
   readonly shared: boolean;
@@ -37,6 +39,7 @@ export interface HabitEntryPageProps {
 /** Logs or changes one entry of a habit. */
 export function HabitEntryPage({
   form,
+  day = null,
   scopeKey,
   shared: inShared,
   clock,
@@ -73,6 +76,8 @@ export function HabitEntryPage({
     setReplacing(true);
     try {
       const outcome = await watch(form.replaceTheirs());
+      // The server changed since, so there is another question to answer.
+      if (outcome === 'conflict') return;
       // A kept entry stays in the list until it went through.
       if (outcome === 'saved' || outcome === 'kept' || form.resumes) onClose();
     } catch {
@@ -91,7 +96,10 @@ export function HabitEntryPage({
     status: screenStatus(
       load,
       // Neither comes from a habit that cannot be shown.
-      detail || failure === 'dayTaken' || failure === 'notKept'
+      detail ||
+        failure === 'dayTaken' ||
+        failure === 'entryChanged' ||
+        failure === 'notKept'
         ? null
         : failure,
       detail !== null
@@ -126,7 +134,7 @@ export function HabitEntryPage({
               ? (blocks as readonly HabitExerciseBlock[] as never)
               : undefined
           }
-          initialEntryDate={entry?.entryDate}
+          initialEntryDate={entry?.entryDate ?? day}
           initialNote={entry?.note ?? ''}
           initialTags={entry?.tags.join(', ') ?? ''}
           preservedValues={entry?.values}
@@ -148,6 +156,7 @@ export function HabitEntryPage({
           {...shared}
           tracker={tracker}
           initialEntry={entry}
+          initialDate={day}
           currentPeriodTotal={total}
           latestValue={detail?.currentMember?.latestValue}
           latestOccurredAt={detail?.currentMember?.latestOccurredAt}
@@ -162,17 +171,25 @@ export function HabitEntryPage({
         title={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedTitle
-            : m.taskConflictTitle
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingTitle
+              : m.taskConflictTitle
         }
         description={
           conflict?.kind === 'maybe'
             ? m.habitsMaybeLoggedBody
-            : m.habitsEntryChangedBody
+            : conflict?.kind === 'missing'
+              ? m.habitsMissingBody
+              : m.habitsEntryChangedBody
         }
-        confirmLabel={m.taskConflictReplace}
+        confirmLabel={
+          conflict?.kind === 'missing'
+            ? m.habitsMissingAdd
+            : m.taskConflictReplace
+        }
         confirmTestID="habit-entry-conflict-replace"
         cancelLabel={m.taskDetailKeepEditing}
-        destructive
+        destructive={conflict?.kind !== 'missing'}
         confirmLoading={replacing}
         onConfirm={() => void replace()}
         onCancel={form.resumes ? onClose : form.keepEditing}
@@ -188,6 +205,13 @@ export function HabitEntryPage({
               .filter(Boolean)
               .join('\n')}
           </Text>
+        ) : null}
+        {conflict && failure === 'notKept' ? (
+          <Banner
+            tone="warning"
+            title={m.habitsEntryOnlyHere}
+            testID="habit-entry-not-kept"
+          />
         ) : null}
       </Dialog>
     </>

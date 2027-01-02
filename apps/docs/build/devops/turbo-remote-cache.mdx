@@ -373,9 +373,11 @@ that has already started keeps the value it began with.
 After the verdict `turbo-watch-type-check-stop`, `stop-shared-cache` asks the
 Worker to end all [reads by machines](#limits-and-stops-for-machines). It does
 not need `TURBO_CACHE_WRITER`, because stored results outlive a disabled writer.
-It tries three times. If the Worker never answers, the run shows the error
-"Machines not stopped": switch the Worker off by hand. New results stay held
-back while the stop artifact exists.
+It tries three times. If the Worker never answers, the run on main fails with the
+error "Machines not stopped". Switch the Worker off by hand before you re-run
+anything: a re-run does not send the stop again and can turn the run green. A
+Worker that is off records no stop, so each further contradiction fails its run
+too. New results stay held back while the stop artifact exists.
 
 ### Type Check comparison
 

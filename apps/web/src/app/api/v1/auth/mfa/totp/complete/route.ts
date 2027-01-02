@@ -26,6 +26,7 @@ import {
   guardAccountMutation,
 } from '@/legacy-api-routes/v1/auth/accounts/cors';
 import { isDesktopAccountAction } from '@/lib/auth/desktop-account-action';
+import { verifyTotpFactors } from './verify-factors';
 
 const bodySchema = z.strictObject({ code: z.string().regex(/^\d{6}$/u) });
 
@@ -96,34 +97,21 @@ export async function POST(request: Request) {
     const accountLimit = await reserveMFAVerifySubjectAttempt(subject);
     if (!accountLimit.allowed) return tooMany(accountLimit.retryAfter);
 
-    let accessToken: string | null = null;
-    let isLimited = false;
-    for (const factorId of factorIds) {
-      const { data, error } = await supabase.auth.mfa.challengeAndVerify({
-        factorId,
-        code: parsed.data.code,
-      });
-      if (!error) {
-        accessToken = data.access_token;
-        break;
-      }
-      // Too many tries with this one. The code may belong to another one.
-      if (error.status === 429) {
-        isLimited = true;
-        continue;
-      }
-      // The provider didn't look at the code, so this says nothing about it.
-      if (isRetryableAuthError(error)) return unavailable();
-    }
-    if (!accessToken) {
+    const verification = await verifyTotpFactors(
+      supabase.auth.mfa,
+      factorIds,
+      parsed.data.code
+    );
+    if (verification.status === 'unavailable') return unavailable();
+    const token = verification.accessToken;
+    if (!token) {
       await recordMFAVerifyFailure(ipAddress);
-      return isLimited ? tooMany() : refused();
+      return verification.isLimited ? tooMany() : refused();
     }
     await clearMFAVerifyFailures(ipAddress);
     await clearMFAVerifySubjectFailures(subject);
 
     // The account's rule decides, on the session that this step produced.
-    const token = accessToken;
     const admin = (await createAdminClient({
       noCookie: true,
     })) as TypedSupabaseClient;

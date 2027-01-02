@@ -152,6 +152,8 @@ export async function aModelsApp(t: TestContext) {
     /** Where keys go, for each time somebody looks. The last one stays. */
     places: ['keychain'] as (KeyPlace | null)[],
     looks: 0,
+    /** What macOS says of the keychain, each time. The last one stays. */
+    keychains: [true],
     typed: { key: KEY } as TypedKey | null,
     during: () => {},
     /** Ends when the window for a key may close. */
@@ -182,6 +184,9 @@ export async function aModelsApp(t: TestContext) {
       now.looks += 1;
       return now.places[at] ?? null;
     },
+    hasKeychain: async () =>
+      (now.keychains.length > 1 ? now.keychains.shift() : now.keychains[0]) ??
+      false,
     async askKey(question, until) {
       now.windows.push(question);
       now.until = until;

@@ -50,6 +50,7 @@ const extraInputs = {
   ],
   'apps/inventory': aliases,
   'apps/mobile-react-native': [
+    'apps/desktop/app/src/shared/apps/logos.ts',
     'packages/ui/package.json',
     'packages/ui/src/sorbet-tokens.json',
   ],

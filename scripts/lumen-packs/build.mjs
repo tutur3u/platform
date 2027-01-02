@@ -51,6 +51,7 @@ export const workers = {
   ]),
   nightly: config(nightly, 'NIGHTLY', nightly, [
     'nightly.worker.mjs',
+    'publication-state.mjs',
     'nightly.mjs',
     'downloads.mjs',
     'files.mjs',

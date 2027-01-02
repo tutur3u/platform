@@ -21,7 +21,6 @@ export function TopBar({
 }) {
   const theme = useTheme();
   const m = getMessages(locale);
-  const name = workspace && workspaceLabel(workspace, locale);
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
@@ -34,42 +33,11 @@ export function TopBar({
         },
       ]}
     >
-      <Pressable
-        testID="switchWorkspace"
-        accessibilityRole="button"
-        accessibilityLabel={
-          name
-            ? `${m.connectedSwitchWorkspace}, ${name}`
-            : m.connectedSwitchWorkspace
-        }
+      <WorkspaceButton
+        workspace={workspace}
+        locale={locale}
         onPress={onSwitchWorkspace}
-        style={({ pressed }) => [
-          styles.workspace,
-          {
-            minHeight: theme.mobile.touchTarget,
-            gap: theme.space['2'],
-            opacity: pressed ? 0.7 : 1,
-          },
-        ]}
-      >
-        {workspace && name ? (
-          <Avatar
-            name={name}
-            uri={workspace.avatarUrl}
-            initials={workspaceInitials(name)}
-            size={24}
-          />
-        ) : null}
-        <Text variant="ui-sm" numberOfLines={1} style={styles.name}>
-          {name ?? m.settingsWorkspaceSectionTitle}
-        </Text>
-        <Ionicons
-          name="chevron-down"
-          size={16}
-          color={theme.colors.mutedForeground}
-          accessible={false}
-        />
-      </Pressable>
+      />
       <IconButton
         testID="openAccount"
         icon="person-circle-outline"
@@ -78,6 +46,59 @@ export function TopBar({
         onPress={onOpenAccount}
       />
     </SafeAreaView>
+  );
+}
+
+/** Names the workspace on the screen and leads to the others. */
+export function WorkspaceButton({
+  workspace,
+  locale,
+  onPress,
+}: {
+  readonly workspace: Workspace | null;
+  readonly locale: Locale;
+  readonly onPress: () => void;
+}) {
+  const theme = useTheme();
+  const m = getMessages(locale);
+  const name = workspace && workspaceLabel(workspace, locale);
+  return (
+    <Pressable
+      testID="switchWorkspace"
+      accessibilityRole="button"
+      accessibilityLabel={
+        name
+          ? `${m.connectedSwitchWorkspace}, ${name}`
+          : m.connectedSwitchWorkspace
+      }
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.workspace,
+        {
+          minHeight: theme.mobile.touchTarget,
+          gap: theme.space['2'],
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      {workspace && name ? (
+        <Avatar
+          name={name}
+          uri={workspace.avatarUrl}
+          initials={workspaceInitials(name)}
+          size={24}
+        />
+      ) : null}
+      <Text variant="ui-sm" numberOfLines={1} style={styles.name}>
+        {name ?? m.settingsWorkspaceSectionTitle}
+      </Text>
+      <Ionicons
+        name="chevron-down"
+        size={16}
+        color={theme.colors.mutedForeground}
+        accessible={false}
+      />
+    </Pressable>
   );
 }
 

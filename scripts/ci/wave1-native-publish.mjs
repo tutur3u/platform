@@ -22,7 +22,10 @@ import {
   settingsExpectation,
 } from './wave1-native-emitted-observability.mjs';
 import { profileFor, profiles } from './wave1-native-profile.mjs';
-import { waitForScriptObservability } from './wave1-native-script-settings.mjs';
+import {
+  assertLiveObservabilityBeforeDeploy,
+  waitForScriptObservability,
+} from './wave1-native-script-settings.mjs';
 import {
   NativeUploadError,
   productionFailureMessage,
@@ -378,6 +381,16 @@ export async function main({
     ghToken,
     accountId: p.accountId,
   });
+  const cfBase = `https://api.cloudflare.com/client/v4/accounts/${p.accountId}/workers/scripts/${p.name}`;
+  if (expectedObservability?.redact_query_string === true) {
+    const settings = await request(`${cfBase}/script-settings`, cfToken);
+    assert.ok(settings.success, 'Cloudflare script settings unavailable');
+    assertLiveObservabilityBeforeDeploy({
+      worker: p.name,
+      expected: expectedObservability,
+      settings: settings.result,
+    });
+  }
   const ledger = await attemptLedger({
     request,
     base: `https://api.cloudflare.com/client/v4/accounts/${p.accountId}`,
@@ -396,7 +409,6 @@ export async function main({
       admission: admitted,
     },
   });
-  const cfBase = `https://api.cloudflare.com/client/v4/accounts/${p.accountId}/workers/scripts/${p.name}`;
   const deployments = await request(`${cfBase}/deployments`, cfToken);
   assert.equal(deployments.success, true);
   const observedRollback = requireRollback(deployments.result.deployments);

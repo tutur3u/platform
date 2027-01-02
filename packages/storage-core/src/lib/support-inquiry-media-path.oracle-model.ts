@@ -297,7 +297,7 @@ export function predictSupportInquiryOutcome(
       allowedSetSize,
     };
   }
-  if (testCase.requesterKind !== 'creator') {
+  if (testCase.requesterKind === 'other_user') {
     return {
       decisionVerdict: 'denied:forbidden_requester',
       storagePath: null,
@@ -460,9 +460,21 @@ export const SI_CONSTRUCTED_HISTORIES: readonly SupportInquiryConstructedHistory
     }),
     c('null_creator_denied', { ownerKind: 'none' }),
     c('other_user_denied', { requesterKind: 'other_user' }),
-    c('staff_non_creator_denied', {
+    c('staff_non_creator_allowed', {
       requesterKind: 'staff',
       pathForm: 'bare_legacy_name',
+    }),
+    c('staff_unlisted_path_denied', {
+      requesterKind: 'staff',
+      pathForm: 'unlisted_own_new',
+    }),
+    c('staff_foreign_user_prefix_denied', {
+      requesterKind: 'staff',
+      pathForm: 'foreign_user_prefix',
+    }),
+    c('staff_null_creator_denied', {
+      requesterKind: 'staff',
+      ownerKind: 'none',
     }),
     c('anon_denied', { requesterKind: 'anon' }),
     c('invalid_inquiry_id_denied', { inquiryIdKind: 'invalid' }),

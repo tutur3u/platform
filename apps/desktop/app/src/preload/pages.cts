@@ -149,6 +149,58 @@ if (process.isMainFrame) {
     },
     true
   );
+  // VoiceOver's press is also one that no script can make: a trusted `mousedown`
+  // with no click count, and at once the click of the same control. So it can
+  // start more. `reported.ts` says what.
+  const CONTROL = [
+    ...['button', 'a[href]', 'summary', 'label', 'input', 'select'],
+    ...['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio']
+      .concat(['option', 'tab', 'switch', 'checkbox', 'radio'])
+      .map((role) => `[role="${role}"]`),
+  ].join();
+  const PRESS_MS = 100;
+  let pressed: { on: EventTarget | undefined; at: number } | null = null;
+  const isMeant = (event: Event) =>
+    event.isTrusted && navigator.userActivation.isActive;
+  const canPress = (on: EventTarget | undefined) => {
+    const control = on instanceof Element ? on.closest(CONTROL) : null;
+    return (
+      control?.isConnected === true &&
+      control.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true,
+      }) &&
+      !control.matches(':disabled') &&
+      !control.closest('[aria-disabled="true"], [inert]')
+    );
+  };
+  addEventListener(
+    'mousedown',
+    (event) => {
+      pressed =
+        isMeant(event) && event.detail === 0
+          ? { on: event.composedPath()[0], at: event.timeStamp }
+          : null;
+    },
+    true
+  );
+  addEventListener(
+    'click',
+    (event) => {
+      const last = pressed;
+      pressed = null;
+      const on = event.composedPath()[0];
+      if (
+        last?.on !== undefined &&
+        last.on === on &&
+        isMeant(event) &&
+        event.timeStamp - last.at <= PRESS_MS &&
+        canPress(on)
+      )
+        ipcRenderer.send('pages:pressed');
+    },
+    true
+  );
   contextBridge.exposeInMainWorld('tuturuuu', {
     call: (name: unknown, value: unknown) =>
       ipcRenderer.invoke('pages:own', name, value),

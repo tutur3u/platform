@@ -25,7 +25,7 @@ import {
   compareRecordings,
   describeUnchanged,
 } from '../compare.mjs';
-import { ENTRIES, NOTICE } from '../expected.mjs';
+import { ENTRIES } from '../expected.mjs';
 import { findChanged, findMissing, makeSignedIn } from './signed-in.mjs';
 import { Simulator } from './simulator.mjs';
 
@@ -191,11 +191,10 @@ const showEntries = (name) =>
     ['expectText', title],
     ['save', `${name}-${product}`],
   ]);
-const showNotice = (name) => [
+const showSignIn = (name) => [
   ['launch'],
-  ['expectId', 'keptDataNotice'],
-  ...NOTICE.map((text) => ['expectText', text]),
   ['expectId', 'emailField'],
+  ['absentId', 'keptDataNotice'],
   // Signing out is offered only to a person who is signed in.
   ['absentId', 'openAccount'],
   ['wait', '5'],
@@ -318,16 +317,13 @@ async function main() {
 
   info = install('React Native', 'react-native', info);
   compare(before, await recordAs('2-installed'), 'after-the-update');
-  await follow('react-native-first-start', showNotice('react-native-first'), {
+  await follow('react-native-first-start', showSignIn('react-native-first'), {
     once: true,
   });
   compare(before, await recordAs('3-started'), 'after-first-start');
-  await follow('react-native-second-start', showNotice('react-native-second'));
+  await follow('react-native-second-start', showSignIn('react-native-second'));
   compare(before, await recordAs('4-restarted'), 'after-a-restart');
-  check(
-    true,
-    `React Native shows the notice on both starts: ${NOTICE.join('; ')}`
-  );
+  check(true, 'Both starts reach sign-in without an uninstall warning');
 
   for (const name of [GUEST_FILE, CHANGES_FILE]) {
     await proveCheckFails(before, name);

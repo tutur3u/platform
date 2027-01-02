@@ -261,7 +261,10 @@ it.each([
       if (name) nameOf.set(name, file.url);
     }
     const shown = Array.from(document.querySelectorAll('.dl-sum'), (sum) => {
-      let title = sum.previousElementSibling!;
+      // A file with a warning has its checksum in a fold of that warning.
+      let title =
+        sum.closest('.dl-group')?.querySelector('h3') ??
+        sum.previousElementSibling!;
       while (title.tagName !== 'H3') title = title.previousElementSibling!;
       // An app without a row has its link right below.
       const link = sum.nextElementSibling?.querySelector('a[href]');

@@ -8,7 +8,7 @@ import { matchesGlob } from 'node:path';
 import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
-import { checkOwnerSwitches } from './owner-switches.mjs';
+import { checkOwnerSwitches, requireDelivery } from './owner-switches.mjs';
 import {
   countOfDay,
   publicationHistory,
@@ -20,7 +20,7 @@ export { countOfDay } from './ci-history.mjs';
 
 const repository = 'tutur3u/platform';
 
-async function get(path) {
+export async function get(path) {
   const url = `https://api.github.com/repos/${repository}/${path}`;
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${process.env.GH_TOKEN}` },
@@ -352,7 +352,6 @@ export async function admit(
   if (
     clock &&
     (env.CANARY_CLOCK_ENABLED !== 'true' ||
-      env.CANARY_OWNER_ENABLED !== 'true' ||
       env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
       env.GITHUB_RUN_ATTEMPT !== '1' ||
       env.CANARY_EXPECTED_SHA !== env.GITHUB_SHA ||
@@ -412,6 +411,9 @@ export async function recheckSource(env, read = get, now = Date.now()) {
     await greenSource(read, source, true);
     await verifyProgression(env, read);
   }
+  // Last, so that the next step signs or publishes on a fresh answer. A stop
+  // here skips the publishing step, which leaves no uncertain delivery behind.
+  if (env.GITHUB_JOB === 'canary-approval') await requireDelivery(read);
 }
 
 class RequestBudgetExceeded extends Error {}

@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { profiles } from './wave1-native-profile.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { observabilityFor, profiles } from './wave1-native-profile.mjs';
 
 /** Build Output declares camelCase; script-settings reads back snake_case. */
-function fromBuildOutput(observability) {
+function fromBuildOutput(observability, requestLogPolicy) {
   if (observability == null) return null;
   return {
     enabled: observability.enabled,
     head_sampling_rate: observability.headSamplingRate,
+    ...(requestLogPolicy && {
+      redact_query_string: observability.redactQueryString,
+      logs: {
+        enabled: observability.logs?.enabled,
+        head_sampling_rate: observability.logs?.headSamplingRate,
+        invocation_logs: observability.logs?.invocationLogs,
+      },
+      traces: { enabled: observability.traces?.enabled },
+    }),
   };
 }
 
@@ -52,20 +62,34 @@ export async function settingsExpectation({
   worker,
   readWorkerConfig = readEmittedWorkerConfig,
 }) {
+  const workerConfig = await readWorkerConfig({
+    app,
+    appRoot,
+    environment,
+    sha,
+  });
+  const declared = profiles.apps[app]?.observability
+    ? observabilityFor(app)
+    : undefined;
   const emitted = fromBuildOutput(
-    (await readWorkerConfig({ app, appRoot, environment, sha }))?.observability
+    workerConfig?.observability,
+    declared?.redact_query_string !== undefined
   );
-  const declared = profiles.apps[app]?.observability;
   if (
     declared &&
     (emitted?.enabled !== declared.enabled ||
-      emitted?.head_sampling_rate !== declared.head_sampling_rate)
+      emitted?.head_sampling_rate !== declared.head_sampling_rate ||
+      (declared.redact_query_string !== undefined &&
+        !isDeepStrictEqual(emitted, declared)))
   )
     throw new ObservabilityConfigError(
       `${worker} Build Output observability differs from the app profile ` +
         `(profile enabled=${declared.enabled}, head_sampling_rate=${declared.head_sampling_rate}; ` +
         `emitted ${emitted ? `enabled=${emitted.enabled}, head_sampling_rate=${emitted.head_sampling_rate}` : 'none'}). ` +
-        'Nothing was deployed; fix the emitter or the profile.'
+        'Nothing was deployed; fix the emitter or the profile.' +
+        (declared.redact_query_string !== undefined
+          ? ' Check invocation logs, query redaction and traces if the sampling matches.'
+          : '')
     );
   return emitted;
 }

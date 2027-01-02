@@ -22,10 +22,10 @@ const latest = 'current/latest.json';
 const feed = 'native/releases.json';
 const legacy = 'current/releases.json';
 const invent = (text, size) => Buffer.from(text.padEnd(size - 1) + '\n');
-const previous = invent('{"version":"1.1.0"}', 436);
+const previous = invent('{"version":"1.1.1"}', 436);
 const previousFeed = invent(
   JSON.stringify(
-    updateFeed('1.1.0', '2026-12-28T05:00:00.000Z', {
+    updateFeed('1.1.1', '2026-12-28T05:00:00.000Z', {
       sha256: '0'.repeat(64),
       size: 7,
     })
@@ -121,7 +121,7 @@ function bucket() {
   return { objects, changes, call };
 }
 
-async function setup(t, version = '1.1.1', build = '10101') {
+async function setup(t, version = '1.1.2', build = '10102') {
   const root = await mkdtemp(join(tmpdir(), 'desktop-rollback-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, 'release');
@@ -150,7 +150,7 @@ async function setup(t, version = '1.1.1', build = '10101') {
   return { ...store, run, plan, receipt: `${folder}.rollback` };
 }
 
-test('the real pins of 1.1.0 reject invented bytes of the same size', async () => {
+test('the real pins of 1.1.1 reject invented bytes of the same size', async () => {
   assert.equal(previous.length, PREVIOUS.latest.size);
   assert.equal(previousFeed.length, PREVIOUS.feed.size);
   for (const name of ['latest', 'feed'])
@@ -162,8 +162,8 @@ test('the real pins of 1.1.0 reject invented bytes of the same size', async () =
 
 test('private checks and altered plans cannot enter any step', async (t) => {
   for (const [version, build] of [
-    ['1.1.99', '10101'],
-    ['1.1.1', '10199'],
+    ['1.1.99', '10102'],
+    ['1.1.2', '10199'],
   ]) {
     const { plan } = await setup(t, version, build);
     await assert.rejects(plan(), /private check/u);
@@ -197,16 +197,16 @@ test('publish and restore exact bytes across separate plans', async (t) => {
     JSON.parse(objects.get(latest).bytes),
     (await plan()).latest
   );
-  // Version 1.1.0 finds the release in the list, and the release finds nothing.
+  // Version 1.1.1 finds the release in the list, and the release finds nothing.
   const offered = readRelease(objects.get(feed).bytes.toString());
-  assert.equal(offered.version, '1.1.1');
-  assert.equal(isNewer(offered.version, '1.1.0'), true);
-  assert.equal(isNewer(offered.version, '1.1.1'), false);
+  assert.equal(offered.version, '1.1.2');
+  assert.equal(isNewer(offered.version, '1.1.1'), true);
+  assert.equal(isNewer(offered.version, '1.1.2'), false);
   await run('rollback');
   assert.deepEqual(objects.get(feed).bytes, previousFeed);
   const list = readRelease(objects.get(feed).bytes.toString());
-  assert.equal(list.version, '1.1.0');
-  for (const version of ['1.1.0', '1.1.1'])
+  assert.equal(list.version, '1.1.1');
+  for (const version of ['1.1.1', '1.1.2'])
     assert.equal(isNewer(list.version, version), false);
   assert.deepEqual(await run('rollback'), []);
   assert.deepEqual(changes, [
@@ -403,7 +403,7 @@ test('corrupt backup or a legacy feed blocks restoration', async (t) => {
   assert.equal(changes.length, 4);
 });
 
-test('a fresh decision may count only unchanged fixed files and the list of 1.1.0', async (t) => {
+test('a fresh decision may count only unchanged fixed files and the list of 1.1.1', async (t) => {
   const { objects, changes, plan, call, run } = await setup(t);
   const selected = await plan();
   const [image, zip] = selected.items;
@@ -443,7 +443,7 @@ test('an independent restore consumes the saved record and compares the public l
     {
       worker,
       keys: await inventory(selected, call),
-      previous_version: '1.1.0',
+      previous_version: '1.1.1',
     },
     '123',
     publicRead

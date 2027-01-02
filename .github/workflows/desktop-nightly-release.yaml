@@ -644,6 +644,7 @@ jobs:
         run: node scripts/desktop-canary/ci-main.mjs
       - name: Revalidate the offer and replace only the private feed snapshot
         env:
+          GH_TOKEN: ${{ github.token }}
           CANARY_OWNER_ENABLED: ${{ vars.CANARY_OWNER_ENABLED }}
           CANARY_DISPATCH: ${{ inputs.canary }}
           CANARY_UPDATE_TEST: ${{ inputs.update_test }}

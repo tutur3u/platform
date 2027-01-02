@@ -7,7 +7,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
 import { AccountSettingsApi } from '../../data/account-settings-api';
@@ -31,12 +31,11 @@ import type { ConnectedFeature } from './features';
 import { NoWorkspacePage } from './NoWorkspacePage';
 import { SessionRefused } from './SessionRefused';
 import { SignInHoldContext } from './signInHold';
-import { TabBar } from './TabBar';
+import { SideBar } from './SideBar';
+import { APPS, TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 import { useReload } from './useReload';
 import { WorkspacesPage } from './WorkspacesPage';
-
-const APPS = 'apps';
 
 export interface ShellProps {
   readonly user: AccountUser;
@@ -44,7 +43,6 @@ export interface ShellProps {
   readonly server: ServerAccess;
   readonly appearance: AppearanceStore;
   readonly features: readonly ConnectedFeature[];
-  readonly keptData: boolean;
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   readonly onSessionEnded: () => void;
@@ -60,7 +58,6 @@ export function Shell({
   server,
   appearance,
   features,
-  keptData,
   version,
   locale,
   onSessionEnded,
@@ -151,112 +148,137 @@ export function Shell({
   const leaveFeature = tab === APPS ? leaveOpened : undefined;
   const Feature = current?.component;
   const chrome = !page && openPages === 0;
+  // A tablet, unless another app takes most of its screen.
+  const { width } = useWindowDimensions();
+  const isWide = width >= theme.mobile.tabletBreakpoint;
+  const barItem = ({ id, name, icon }: ConnectedFeature) => ({
+    id,
+    label: m[name],
+    icon,
+  });
+  const appsItem = {
+    id: APPS,
+    label: m.navApps,
+    icon: 'grid-outline',
+  } as const;
+  const selectTab = (id: string) => {
+    // A second tap on Apps leads back to the list.
+    if (id === APPS && tab === APPS) setOpened(null);
+    setOpenedFrom(null);
+    setTab(id);
+  };
 
   return (
-    <TasksProvider
-      value={useMemo(() => ({ controller, keptData }), [controller, keptData])}
-    >
+    <TasksProvider value={useMemo(() => ({ controller }), [controller])}>
       <BackSwipe
         enabled={
           openPages > 0 || page !== null || (tab === APPS && opened !== null)
         }
       >
         <View
-          style={[styles.flex, { backgroundColor: theme.colors.background }]}
+          style={[styles.shell, { backgroundColor: theme.colors.background }]}
         >
-          {chrome ? (
-            <TopBar
+          {isWide ? (
+            <SideBar
               workspace={selected}
+              items={[...features.map(barItem), appsItem]}
+              selected={current?.id ?? APPS}
+              inert={!chrome}
               locale={locale}
+              onSelect={(id) => {
+                if (features.some((item) => item.id === id && !item.daily)) {
+                  openFeature(id);
+                } else {
+                  if (id === APPS) setOpened(null);
+                  selectTab(id);
+                }
+              }}
               onSwitchWorkspace={() => setPage('workspaces')}
               onOpenAccount={() => setPage('account')}
             />
           ) : null}
-          {refused ? (
-            <SessionRefused
-              atTop={!chrome}
-              locale={locale}
-              onSignIn={onSignInAgain}
-            />
-          ) : null}
-          {/* Measures again, so that screens add no space for the bars. */}
-          <SafeAreaProvider style={styles.flex}>
-            <View style={page ? styles.hidden : styles.flex}>
-              {!current || !Feature ? (
-                <AppListScreen
-                  status="ready"
-                  locale={locale}
-                  apps={features.map(({ id, name, icon, category }) => ({
-                    id,
-                    name: m[name],
-                    icon,
-                    category: category ?? 'work',
-                  }))}
-                  searchQuery={appQuery}
-                  onSearchQueryChange={setAppQuery}
-                  onSelectApp={({ id }) => setOpened(id)}
-                />
-              ) : selected ? (
-                <Feature
-                  // Nothing of an earlier workspace stays on the screen.
-                  key={`${current.id}:${selection}`}
-                  workspace={selected}
-                  api={api}
-                  locale={locale}
-                  onBack={leaveFeature}
-                  onOpenFeature={openFeature}
-                />
-              ) : (
-                <NoWorkspacePage
-                  title={m[current.name]}
+          <View style={styles.flex}>
+            {chrome && !isWide ? (
+              <TopBar
+                workspace={selected}
+                locale={locale}
+                onSwitchWorkspace={() => setPage('workspaces')}
+                onOpenAccount={() => setPage('account')}
+              />
+            ) : null}
+            {refused ? (
+              <SessionRefused
+                atTop={!chrome || isWide}
+                locale={locale}
+                onSignIn={onSignInAgain}
+              />
+            ) : null}
+            {/* Measures again, so that screens add no space for the bars. */}
+            <SafeAreaProvider style={styles.flex}>
+              <View style={page ? styles.hidden : styles.flex}>
+                {!current || !Feature ? (
+                  <AppListScreen
+                    status="ready"
+                    locale={locale}
+                    apps={features.map(({ id, name, icon, category }) => ({
+                      id,
+                      name: m[name],
+                      icon,
+                      category: category ?? 'work',
+                    }))}
+                    searchQuery={appQuery}
+                    onSearchQueryChange={setAppQuery}
+                    onSelectApp={({ id }) => setOpened(id)}
+                  />
+                ) : selected ? (
+                  <Feature
+                    // Nothing of an earlier workspace stays on the screen.
+                    key={`${current.id}:${selection}`}
+                    workspace={selected}
+                    api={api}
+                    locale={locale}
+                    onBack={leaveFeature}
+                    onOpenFeature={openFeature}
+                  />
+                ) : (
+                  <NoWorkspacePage
+                    title={m[current.name]}
+                    controller={controller}
+                    state={state}
+                    locale={locale}
+                    onBack={leaveFeature}
+                  />
+                )}
+              </View>
+              {page === 'workspaces' ? (
+                <WorkspacesPage
                   controller={controller}
                   state={state}
                   locale={locale}
-                  onBack={leaveFeature}
+                  onClose={() => setPage(null)}
                 />
-              )}
-            </View>
-            {page === 'workspaces' ? (
-              <WorkspacesPage
-                controller={controller}
-                state={state}
-                locale={locale}
-                onClose={() => setPage(null)}
+              ) : null}
+              {page === 'account' ? (
+                <AccountPages
+                  settings={settings}
+                  appearance={appearance}
+                  user={user}
+                  version={version}
+                  locale={locale}
+                  onBack={() => setPage(null)}
+                  unsaved={unsaved}
+                  onSignOut={onSignOut}
+                />
+              ) : null}
+            </SafeAreaProvider>
+            {chrome && !isWide ? (
+              <TabBar
+                items={[...daily.map(barItem), appsItem]}
+                selected={tab}
+                onSelect={selectTab}
               />
             ) : null}
-            {page === 'account' ? (
-              <AccountPages
-                settings={settings}
-                appearance={appearance}
-                user={user}
-                keptData={keptData}
-                version={version}
-                locale={locale}
-                onBack={() => setPage(null)}
-                unsaved={unsaved}
-                onSignOut={onSignOut}
-              />
-            ) : null}
-          </SafeAreaProvider>
-          {chrome ? (
-            <TabBar
-              items={[
-                ...daily.map(({ id, name, icon }) => ({
-                  id,
-                  label: m[name],
-                  icon,
-                })),
-                { id: APPS, label: m.navApps, icon: 'grid-outline' },
-              ]}
-              selected={tab}
-              onSelect={(id) => {
-                // A second tap on Apps leads back to the list.
-                if (id === APPS && tab === APPS) setOpened(null);
-                setOpenedFrom(null);
-                setTab(id);
-              }}
-            />
-          ) : null}
+          </View>
         </View>
       </BackSwipe>
     </TasksProvider>
@@ -264,6 +286,7 @@ export function Shell({
 }
 
 const styles = StyleSheet.create({
+  shell: { flex: 1, flexDirection: 'row' },
   flex: { flex: 1 },
   hidden: { display: 'none' },
 });

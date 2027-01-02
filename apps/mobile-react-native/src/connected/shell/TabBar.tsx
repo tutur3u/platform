@@ -1,13 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { type IconName, Text, useTheme } from '../../ui';
+import { AppLogo, type IconName, Text, useTheme } from '../../ui';
 
 export interface BarItem {
   readonly id: string;
   readonly label: string;
   readonly icon: IconName;
+}
+
+/** The item for the list of all apps, which is no app itself. */
+export const APPS = 'apps';
+
+export function BarIcon({
+  id,
+  icon,
+  current,
+}: {
+  readonly id: string;
+  readonly icon: IconName;
+  readonly current: boolean;
+}) {
+  const theme = useTheme();
+  if (id !== APPS) return <AppLogo app={id} icon={icon} size={26} />;
+  return (
+    <Ionicons
+      name={icon}
+      size={26}
+      color={current ? theme.colors.primary : theme.colors.mutedForeground}
+      accessible={false}
+    />
+  );
 }
 
 export function TabBar({
@@ -51,14 +75,19 @@ export function TabBar({
               },
             ]}
           >
-            <Ionicons
-              name={icon}
-              size={22}
-              color={
-                current ? theme.colors.primary : theme.colors.mutedForeground
-              }
-              accessible={false}
-            />
+            <View
+              style={[
+                styles.pill,
+                {
+                  borderRadius: theme.radius.full,
+                  backgroundColor: current
+                    ? theme.colors.accent
+                    : 'transparent',
+                },
+              ]}
+            >
+              <BarIcon id={id} icon={icon} current={current} />
+            </View>
             <Text
               variant="small"
               tone={current ? 'primary' : 'muted'}
@@ -76,4 +105,5 @@ export function TabBar({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
   item: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  pill: { paddingHorizontal: 14, paddingVertical: 3 },
 });

@@ -104,6 +104,12 @@ there.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
+- `AppLogo` draws the logo of an app by its `id`, in the apps list, the picker,
+  the pins and the bars. `src/ui/app-logos.ts` is the file of Tuturuuu Desktop,
+  byte for byte, and a test compares the two. `icon` is for an app without a logo.
+- From `theme.mobile.tabletBreakpoint` on, `SideBar` takes the place of the two
+  bars and lists every app. A split screen that is narrower has the bars of a
+  phone, and the open page stays as it is.
 
 ## Home
 
@@ -117,8 +123,12 @@ requests of its own and reads through the controllers of those features.
 - The cards load together on opening and on a pull. By themselves they take
   turns, so that they do not all ask the server at the same moment.
 - The date and the greeting follow the time zone of the calendar, as its events do.
+- Next 7 days is a card to add in Customize Home. It counts the events of each
+  day and names none. It comes from the same read as Calendar.
 - Home shows no amounts of money and does not read the descriptions of events.
-- The order of the cards is fixed, because the app stores nothing about it.
+- Customize Home saves card order, visibility and widths on this device for the
+  current account and workspace. Compact cards share a row when at least 640
+  points are available. Reset restores Calendar, Tasks and Habits.
 
 `test/home.test.tsx` covers this.
 
@@ -262,6 +272,90 @@ deleting applies with the switches on.
 - Before a change, the habit is read again. Only what the person changed is sent,
   together with four composer settings that every change includes.
 - The warnings about fields that have entries know only the latest 50 entries.
+
+## The day of a habit
+
+`src/connected/habits/day` shows one day: what is left, the next habit to do and
+what is done. What a day, a week and the garden are worth comes from
+`packages/habits-core`, which every app shares.
+
+- The list gives the totals of today. `HabitHistory` reads the person's own
+  entries for the week and the garden, and reads a habit again only when the list
+  shows a change in it, after five minutes, or when the person asks.
+- Days that could not be read are shown as unknown, never as empty. The garden
+  shows its level only when every habit is known.
+- A habit that is done moves to the completed ones a moment later, so that the
+  button for undoing stays under the finger.
+- Undo takes back the last entry of the shown day. An entry that never left the
+  phone is taken away there. One that the server may have, because its answer was
+  lost, stays on the phone as undone, also after a restart. With a connection the
+  phone asks the server about it by its key and deletes it, unless another device
+  changed it since. What is logged on that day meanwhile is sent after that.
+- A waiting entry keeps its `id` when it gets another key, and undoing, changing or
+  deleting it names that `id`. A value that the person changes while the entry is
+  settled or sent stays on the phone. The older one is not sent any more, and the
+  new one gets a turn of its own in the same round. When the server refuses a value,
+  only that value is stopped. When it refuses the account, any value is.
+- A phone that cannot store sends no entry. When it could not note a refusal before
+  the app ended, the next start cannot tell it from an answer that was lost. An
+  amount is then sent once more under the same key. The server keeps no record of a
+  refusal, so it refuses again or logs the amount once. In a habit with one entry a
+  day the person is asked instead, because the note that the phone is looking for
+  another entry only goes in the same step that notes the refusal.
+- `entries/settle` tells which entry belongs to a key and keeps a late request with
+  that key from logging. Equal values and times prove nothing, as another device
+  can log the same or change an entry back. Without an answer from that route, an
+  undo or another value stays on the phone. The same holds when it has no entry and
+  does not say why: `never_saved` lets the phone log what the person entered under
+  a new key, and after `removed` the person is asked first.
+- The phone deletes or changes such an entry by itself only when the server says
+  that it is still the version its key wrote (`is_own_version`, a `revision` from 1
+  on and the full time of the version with its offset), and names that version in
+  the request. Else the entry stays, and the phone says so until the person
+  decides.
+- Comparing only reads, also after a restart. When the other entry is gone by
+  then, the person is asked whether to add theirs, and nothing is sent before that.
+  An entry that waits for a decision goes on waiting under a new key too, so that
+  no round and no restart sends it before the person answered what is asked now.
+- In a habit with one entry a day, the phone notes on a waiting entry that it is
+  looking for another one on that day, and only then looks and sends. The note goes
+  when the attempt met no other entry, or had no connection.
+- An app that ends before that does not know what it met. The next start settles
+  what was sent under the key, and shows it as saved if it was. It logs nothing
+  without asking, also when the day is empty by then.
+- When the phone cannot write that note, it sends nothing. When it cannot note
+  afterwards that an entry has to wait, it remembers that until the app ends, and
+  the first note speaks for it after that.
+- Deleting a waiting entry that never left the phone asks once and deletes it there.
+  One that was sent may be on the server, so the question says that it is deleted
+  there too. It then goes the way of an undo: its key is settled, so that a late copy
+  logs nothing, and the phone keeps the undo until the server has answered. Deleting
+  again changes nothing. An entry that is sent while the question is open is asked
+  about again.
+- Of two entries that look the same, the phone hides and deletes neither until the
+  server has said which one belongs to the undo.
+- The first entry of a day, for a habit with one a day, is logged through
+  `entries/if-absent`. It leaves a day alone that another device filled at the last
+  moment, and the person compares both. What they entered is kept on the phone
+  before the question appears, and stays there until they decide. A phone that
+  cannot keep it says so, and the form stays open with what was typed. On a server
+  without these routes the entry waits. It is never sent in a way that could replace another, so a build needs the
+  routes to be live first.
+- Another mood replaces one that is still waiting in a single step, so that the
+  phone always keeps one of them.
+- A form that is opened from an earlier day changes the entry of that day, or
+  logs a new one on it.
+- One timer runs in a workspace. It is kept with the unsent entries, also while
+  the app is closed, and logs whole minutes on the day they were measured.
+- The line under the day names the workspace and says when it was last up to
+  date, or what is not sent yet. The list loads on opening and on return to the
+  app.
+- Another goal counts from the day it is set. The phone sends its day with the
+  change and the server keeps the goals of earlier days.
+
+`test/habits-day.test.tsx`, `test/habit-undo.test.ts`, `test/habit-replace.test.ts`,
+`test/habit-compare.test.ts`,
+`test/habit-history.test.ts` and `test/habit-timer.test.ts` cover this.
 
 ## Data of the Flutter app
 

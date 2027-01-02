@@ -213,6 +213,9 @@ function failureOf(status: number, body: string): RequestFailure | null {
       return 'conflict';
     case 429:
       return 'rateLimited';
+    // The server lacks something for this request and did nothing.
+    case 501:
+      return 'unavailable';
     default:
       return status >= 400 && status < 500 ? 'refused' : null;
   }

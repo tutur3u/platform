@@ -382,6 +382,7 @@ export function InquiryDetailModal({
                                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                                   width={300}
                                   height={300}
+                                  unoptimized
                                 />
                               )}
                               {/* Hover overlay with icon */}
@@ -439,7 +440,7 @@ export function InquiryDetailModal({
               size="sm"
               className="absolute top-4 left-4 z-50 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20"
               onClick={() => {
-                window.open(selectedMedia.url, '_blank');
+                window.open(selectedMedia.url, '_blank', 'noopener,noreferrer');
               }}
             >
               <ExternalLinkIcon className="h-4 w-4" />
@@ -494,6 +495,7 @@ export function InquiryDetailModal({
                     className="max-h-[calc(100vh-120px)] max-w-full rounded-lg object-contain shadow-2xl ring-1 ring-white/10"
                     width={1920}
                     height={1080}
+                    unoptimized
                   />
                 </div>
               )}

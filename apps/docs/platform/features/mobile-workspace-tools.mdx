@@ -5,6 +5,23 @@ updatedAt: 2026-11-22
 audience: users
 ---
 
+## App upgrades
+
+On iOS and Android, React Native opens without an uninstall warning on Home,
+Account and sign-in. The app leaves local files from Flutter in place.
+Pending changes in the current app still show their own status.
+The [upgrade checks](/build/devops/mobile-upgrade-test) verify preservation
+separately from the screens covered by `test/connected.test.tsx`.
+
+## React Native Home
+
+Customize Home lets you move, hide and restore Calendar, Tasks and Habits.
+Done saves the layout on this device for the current account and workspace.
+Reset restores Calendar, Tasks and Habits in that order. Compact cards can
+share a row when the content area is at least 640 points wide. Narrow screens
+keep a single column. Hiding a card leaves the corresponding app available.
+The connected Home journey is covered by `test/home.test.tsx`.
+
 ## Overview
 
 The Apps screen groups available tools under Work, Money, Communication,
@@ -676,8 +693,10 @@ many entries are not sent yet.
   decision. The server replaces a day's entry without asking, so one that another
   device saves at the same moment can still be replaced.
 - **Deciding:** a person can show what waits, send a refused entry again, and
-  delete one. Deleting stops the phone from sending it; an entry the server
-  already has stays there.
+  delete one. An entry that was never sent is deleted from the phone only. For
+  one that was sent, the question says that it is deleted from the server too.
+  The phone then deletes it there if it is still the version it sent, and keeps
+  that undo until the server has answered.
 - **Deleted elsewhere:** an entry that was confirmed and then deleted does not
   come back. An entry for an archived habit is not logged, and the person is
   told.
