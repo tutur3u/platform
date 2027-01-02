@@ -38,6 +38,18 @@
   --radius-2xl: var(--sorbet-sheet-radius, 1rem);
 }
 
+/* The colours of their makers' marks, the same in both themes. */
+:root {
+  --google-blue: #4285f4;
+  --google-green: #34a853;
+  --google-yellow: #fbbc05;
+  --google-red: #ea4335;
+  --microsoft-red: #f35325;
+  --microsoft-green: #81bc06;
+  --microsoft-blue: #05a6f0;
+  --microsoft-yellow: #ffba08;
+}
+
 /* No theme sets these two. They are those of Sorbet. */
 :root {
   --destructive: #a8302e;
