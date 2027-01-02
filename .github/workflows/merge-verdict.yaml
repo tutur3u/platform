@@ -4,7 +4,7 @@ name: Merge Verdict
 # and every merge queue entry. It is green only when every check that applies
 # to the commit has passed (scripts/ci/merge-verdict-rules.mjs).
 #
-# One run looks at all of them every 40 seconds for up to five hours. The timer
+# One run looks at all of them about once a minute for up to five hours. The timer
 # keeps the next run waiting in the concurrency group, so it starts as soon as
 # this one ends. Without a run nothing turns green, so nothing can land.
 #
@@ -41,9 +41,11 @@ jobs:
           ref: refs/heads/main
           persist-credentials: false
           sparse-checkout: |
+            scripts/ci/main-door-rules.mjs
             scripts/ci/merge-verdict.mjs
             scripts/ci/merge-verdict-github.mjs
             scripts/ci/merge-verdict-rules.mjs
+            scripts/ci/security-paths.js
           sparse-checkout-cone-mode: false
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -54,5 +56,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RUN_MINUTES: "300"
+          SECURITY_REVIEWERS: ${{ vars.SECURITY_REVIEWERS }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/ci/merge-verdict.mjs

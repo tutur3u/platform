@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { close, watch } from './main-door.mjs';
 import { client } from './merge-verdict-github.mjs';
-import { sweep } from './merge-verdict.mjs';
+import { createMemory, health, OWN_FILES, sweep } from './merge-verdict.mjs';
 import {
-  activeDoor,
   evaluatePullRequest,
   evaluateQueueEntry,
   evaluateRuns,
+  evaluateSecurityReview,
+  pullsByCommit,
   REQUIRED,
 } from './merge-verdict-rules.mjs';
 
@@ -22,6 +22,8 @@ const run = (file, conclusion, number = 1, extra = {}) => ({
   event: 'pull_request',
   number,
   suite: number,
+  branch: 'topic',
+  createdAt: '2027-01-03T06:00:00Z',
   status: conclusion ? 'COMPLETED' : 'IN_PROGRESS',
   conclusion,
   ...extra,
@@ -132,8 +134,85 @@ test('runs of another event do not count', () => {
   );
 });
 
+test('a cancelled Cheap PR Checks run is not replaced by an older one', () => {
+  const runs = [...green(), run('pr-checks.yaml', 'CANCELLED', 2)];
+  assert.equal(state(runs, new Map([[1, true]])), 'PENDING');
+});
+
+const pull = {
+  number: 1,
+  draft: false,
+  fork: false,
+  branch: 'topic',
+  author: 'vhpx',
+  labels: ['ready-for-ci'],
+  baseChangedAt: null,
+  shared: false,
+};
+
+test('only runs of the own branch and the current base count', () => {
+  const evaluate = (change, runs = green()) =>
+    evaluatePullRequest({ ...pull, ...change }, runs, full).state;
+  assert.equal(evaluate({}), 'SUCCESS');
+  const runAt = Date.parse('2027-01-03T06:00:00Z');
+  assert.equal(evaluate({ baseChangedAt: runAt }), 'SUCCESS');
+  assert.equal(evaluate({ baseChangedAt: runAt + 1 }), 'PENDING');
+  assert.equal(evaluate({ branch: 'other' }), 'PENDING');
+  const forked = { branch: null };
+  assert.equal(
+    evaluate({}, [...green(), run('x.yaml', 'FAILURE', 1, forked)]),
+    'SUCCESS'
+  );
+  assert.equal(evaluate({ fork: true }), 'PENDING');
+  assert.equal(
+    evaluate(
+      { fork: true },
+      green().map((item) => ({ ...item, ...forked }))
+    ),
+    'SUCCESS'
+  );
+});
+
+test('a commit shared by two pull requests waits, but a fork cannot cause it', () => {
+  const at = (...pulls) =>
+    pullsByCommit(
+      pulls.map((change) => ({ ...pull, oid: 'a', ...change }))
+    ).get('a');
+  const fork = { number: 2, fork: true, labels: [] };
+  for (const pulls of [
+    [{}, fork],
+    [fork, {}],
+  ]) {
+    assert.equal(at(...pulls).number, 1);
+    assert.equal(at(...pulls).shared, false);
+  }
+  for (const pulls of [
+    [{}, { number: 2 }],
+    [fork, { ...fork, number: 3 }],
+    [{ shared: true }],
+  ])
+    assert.equal(at(...pulls).shared, true);
+  assert.equal(
+    evaluatePullRequest({ ...pull, shared: true }, green(), full).state,
+    'PENDING'
+  );
+});
+
+test('a Security review that applies must be green', () => {
+  const judge = (check, sensitive = false) =>
+    evaluateSecurityReview({ check, sensitive })?.state ?? 'passes';
+  assert.equal(judge(null), 'passes');
+  assert.equal(judge(null, true), 'PENDING');
+  assert.equal(judge({ status: 'in_progress' }), 'PENDING');
+  const ended = (conclusion) => judge({ status: 'completed', conclusion });
+  assert.equal(ended('success'), 'passes');
+  assert.equal(ended('neutral'), 'passes');
+  assert.equal(ended('action_required'), 'PENDING');
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', null])
+    assert.equal(ended(conclusion), 'FAILURE', String(conclusion));
+});
+
 test('drafts and pull requests without the label wait', () => {
-  const pull = { draft: false, labels: ['ready-for-ci'] };
   assert.equal(evaluatePullRequest(pull, green(), full).state, 'SUCCESS');
   for (const change of [{ draft: true }, { labels: [] }])
     assert.equal(
@@ -142,32 +221,22 @@ test('drafts and pull requests without the label wait', () => {
     );
 });
 
-test('a queue entry needs its own runs, a pull request that is not red and an open door', () => {
+test('a queue entry needs its own runs, a green pull request and an open door', () => {
   const runs = green('merge_group');
-  const door = { until: '2027-01-03T06:40:00Z' };
-  assert.equal(evaluateQueueEntry(runs, undefined, null).state, 'SUCCESS');
-  assert.equal(
-    evaluateQueueEntry(runs, { state: 'PENDING' }, null).state,
-    'SUCCESS'
-  );
-  assert.equal(
-    evaluateQueueEntry(runs, { state: 'FAILURE', description: 'x' }, null)
-      .state,
-    'FAILURE'
-  );
-  assert.deepEqual(evaluateQueueEntry(runs, undefined, door), {
+  const passed = { state: 'SUCCESS', description: 'x' };
+  const door = { until: '2027-01-03T06:40:00Z', by: 'Releases', reason: 'web' };
+  const judge = (...args) => evaluateQueueEntry(...args).state;
+  assert.equal(judge(runs, passed, null), 'SUCCESS');
+  assert.equal(judge(runs, undefined, null), 'PENDING');
+  for (const state of ['PENDING', 'FAILURE'])
+    assert.equal(judge(runs, { ...passed, state }, null), state);
+  assert.deepEqual(evaluateQueueEntry(runs, passed, door), {
     state: 'PENDING',
-    description: 'Main is closed until 2027-01-03T06:40:00Z',
+    description: 'Main is closed until 2027-01-03T06:40:00Z by Releases: web',
   });
-  assert.equal(
-    evaluateQueueEntry(
-      [...runs, run('x.yaml', 'FAILURE', 1, { event: 'merge_group' })],
-      undefined,
-      door
-    ).state,
-    'FAILURE'
-  );
-  assert.equal(evaluateQueueEntry(green(), undefined, null).state, 'PENDING');
+  const red = run('x.yaml', 'FAILURE', 1, { event: 'merge_group' });
+  assert.equal(judge([...runs, red], passed, door), 'FAILURE');
+  assert.equal(judge(green(), passed, null), 'PENDING');
 });
 
 test('descriptions stay within the limit of a commit status', () => {
@@ -178,40 +247,22 @@ test('descriptions stay within the limit of a commit status', () => {
   assert.equal([...description].length, 140);
 });
 
-const start = Date.parse('2027-01-03T06:00:00Z');
-const marker = (minutes, extra = {}) => ({
-  oid: 'd'.repeat(40),
-  committedDate: new Date(start).toISOString(),
-  message: JSON.stringify({
-    until: new Date(start + minutes * 60_000).toISOString(),
-  }),
-  ...extra,
-});
-
-test('the door opens by the clock, and a bad marker never closes it', () => {
-  assert.equal(activeDoor(null, start), null);
-  assert.equal(activeDoor(marker(5), start + 60_000).oid, 'd'.repeat(40));
-  assert.equal(activeDoor(marker(5), start + 5 * 60_000), null);
-  assert.ok(activeDoor(marker(600), start + 44 * 60_000));
-  assert.equal(activeDoor(marker(600), start + 45 * 60_000), null);
-  for (const message of ['', 'x', 'null', '{}', '{"until":"later"}'])
-    assert.equal(activeDoor(marker(5, { message }), start), null, message);
-  assert.equal(activeDoor(marker(5), start - 60 * 60_000), null);
-});
-
+const now = Date.parse('2027-01-03T06:00:00Z');
 const sha = (letter) => letter.repeat(40);
+const passedStatus = {
+  state: 'SUCCESS',
+  description: 'Every check that applies has passed',
+};
 function fakeGitHub(overrides = {}) {
   const posts = [];
-  return {
+  const github = {
     posts,
     overview: async () => ({
       remaining: 900,
-      version: 'v',
-      door: null,
-      pulls: [
-        { number: 1, draft: false, labels: ['ready-for-ci'], oid: sha('a') },
-      ],
-      entries: [{ number: 1, oid: sha('b') }],
+      blobs: [],
+      doorMarkers: [],
+      pulls: [{ ...pull, oid: sha('a'), current: null }],
+      entries: [{ number: 1, oid: sha('b'), current: null }],
       ...overrides,
     }),
     runs: async () =>
@@ -220,190 +271,207 @@ function fakeGitHub(overrides = {}) {
         [sha('b'), green('merge_group')],
       ]),
     suitesWithCheck: async () => new Set([1]),
+    securityReview: async () => ({ check: null, sensitive: false }),
     post: async (oid, _context, next) => posts.push([oid, next.state]),
   };
+  return github;
 }
-const quiet = { log: () => {} };
+const quiet = { log: () => {}, now };
 
-test('a sweep posts changes only, queue entries first', async () => {
+test('green needs two sweeps in a row, and the queue waits for it', async () => {
   const github = fakeGitHub();
-  await sweep(github, quiet);
+  const memory = createMemory();
+  await sweep(github, { ...quiet, memory });
+  assert.deepEqual(github.posts.splice(0), [
+    [sha('b'), 'PENDING'],
+    [sha('a'), 'PENDING'],
+  ]);
+  await sweep(github, { ...quiet, memory });
   assert.deepEqual(github.posts, [
     [sha('b'), 'SUCCESS'],
     [sha('a'), 'SUCCESS'],
   ]);
-  const current = {
-    state: 'SUCCESS',
-    description: 'Every check that applies has passed',
-  };
-  const settled = fakeGitHub({
-    pulls: [
-      {
-        number: 1,
-        draft: false,
-        labels: ['ready-for-ci'],
-        oid: sha('a'),
-        current,
-      },
-    ],
-    entries: [{ number: 1, oid: sha('b'), current }],
-  });
-  await sweep(settled, quiet);
-  assert.deepEqual(settled.posts, []);
-  const closed = fakeGitHub({
-    door: marker(5),
-    entries: [{ number: 1, oid: sha('b'), current }],
-  });
-  const result = await sweep(closed, { ...quiet, now: start + 1000 });
-  assert.equal(result.door.oid, 'd'.repeat(40));
-  assert.deepEqual(closed.posts[0], [sha('b'), 'PENDING']);
 });
 
-test('a sweep fails when a queue entry cannot be updated', async () => {
-  const github = fakeGitHub();
-  github.post = async () => {
+test('unchanged verdicts are not posted again, also after a restart', async () => {
+  const github = fakeGitHub({
+    pulls: [{ ...pull, oid: sha('a'), current: passedStatus }],
+    entries: [{ number: 1, oid: sha('b'), current: passedStatus }],
+  });
+  await sweep(github, quiet);
+  assert.deepEqual(github.posts, []);
+});
+
+test('a closed door withdraws a green queue entry', async () => {
+  const github = fakeGitHub({
+    doorMarkers: [
+      {
+        oid: sha('d'),
+        committedDate: new Date(now - 1000).toISOString(),
+        message: JSON.stringify({
+          until: new Date(now + 60_000).toISOString(),
+          by: 'Releases',
+          reason: 'web release',
+        }),
+      },
+    ],
+    pulls: [{ ...pull, oid: sha('a'), current: passedStatus }],
+    entries: [{ number: 1, oid: sha('b'), current: passedStatus }],
+  });
+  const { door } = await sweep(github, quiet);
+  assert.equal(door.oid, sha('d'));
+  assert.deepEqual(github.posts, [[sha('b'), 'PENDING']]);
+});
+
+test('a commit that cannot be read waits alone', async () => {
+  const other = { ...pull, number: 2, oid: sha('c'), current: passedStatus };
+  const github = fakeGitHub({
+    pulls: [{ ...pull, oid: sha('a'), current: passedStatus }, other],
+    entries: [],
+  });
+  github.runs = async () =>
+    new Map([
+      [sha('a'), green()],
+      [sha('c'), null],
+    ]);
+  await sweep(github, quiet);
+  assert.deepEqual(github.posts, [[sha('c'), 'PENDING']]);
+  github.posts.length = 0;
+  github.runs = async () =>
+    new Map([
+      [sha('a'), green()],
+      [sha('c'), green()],
+    ]);
+  github.securityReview = async ({ number }) => {
+    if (number === 2) throw new Error('no');
+    return { check: null, sensitive: false };
+  };
+  await sweep(github, quiet);
+  assert.deepEqual(github.posts, [[sha('c'), 'PENDING']]);
+});
+
+test('a missing or red Security review holds the pull request', async () => {
+  for (const review of [
+    { check: null, sensitive: true },
+    { check: { status: 'completed', conclusion: 'failure' } },
+  ]) {
+    const github = fakeGitHub({
+      pulls: [{ ...pull, oid: sha('a'), current: passedStatus }],
+      entries: [],
+    });
+    github.securityReview = async () => review;
+    await sweep(github, quiet);
+    assert.notEqual(github.posts[0][1], 'SUCCESS');
+  }
+});
+
+test('a sweep fails when an old green cannot be withdrawn', async () => {
+  const pulls = [{ ...pull, draft: true, oid: sha('a') }];
+  const refuse = async () => {
     throw new Error('no');
   };
+  const github = fakeGitHub({ entries: [], pulls });
+  github.post = refuse;
+  await sweep(github, quiet);
+  pulls[0].current = passedStatus;
   await assert.rejects(sweep(github, quiet), /no/u);
 });
 
-test('reads every page of check suites and refuses a partial answer', async () => {
-  const page = (conclusion, hasNextPage) => ({
-    data: {
-      repository: {
-        c0: {
-          checkSuites: {
-            pageInfo: { hasNextPage, endCursor: 'next' },
-            nodes: [
-              {
-                databaseId: 1,
-                status: 'COMPLETED',
-                conclusion,
-                workflowRun: {
-                  event: 'pull_request',
-                  runNumber: 1,
-                  workflow: { name: 'X', resourcePath: '/a/b/x.yaml' },
-                },
-              },
-            ],
-          },
+test('health fails when no run has looked lately or runs keep failing', async () => {
+  const at = (minutes) => new Date(now - minutes * 60_000).toISOString();
+  const check = (...runs) => health({ verdictRuns: async () => runs }, { now });
+  const active = (minutes) => ({
+    status: 'in_progress',
+    run_started_at: at(minutes),
+  });
+  const ended = (conclusion, minutes) => ({
+    conclusion,
+    updated_at: at(minutes),
+  });
+  await check(active(1), ended('success', 1));
+  await check(active(11), ended('failure', 11));
+  await check(ended('success', 5), ended('failure', 6));
+  for (const runs of [
+    [],
+    [ended('success', 11)],
+    [ended('failure', 1)],
+    [active(1), ended('failure', 1)],
+    [{ status: 'queued' }, ended('cancelled', 1)],
+  ])
+    await assert.rejects(check(...runs), /merge verdict run/u);
+});
+
+const suitePage = (conclusion, hasNextPage) => ({
+  checkSuites: {
+    pageInfo: { hasNextPage, endCursor: 'next' },
+    nodes: [
+      {
+        databaseId: 1,
+        status: 'COMPLETED',
+        conclusion,
+        createdAt: '2027-01-03T06:00:00Z',
+        branch: null,
+        workflowRun: {
+          event: 'pull_request',
+          runNumber: 1,
+          workflow: { name: 'X', resourcePath: '/a/b/x.yaml' },
         },
       },
-    },
+    ],
+  },
+});
+const reader = (answers) =>
+  client({
+    token: 't',
+    repository: 'tutur3u/platform',
+    fetchImpl: async () => ({ ok: true, json: async () => answers.shift() }),
   });
-  const github = (answers) =>
-    client({
-      token: 't',
-      repository: 'tutur3u/platform',
-      fetchImpl: async () => ({ ok: true, json: async () => answers.shift() }),
-    });
-  const found = await github([
-    page('SUCCESS', true),
-    page('FAILURE', false),
+const answer = (...commits) => ({
+  data: {
+    repository: Object.fromEntries(
+      commits.map((commit, index) => [`c${index}`, commit])
+    ),
+  },
+});
+
+test('reads every page of check suites', async () => {
+  const found = await reader([
+    answer(suitePage('SUCCESS', true)),
+    answer(suitePage('FAILURE', false)),
   ]).runs([sha('a')]);
   assert.deepEqual(
-    found.get(sha('a')).map((item) => [item.file, item.conclusion]),
+    found
+      .get(sha('a'))
+      .map((item) => [item.file, item.conclusion, item.branch]),
     [
-      ['x.yaml', 'SUCCESS'],
-      ['x.yaml', 'FAILURE'],
+      ['x.yaml', 'SUCCESS', null],
+      ['x.yaml', 'FAILURE', null],
     ]
   );
-  await assert.rejects(
-    github([{ ...page('SUCCESS', false), errors: [{ message: 'late' }] }]).runs(
-      [sha('a')]
-    ),
-    /late/u
-  );
-  await assert.rejects(github([]).runs(['main']), /full commit SHA/u);
+  await assert.rejects(reader([]).runs(['main']), /full commit SHA/u);
 });
 
-// A small stand-in for GitHub's side of the door.
-function doorWorld({ acknowledges = true } = {}) {
-  const world = { now: start, marker: null, main: sha('1'), entries: [] };
-  world.clock = () => world.now;
-  world.wait = async (ms) => {
-    world.now += ms;
-    if (acknowledges && world.marker) world.marker.acknowledged = true;
-    for (const entry of world.entries)
-      entry.state = world.marker ? 'PENDING' : entry.state;
-  };
-  world.api = (args, input) => {
-    if (args[0] === 'graphql')
-      return {
-        data: {
-          repository: {
-            main: { target: { oid: world.main } },
-            door: world.marker && {
-              target: {
-                ...world.marker,
-                status: world.marker.acknowledged
-                  ? { context: { state: 'SUCCESS' } }
-                  : null,
-              },
-            },
-            mergeQueue: {
-              entries: {
-                nodes: world.entries.map(
-                  ({ number, state: verdict, text }) => ({
-                    pullRequest: { number },
-                    headCommit: {
-                      status: {
-                        context: { state: verdict, description: text },
-                      },
-                    },
-                  })
-                ),
-              },
-            },
-          },
-        },
-      };
-    if (args[1] === 'DELETE') world.marker = null;
-    else if (args[2]?.endsWith('/git/commits')) {
-      world.created = {
-        oid: sha('d'),
-        message: input.message,
-        committedDate: new Date(world.now).toISOString(),
-      };
-      return { sha: sha('d') };
-    } else if (args[2]?.endsWith('/git/refs')) world.marker = world.created;
-    else return { tree: { sha: sha('e') } };
-    return null;
-  };
-  return { ...quiet, ...world, world };
-}
-
-test('closing prints main only once nothing can land', async () => {
-  const tools = doorWorld();
-  tools.world.entries.push({ number: 1, state: 'SUCCESS' });
-  const result = await close({ minutes: '20', reason: 'release' }, tools);
-  assert.equal(result.main, sha('1'));
-  assert.ok(tools.world.now - start >= 90_000);
-  await assert.rejects(
-    close({ minutes: '20', reason: 'again' }, tools),
-    /already closed/u
+test('one unreadable commit does not spoil the others', async () => {
+  const late = { errors: [{ message: 'late' }] };
+  const good = answer(suitePage('SUCCESS', false));
+  const found = await reader([late, good, late]).runs([sha('a'), sha('b')]);
+  assert.equal(found.get(sha('a')).length, 1);
+  assert.equal(found.get(sha('b')), null);
+  await assert.rejects(reader([late, late]).runs([sha('a')]), /late/u);
+  const endless = Array.from({ length: 12 }, () =>
+    answer(suitePage('SUCCESS', true))
   );
+  assert.equal((await reader(endless).runs([sha('a')])).get(sha('a')), null);
 });
 
-test('closing names no commit when GitHub does not confirm it', async () => {
-  await assert.rejects(
-    close({ minutes: '20', reason: 'x' }, doorWorld({ acknowledges: false })),
-    /Not confirmed/u
-  );
-  for (const minutes of ['0', '46', 'x', undefined])
-    await assert.rejects(close({ minutes, reason: 'x' }, doorWorld()));
-  await assert.rejects(close({ minutes: '5' }, doorWorld()), /reason/u);
-});
-
-test('watching fails when entries are still held after the end', async () => {
-  const tools = doorWorld();
-  await watch(tools);
-  tools.world.entries.push({
-    number: 1,
-    state: 'PENDING',
-    text: 'Main is closed until then',
-  });
-  await assert.rejects(watch(tools), /still held/u);
+test('files decide whether a missing Security review is still to come', async () => {
+  const review = (exempt, ...files) =>
+    reader([{ check_runs: [] }, files.map((filename) => ({ filename }))])
+      .securityReview({ oid: sha('a'), number: 1 }, 'Security review', exempt)
+      .then(({ sensitive }) => sensitive);
+  assert.equal(await review(false, 'README.md'), false);
+  assert.equal(await review(false, '.github/workflows/x.yaml'), true);
+  assert.equal(await review(true, '.github/workflows/x.yaml'), false);
 });
 
 const workflows = readAllWorkflows(undefined, { raw: true });
@@ -432,4 +500,8 @@ test('the workflow runs main only and can write nothing but statuses', () => {
   );
   assert.equal(job.steps[0].with.ref, 'refs/heads/main');
   assert.doesNotMatch(JSON.stringify(workflow), /secrets\./u);
+  assert.deepEqual(
+    job.steps[0].with['sparse-checkout'].trim().split('\n'),
+    OWN_FILES
+  );
 });

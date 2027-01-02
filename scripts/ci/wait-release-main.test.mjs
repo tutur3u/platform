@@ -319,13 +319,26 @@ test('a failed or running timer starter does not block a release', async () => {
     await waitReleaseMain(fixture([[passed, entry]], { workflows }).options);
   }
 });
-test('the advisory allowlist covers only the five reports, queue audit and timer starter', () => {
+test('a running, waiting or cancelled merge verdict does not block a release', async () => {
+  const workflows = [[['31', '.github/workflows/merge-verdict.yaml']]];
+  const verdicts = [
+    { databaseId: '3', status: 'in_progress' },
+    { databaseId: '3', status: 'pending' },
+    { ...red, conclusion: 'cancelled' },
+  ];
+  for (const verdict of verdicts) {
+    const entry = { ...verdict, workflowDatabaseId: '31' };
+    await waitReleaseMain(fixture([[passed, entry]], { workflows }).options);
+  }
+});
+test('the advisory allowlist covers only the five reports, queue audit, merge verdict and timer starter', () => {
   assert.deepEqual([...ADVISORY_WORKFLOW_PATHS].sort(), [
     '.github/workflows/e2e-fixture-smoke-report-only.yaml',
     '.github/workflows/e2e-framework-report-only.yaml',
     '.github/workflows/e2e-smoke-report-only.yaml',
     '.github/workflows/mail-e2e-report-only.yaml',
     '.github/workflows/main-queue-audit.yaml',
+    '.github/workflows/merge-verdict.yaml',
     '.github/workflows/mobile-e2e-framework-report-only.yaml',
     '.github/workflows/release-schedule-status.yaml',
     '.github/workflows/timer-starter.yaml',

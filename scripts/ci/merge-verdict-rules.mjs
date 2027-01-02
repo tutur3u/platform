@@ -1,10 +1,10 @@
 // Decides the "Merge verdict" commit status from the workflow runs of one
 // commit. Pure: no network, no clock except the one passed in.
+import { doorText } from './main-door-rules.mjs';
+
 export const CONTEXT = 'Merge verdict';
-export const DOOR_CONTEXT = 'Main door';
-export const DOOR_REF = 'refs/main-door/closed';
 export const READY_LABEL = 'ready-for-ci';
-export const MAX_DOOR_MINUTES = 45;
+export const SECURITY_REVIEW = 'Security review';
 
 // Labels and drafts restart Cheap PR Checks with only its metadata jobs. Such
 // a run never creates this job and proves nothing about the commit.
@@ -29,14 +29,16 @@ export const REQUIRED = Object.freeze({
 });
 
 const PASSED = new Set(['SUCCESS', 'NEUTRAL']);
-const verdict = (state, text) => {
+export function verdict(state, text) {
   const points = [...text];
   return {
     state,
     description:
       points.length > 140 ? `${points.slice(0, 139).join('')}…` : text,
   };
-};
+}
+export const unreadable = () =>
+  verdict('PENDING', 'Waiting: the checks of this commit could not be read');
 
 // passed, failed, running, or absent when nothing but skipped runs exist.
 function workflowResult(runs) {
@@ -47,13 +49,13 @@ function workflowResult(runs) {
       running = true;
       continue;
     }
-    if (run.conclusion === 'SKIPPED') continue;
+    // A fork's run that nobody admitted never started.
+    if (['SKIPPED', 'ACTION_REQUIRED'].includes(run.conclusion)) continue;
     if (run.conclusion === 'CANCELLED') {
       // A newer run replaces a cancelled one. Without one, it must run again.
       if (index === 0) running = true;
       continue;
     }
-    if (run.conclusion === 'ACTION_REQUIRED') return 'running';
     if (running) return 'running';
     return PASSED.has(run.conclusion) ? 'passed' : 'failed';
   }
@@ -68,10 +70,12 @@ export function evaluateRuns(event, runs, fullPrChecks = new Map()) {
   const groups = new Map();
   for (const run of runs) {
     if (run.event !== event) continue;
+    // A cancelled run never names its jobs, so it stays and must run again.
     if (
       event === 'pull_request' &&
       run.file === PR_CHECKS &&
       run.status === 'COMPLETED' &&
+      run.conclusion !== 'CANCELLED' &&
       fullPrChecks.get(run.suite) !== true
     )
       continue;
@@ -99,48 +103,82 @@ export function evaluateRuns(event, runs, fullPrChecks = new Map()) {
   return verdict('SUCCESS', 'Every check that applies has passed');
 }
 
+/**
+ * The runs that belong to this pull request: of its own branch (a fork's runs
+ * name none), and not from before its base changed. A base change starts no
+ * run, so older results describe another diff.
+ */
+export const ownRuns = (pull, runs) =>
+  runs.filter(
+    (run) =>
+      run.branch === (pull.fork ? null : pull.branch) &&
+      Date.parse(run.createdAt) >= (pull.baseChangedAt ?? 0)
+  );
+
+export const isReady = (pull) =>
+  !pull.draft && pull.labels.includes(READY_LABEL);
+
 export function evaluatePullRequest(pull, runs, fullPrChecks) {
+  if (pull.shared)
+    return verdict(
+      'PENDING',
+      'Waiting: another pull request has the same commit. Push a new one'
+    );
   if (pull.draft) return verdict('PENDING', 'Waiting: this is a draft');
-  if (!pull.labels.includes(READY_LABEL))
+  if (!isReady(pull))
     return verdict(
       'PENDING',
       `Waiting: full checks start with the ${READY_LABEL} label`
     );
-  return evaluateRuns('pull_request', runs, fullPrChecks);
+  return evaluateRuns('pull_request', ownRuns(pull, runs), fullPrChecks);
 }
 
 /**
- * A red check on the pull request's own head also stops its queue entry. A
- * running one does not: the entry was green when it joined.
+ * The "Security review" check of a pull request whose runs are all green.
+ * `check` is the newest one on its commit, or null. main's own sweep posts it,
+ * but none for the only configured reviewer, who reviews outside GitHub.
+ * For any other author `sensitive` tells from the changed files whether a
+ * missing one is still to come.
  */
-export function evaluateQueueEntry(runs, pullVerdict, door) {
-  if (pullVerdict?.state === 'FAILURE')
-    return verdict('FAILURE', `Pull request: ${pullVerdict.description}`);
-  const result = evaluateRuns('merge_group', runs);
-  if (result.state === 'SUCCESS' && door)
-    return verdict('PENDING', `Main is closed until ${door.until}`);
-  return result;
+export function evaluateSecurityReview({ check, sensitive }) {
+  const waiting = verdict('PENDING', `Waiting for: ${SECURITY_REVIEW}`);
+  if (!check) return sensitive ? waiting : null;
+  if (check.status !== 'completed') return waiting;
+  if (['success', 'neutral'].includes(check.conclusion)) return null;
+  if (check.conclusion === 'action_required') return waiting;
+  return verdict('FAILURE', `Failed: ${SECURITY_REVIEW}`);
 }
 
 /**
- * The door that is closed at `now`, or null. An end later than the limit, or a
- * marker that cannot be read, never keeps main closed.
+ * One status per commit, and only one pull request can speak for it. Forks may
+ * copy a commit, so they never speak for one of this repository's branches.
  */
-export function activeDoor(marker, now) {
-  if (!marker) return null;
-  let content;
-  try {
-    content = JSON.parse(marker.message);
-  } catch {
-    return null;
+export function pullsByCommit(pulls) {
+  const groups = new Map();
+  for (const pull of pulls)
+    groups.set(pull.oid, [...(groups.get(pull.oid) ?? []), pull]);
+  const chosen = new Map();
+  for (const [oid, group] of groups) {
+    const own = group.filter((pull) => !pull.fork);
+    const [pull, ...others] = own.length > 0 ? own : group;
+    chosen.set(oid, {
+      ...pull,
+      shared: pull.shared || others.length > 0,
+    });
   }
-  const until = Date.parse(content?.until);
-  const from = Date.parse(marker.committedDate);
-  if (!Number.isFinite(until) || !Number.isFinite(from)) return null;
-  const end = Math.min(until, from + MAX_DOOR_MINUTES * 60_000);
-  if (now >= end || from > now + 5 * 60_000) return null;
-  return {
-    oid: marker.oid,
-    until: new Date(end).toISOString().replace(/\.\d+Z$/u, 'Z'),
-  };
+  return chosen;
+}
+
+/** An entry lands only while its pull request is green too. */
+export function evaluateQueueEntry(runs, pullVerdict, door) {
+  const result = evaluateRuns('merge_group', runs);
+  if (result.state === 'FAILURE') return result;
+  if (pullVerdict?.state !== 'SUCCESS')
+    return verdict(
+      pullVerdict?.state === 'FAILURE' ? 'FAILURE' : 'PENDING',
+      `Pull request: ${pullVerdict?.description ?? 'no verdict yet'}`
+    );
+  if (result.state === 'SUCCESS' && door)
+    return verdict('PENDING', doorText(door));
+  return result;
 }
