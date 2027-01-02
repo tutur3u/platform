@@ -363,7 +363,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     if (host.canAsk && !host.canAsk()) throw new Failed('cancelled');
     stillChosen?.();
     call.sent = true;
-    const answer = beginAnswer(call.engine, call.project);
+    const answer = beginAnswer(call.engine);
     const response = await stream(call, reader, {
       method: 'POST',
       path: of(chat, '/send'),

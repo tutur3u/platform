@@ -507,7 +507,7 @@ export class HabitsController extends Store<HabitsState> {
   }
 
   /** Before reading, so that the totals already include what was sent. */
-  private async sendWaiting(): Promise<void> {
+  async sendWaiting(): Promise<void> {
     const outcome = await this.outbox?.flush(
       (id) =>
         this.checks.has(id) || this.getSnapshot().form?.isSaving(id) === true

@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { RefreshControl } from 'react-native';
 import { DashboardScreen } from '../../features/dashboard/DashboardScreen';
 import type { HomeLayout } from '../../features/dashboard/homeLayout';
@@ -12,8 +12,9 @@ import {
   useHabitsCard,
   useTasksCard,
 } from './cards';
+import { DayBars } from './DayBars';
+import { FinishedCard } from './FinishedCard';
 import { HomeCard } from './HomeCard';
-import { WeekAheadBars } from './WeekAheadBars';
 
 const layout: HomeLayout = [
   { id: 'calendar', wide: false },
@@ -40,6 +41,7 @@ export function HomeFeature({
   const events = useEventsCard(api, workspace.id, locale, 1);
   const habits = useHabitsCard(api, workspace.id, locale, 2);
   const cards = [tasks, events, habits];
+  const [pulls, setPulls] = useState(0);
 
   const card = (
     { state, refresh }: HomeCardData,
@@ -94,13 +96,24 @@ export function HomeFeature({
               onRetry={events.refresh}
             >
               {week.days.length > 0 ? (
-                <WeekAheadBars
+                <DayBars
                   state={week}
                   name={m.homeCardsWeekAhead}
+                  testID="home-week-ahead"
                   onOpen={() => onOpenFeature?.('calendar')}
                 />
               ) : null}
             </HomeCard>
+          ),
+          'tasks-week': (
+            <FinishedCard
+              api={api}
+              workspace={workspace}
+              locale={locale}
+              pulls={pulls}
+              turn={3}
+              onOpen={() => onOpenFeature?.('tasks')}
+            />
           ),
           habits: card(habits, 'habits', m.homeCardsHabits, m.homeHabitsNone),
         },
@@ -109,7 +122,10 @@ export function HomeFeature({
       refreshControl={
         <RefreshControl
           refreshing={cards.some(({ refreshing }) => refreshing)}
-          onRefresh={() => cards.forEach(({ refresh }) => refresh())}
+          onRefresh={() => {
+            for (const { refresh } of cards) refresh();
+            setPulls(pulls + 1);
+          }}
         />
       }
     />

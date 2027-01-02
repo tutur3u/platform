@@ -1,25 +1,40 @@
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Text, useTheme } from '../../ui';
-import type { WeekAheadState } from './weekAhead';
 
 const BAR_HEIGHT = 56;
 
-/** A bar for each of the next days. The screen reader hears every number. */
-export function WeekAheadBars({
+export interface DayBar {
+  readonly key: string;
+  /** Short enough for one of seven columns. */
+  readonly weekday: string;
+  readonly count: number;
+  /** The day and its number in words. */
+  readonly said: string;
+}
+
+export interface DayBarsState {
+  readonly days: readonly DayBar[];
+  readonly total: string;
+}
+
+/** A bar for each of seven days. The screen reader hears every number. */
+export function DayBars({
   state: { days, total },
   name,
+  testID,
   onOpen,
 }: {
-  readonly state: WeekAheadState;
+  readonly state: DayBarsState;
   readonly name: string;
+  readonly testID: string;
   readonly onOpen: () => void;
 }) {
   const theme = useTheme();
   const most = Math.max(1, ...days.map(({ count }) => count));
   return (
     <Pressable
-      testID="home-week-ahead-days"
+      testID={`${testID}-days`}
       accessibilityRole="button"
       accessibilityLabel={[name, total, ...days.map(({ said }) => said)].join(
         '. '
@@ -39,9 +54,9 @@ export function WeekAheadBars({
               }}
             >
               <View
-                testID="home-week-ahead-bar"
+                testID={`${testID}-bar`}
                 style={{
-                  // A day without events keeps a line to stand on.
+                  // A day without any keeps a line to stand on.
                   height: count ? (count / most) * BAR_HEIGHT : 2,
                   borderRadius: count ? theme.radius.sm : 1,
                   backgroundColor: count

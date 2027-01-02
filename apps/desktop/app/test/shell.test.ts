@@ -261,7 +261,7 @@ test('a packaged macOS build binds its feed', () => {
 });
 
 for (const code of [-60006, -60005]) {
-  test(`declined macOS authorization (${code}) prevents another prompt`, () => {
+  test(`declined macOS authorization (${code}) asks again only if the person wants it`, () => {
     let emit = (_error: Error) => {};
     let finish = () => {};
     const { backend, calls } = fakeBackend({
@@ -275,10 +275,16 @@ for (const code of [-60006, -60005]) {
     emit(Object.assign(new Error(), { domain: 'NSOSStatusErrorDomain', code }));
     finish();
     updater.check();
-    assert.equal(updater.isRefused, true);
+    assert.deepEqual([updater.isDeclined, updater.isRefused], [true, false]);
     assert.equal(updater.now?.is, 'failed');
     assert.equal(updater.install(), false);
     assert.deepEqual(calls.slice(1), ['check']);
+    updater.again();
+    updater.check();
+    finish();
+    assert.equal(updater.now?.is, 'ready');
+    assert.equal(updater.install(), true);
+    assert.deepEqual(calls.slice(1), ['check', 'check', 'install']);
   });
 }
 
@@ -315,12 +321,12 @@ test('an update that can not be made ready is neither offered nor asked for agai
     unpacked: () => {
       throw new Error('still marked');
     },
-    failed: () => void seen.push('failed'),
+    failed: (isFinal) => void seen.push(`failed ${isFinal}`),
   });
   updater.check();
   finish();
   updater.check();
-  assert.deepEqual(seen, ['[updater] still marked', 'failed']);
+  assert.deepEqual(seen, ['[updater] still marked', 'failed true']);
   assert.equal(updater.now?.is, 'failed');
   assert.equal(updater.install(), false);
   assert.equal(calls.filter((call) => call === 'check').length, 1);

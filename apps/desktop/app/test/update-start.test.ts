@@ -56,7 +56,7 @@ for (const [channel, isPublic] of [
       };
 
       startPublic(
-        { window: () => null, blocked: () => false },
+        { window: () => null, blocked: () => false, engine: () => null },
         { attach },
         channel,
         FEED

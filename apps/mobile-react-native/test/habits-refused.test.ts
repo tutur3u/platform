@@ -11,6 +11,7 @@ import {
   stored,
   TODAY,
 } from './habit-phone';
+import { partOf } from './kept-entry';
 
 beforeEach(reset);
 
@@ -119,7 +120,7 @@ describe.each([
           left -= 1;
           if (left < 0) throw new Error('storage');
           await store(value);
-          states.push(...JSON.parse(value).entries);
+          states.push(...partOf(value).entries);
         };
         return json({ error: 'No' }, status);
       };

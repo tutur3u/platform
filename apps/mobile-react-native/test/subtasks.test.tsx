@@ -312,28 +312,19 @@ describe('done and not done', () => {
     expect(server.tasks.get('c-1')?.list_id).toBe('l-doing');
   });
 
-  test('uses the closed list where the board has no done list', async () => {
-    const server = family();
-    server.tasks.get('c-1')!.list_id = 'l-team';
-    await open(server);
-    await fireEvent.press(await screen.findByTestId('subtask-toggle-c-1'));
-    expect(await screen.findByText('1/1')).toBeOnTheScreen();
-    expect(server.tasks.get('c-1')?.list_id).toBe('l-shelf');
-  });
-
-  test('is marked itself where the board has neither', async () => {
-    const server = family();
-    server.tasks.get('c-1')!.list_id = 'l-single';
-    await open(server);
-    await fireEvent.press(await screen.findByTestId('subtask-toggle-c-1'));
-    expect(await screen.findByText('1/1')).toBeOnTheScreen();
-    await press('subtask-toggle-c-1');
-    expect(await screen.findByText('0/1')).toBeOnTheScreen();
-    expect(server.writes.map(({ body }) => body)).toEqual([
-      { completed: true },
-      { completed: false },
-    ]);
-  });
+  test.each(['l-team', 'l-single'])(
+    'a board without a done list moves nothing and says so (%s)',
+    async (list) => {
+      const server = family();
+      server.tasks.get('c-1')!.list_id = list;
+      await open(server);
+      await fireEvent.press(await screen.findByTestId('subtask-toggle-c-1'));
+      expect(
+        await screen.findByText(/has no list for finished tasks/)
+      ).toBeOnTheScreen();
+      expect(server.writes).toEqual([]);
+    }
+  );
 
   test('a refusal leaves it open and says so', async () => {
     const { server } = await open(family());

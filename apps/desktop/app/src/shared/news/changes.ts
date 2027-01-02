@@ -19,6 +19,33 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'ai-engine-starts-again',
+    about: 'lumen',
+    kind: 'fixed',
+    text: {
+      en: 'Chat no longer says that files are missing or damaged when they aren’t. If AI isn’t ready yet, the app tries again by itself, and Try again works without reopening the app.',
+      vi: 'Trò chuyện không còn báo thiếu hoặc hỏng tệp khi các tệp vẫn nguyên vẹn. Nếu AI chưa sẵn sàng, ứng dụng sẽ tự thử lại, và nút Thử lại dùng được mà không cần mở lại ứng dụng.',
+    },
+  },
+  {
+    id: 'update-notice-only-when-needed',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'The app only sends you to the download page when it really can’t install an update by itself.',
+      vi: 'Ứng dụng chỉ đưa bạn đến trang tải xuống khi thật sự không thể tự cài bản cập nhật.',
+    },
+  },
+  {
+    id: 'update-password-again',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'If you cancel when macOS asks for a password during an update, you can now choose Try again. Before, the app said that the new version hadn’t passed the safety check.',
+      vi: 'Nếu bạn hủy khi macOS hỏi mật khẩu trong lúc cập nhật, giờ bạn có thể chọn Thử lại. Trước đây, ứng dụng báo rằng phiên bản mới không qua được bước kiểm tra an toàn.',
+    },
+  },
+  {
     id: 'says-it-was-updated',
     about: 'tuturuuu',
     kind: 'better',
@@ -666,26 +693,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'Go back to a workspace’s Calendar or Tasks and what you last saw there shows at once, while the app looks for changes. The first time after you open or unlock the app, both still load from the website.',
       vi: 'Khi quay lại Lịch hoặc Công việc của một không gian làm việc, bạn thấy ngay những gì đã xem lần trước trong lúc ứng dụng tìm thay đổi. Lần đầu sau khi mở hoặc mở khóa ứng dụng, cả hai vẫn phải tải từ trang web.',
-    },
-  },
-  {
-    id: 'tasks-in-workspaces',
-    about: 'tasks',
-    kind: 'new',
-    channels: ['canary', 'dev'],
-    open: 'app',
-    text: {
-      en: 'Read the tasks of your workspaces in Tasks, board by board. To add or change a task there, choose “Open on the website”.',
-      vi: 'Xem công việc của các không gian làm việc ngay trong Công việc, theo từng bảng. Để thêm hoặc sửa công việc ở đó, hãy chọn “Mở trên trang web”.',
-    },
-  },
-  {
-    id: 'offline-mode',
-    about: 'tuturuuu',
-    kind: 'new',
-    text: {
-      en: 'Offline mode, in the menu at your name: you stay signed in, your apps use what is on this Mac, and Tuturuuu connects to nothing until you turn it off. Mira can’t run in it yet.',
-      vi: 'Chế độ ngoại tuyến, trong trình đơn ở tên của bạn: bạn vẫn đăng nhập, các ứng dụng dùng những gì có trên máy Mac này, và Tuturuuu không kết nối tới đâu cho đến khi bạn tắt chế độ này. Mira chưa chạy được trong chế độ này.',
     },
   },
   ...EARLIER,

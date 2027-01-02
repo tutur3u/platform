@@ -161,6 +161,32 @@ node --test scripts/lumen-packs/nightly.test.mjs
 node --test scripts/lumen-packs/worker.runtime.mjs
 ```
 
+## Canary downloads
+
+The separate `canary` build target reads only the `CANARY` binding. Its route is
+`tuturuuu.com/desktop/canary/*`. Building the Worker does not attach it.
+
+Every request needs the person's own access token in `Authorization: Bearer`. The
+Worker asks the website at `/api/v1/desktop/canary-access` each time, with that
+token and nothing else, and keeps no answer. Continuing a broken download is a new
+request. A file that is already on its way is not cut off when access ends.
+
+| Answer | Meaning |
+| --- | --- |
+| 200, 206, 304 | The website said yes to this request |
+| 401 | Nobody is signed in, or the second step is missing |
+| 403 | This account has no access. The answer gives no reason |
+| 404 | Not an address of Canary, or a file that is missing |
+| 503 | No decision, so the app keeps what it knew before |
+
+Answers never redirect and are never cached. The listing is
+`latest/releases.json`, from `current/releases.json`. Versioned files use
+`fixed/<version>/Tuturuuu-Canary-macos-arm64.zip`.
+
+```sh
+node --test scripts/lumen-packs/canary.test.mjs
+```
+
 ## Publish a Nightly
 
 The signing run leaves one encrypted file, described in

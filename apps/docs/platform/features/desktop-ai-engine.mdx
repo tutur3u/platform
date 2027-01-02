@@ -1,0 +1,41 @@
+---
+title: "Desktop AI Engine"
+description: "How the desktop app starts its local AI engine, and what it says when the engine doesn't start."
+updatedAt: 2027-01-02
+audience: users
+---
+
+## Overview
+
+Chat and the projects on a computer need the app's own local engine. The app starts
+it after the window has opened and keeps it ready. Nothing starts in Offline mode
+or while the app is locked.
+
+## When the engine doesn't start
+
+- The pages say **AI isn't ready yet. Please try again.** and offer **Try again**.
+  That starts the engine in the same run; the app doesn't have to be reopened.
+- The app itself tries again after 10 seconds, 1 minute and 5 minutes, and then
+  leaves it to the page. Unlocking the app begins anew.
+- A notice that files are **missing or damaged** appears only after two fresh starts
+  in a row refused the files for the same reason. After that the app starts the
+  engine only when a page asks. Files that were put back work without a restart
+  of the app.
+
+## What the engine checks first
+
+Before it writes anything, the engine checks that its database is there, whole and
+still the file it looked at. A file that was exchanged, cut, damaged or changed in
+between is refused and left as it is.
+
+The time at which the system last changed a file's properties is no proof of damage:
+macOS also moves it when it notes which app opened the file. If only that time moves,
+the engine reads the content again. Files that never come to rest end the start
+without the notice about damage.
+
+## Regression coverage
+
+- `apps/lumen/app/test/service-storage.test.ts`: a moved time alone, and each kind of
+  real change.
+- `apps/desktop/app/test/lumen-recovery.test.ts` and `lumen-always.test.ts`: one
+  refused start, a proven refusal, and the limit of the retries.

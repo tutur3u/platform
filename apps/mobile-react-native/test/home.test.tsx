@@ -1,6 +1,6 @@
 // Home in the whole app, over the in-memory servers of its three parts.
 // Synthetic fixtures only. No real people, tasks, events or habits.
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { isValidElement } from 'react';
 import { habitsCard, phoneClock, tasksCard } from '../src/connected/home/cards';
 import { CARD_GAP_MS } from '../src/connected/home/useCardReload';
@@ -199,13 +199,17 @@ test('customizing Home hides a card and restores it after leaving Home', async (
   await loaded();
 });
 
-const withWeekAhead: NonNullable<
+type Layout = NonNullable<
   import('../src/data/workspace-access').ServerAccess['homeLayout']
-> = (_user, _workspace, initial) => ({
-  scope: 'test',
-  initial,
-  load: async () => [...initial, { id: 'week-ahead', wide: false }],
-});
+>;
+const withCard =
+  (id: import('../src/features/dashboard/homeLayout').CardId): Layout =>
+  (_user, _workspace, initial) => ({
+    scope: 'test',
+    initial,
+    load: async () => [...initial, { id, wide: false }],
+  });
+const withWeekAhead = withCard('week-ahead');
 
 test('the next days count events, an event over two days once', async () => {
   const server = new HomeServer();
@@ -285,6 +289,57 @@ test('a failed refresh after an empty week does not call it empty', async () => 
   } finally {
     jest.useRealTimers();
   }
+});
+
+const asksForFinished = (server: HomeServer) =>
+  server.tasks.requests.filter(({ path }) => path.includes('finishedSince'));
+const noneFinished = 'Tasks you finish will show up here.';
+
+test('finished tasks are counted by day and compared with the days before', async () => {
+  const server = new HomeServer();
+  server.tasks.finished = [0, 0, 24, 24 * 6, 24 * 7, 24 * 30].map((hours) =>
+    minutes(-60 * hours)
+  );
+  await open(server, 'en', withCard('tasks-week'));
+  const days = await screen.findByTestId('home-tasks-week-days');
+  const label: string = days.props.accessibilityLabel;
+  expect(label).toMatch(
+    /^Finished tasks\. 4 tasks finished · 3 more than the 7 days before\. /
+  );
+  expect(label).toMatch(/Wednesday, June 10: 2 tasks finished$/);
+  expect(label.match(/: 1 task finished/g)).toHaveLength(2);
+  expect(label.match(/: 0 tasks finished/g)).toHaveLength(4);
+  expect(screen.getAllByTestId('home-tasks-week-bar')).toHaveLength(7);
+  await fireEvent.press(days);
+  expect(await screen.findByTestId('tab-tasks')).toBeOnTheScreen();
+});
+
+test('a Home without the card does not ask for finished tasks', async () => {
+  const { server } = await open();
+  await loaded();
+  expect(asksForFinished(server)).toHaveLength(0);
+});
+
+test('finished tasks say when there are none and when nobody knows', async () => {
+  const server = new HomeServer();
+  let answer: object | null = { finished: [], totalFinishedTasks: 1 };
+  server.tasks.rule = ({ path }, next) =>
+    path.includes('finishedSince') && answer ? json(answer) : next();
+  await open(server, 'en', withCard('tasks-week'));
+  expect(
+    await screen.findByText('There is too much here to count.')
+  ).toBeOnTheScreen();
+  // A server that does not know the question.
+  answer = {};
+  await press('home-tasks-week-retry');
+  await waitFor(() =>
+    expect(screen.queryByText('There is too much here to count.')).toBeNull()
+  );
+  expect(screen.getByTestId('home-tasks-week-retry')).toBeOnTheScreen();
+  expect(screen.queryByText(noneFinished)).toBeNull();
+  answer = null;
+  await press('home-tasks-week-retry');
+  expect(await screen.findByText(noneFinished)).toBeOnTheScreen();
 });
 
 test('has nothing that does not work yet', async () => {

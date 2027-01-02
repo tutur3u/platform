@@ -17,6 +17,7 @@ export const enConnectedNotes = {
   noteChanged: 'This note was changed elsewhere.',
   noteTextFormatted:
     "The text has formatting this app can't change yet. You can change the title.",
+  noteTextKept: 'note text that is not saved',
   noteWaiting: 'Notes has unsaved text in {workspaces}.',
   noteUnsaved: 'This text has not been confirmed as saved.',
   noteSaveAsNew: 'Save as new note',

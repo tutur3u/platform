@@ -186,7 +186,8 @@ work is available in its own collapsible section.
 
 Filter by board, priority or label. Tap the checkbox or swipe toward the end
 of a row to complete a task, then tap **Undo** to restore it. When the board
-has no Done column, completion applies to your My Tasks view. Swipe toward
+has no done list, the app says so and offers to mark the task as done only for
+you. Tasks in review stay open and never count as late. Swipe toward
 the start to snooze until the end of the day after its due date or today,
 whichever is later. The dock's **Create task** action adds a task to a board
 and list you choose and assigns it to you.
@@ -775,6 +776,9 @@ An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
 - **Private habits:** they stay on the device. The server refuses them with
   `422` instead of saving them as ordinary ones. Days off, days a week and
   earlier goals get `501` while the database has no columns for them.
+- **Old values:** changing an entry keeps what the habit's fields no longer
+  describe, such as the value of a removed field or option. Another value or null
+  replaces it only while its field exists.
 - **Repeats:** `creation_key` names one habit for good, so a repeat after the
   habit was archived returns the archived one. Keys that begin with `mira:` name
   a template that Mira may make again after it was archived. An entry with an
@@ -784,7 +788,8 @@ An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
   `GET .../entries?limit=...&after=...`.
 
 Regression coverage: `habit-trackers/access.test.ts`,
-`habit-trackers/[trackerId]/restore/route.test.ts` and
+`habit-trackers/[trackerId]/restore/route.test.ts`,
+`lib/habit-trackers/old-values.test.ts` and
 `lib/habit-trackers/writes.test.ts` in `apps/tasks`.
 
 ## Mobile Task settings
@@ -1460,6 +1465,29 @@ export async function createBoard(wsId: string, name: string) {
 Columns within boards (e.g., "To Do", "In Progress", "Done").
 
 Task boards may contain multiple `closed` lists when teams need distinct terminal buckets such as `Abandoned`, `Not Planned`, or `Duplicate`. Treat `closed` as a status group for sorting/reporting, not a singleton board column.
+
+**Ticking a task (decision; every app, no setting).** The list decides, by
+`packages/utils/src/task-finished-lists.ts`, which has no imports so that web,
+desktop and phone load the same file.
+
+- **Open** is `not_started`, `active` and `review`. A `documents` list holds no
+  work.
+- A tick moves the task to the board's default done list, or else to its first
+  `done` list. It never picks a `closed` list, which often means "won't do".
+- A board without a `done` list moves nothing. The app says so and offers to mark
+  the task as done for that person only. A command or an assistant, which has no
+  button, changes nothing and gives the reason.
+- Taking the tick back returns the task to the list it came from while that is
+  open, or else to the first `not_started`, then `active`, then `review` list.
+- Archived and deleted lists are never picked.
+
+An app that still picks a list by itself moves to these functions in its own
+change. Until then it may fall back to a `closed` list, or mark the task as done
+where it is.
+
+Separate **Close** and **Archive** actions still move a task to a `closed` list,
+and a task placed on a personal board is finished on that board. Cases:
+`packages/utils/src/task-finished-lists.test.ts`.
 
 **Access rule:** direct task-table access is server-owned; request-scoped
 clients have no task read or write grants. Authorized routes verify the actor,

@@ -12,6 +12,7 @@ import {
   stored,
   TODAY,
 } from './habit-phone';
+import { partOf } from './kept-entry';
 
 beforeEach(reset);
 
@@ -69,7 +70,7 @@ describe('another mood for a day', () => {
     const written: unknown[] = [];
     phone.set = async (value) => {
       written.push(
-        JSON.parse(value).entries.map(
+        partOf(value).entries.map(
           ({ content }: { content: { values: object } }) => content.values
         )
       );
@@ -176,7 +177,7 @@ describe('another mood for a day', () => {
       const wanted: unknown[] = [];
       phone.set = async (value) => {
         wanted.push(
-          ...JSON.parse(value).entries.map(
+          ...partOf(value).entries.map(
             ({ content }: { content: { values: object } }) => content.values
           )
         );

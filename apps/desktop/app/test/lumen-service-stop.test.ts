@@ -10,10 +10,15 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { beginAnswer, beginOwnAnswer } from '../src/main/engine/answers.ts';
+import {
+  answering,
+  beginAnswer,
+  beginOwnAnswer,
+} from '../src/main/engine/answers.ts';
 import { nativeContract } from '../src/main/engine/contract.ts';
 import type { Contract } from '../src/main/lumen/engine.ts';
 import { setLocked } from '../src/main/lock/state.ts';
+import { stays } from '../src/main/updates/stays.ts';
 import { aService, contents, giveSamples } from './lumen-service-help.ts';
 import { aFolder, aProgram, letSay, runningOf, until } from './lumen-help.ts';
 const noWindows = { skip: process.platform === 'win32', timeout: 60_000 };
@@ -186,8 +191,8 @@ test(
     assert.equal(await service.mayClose(), true);
     assert.equal(readFileSync(join(data, 'silent.json'), 'utf8'), '9');
     assert.equal(asked.length, 0);
-    const first = beginAnswer(engine, 'project');
-    const second = beginAnswer(engine, 'project');
+    const first = beginAnswer(engine);
+    const second = beginAnswer(engine);
     assert.ok(first && second);
     first.accepted();
     second.accepted();
@@ -212,7 +217,7 @@ test(
     assert.ok(await service.open());
     const engine = service.session;
     assert.ok(engine);
-    const pending = beginAnswer(engine, 'project');
+    const pending = beginAnswer(engine);
     assert.ok(pending);
     letSay(data, 'answers.json', []);
     assert.equal(await service.mayClose(), false);
@@ -346,7 +351,7 @@ test(
     assert.ok(await service.open());
     const engine = service.session;
     assert.ok(engine);
-    const ended = beginOwnAnswer(engine, 'project');
+    const ended = beginOwnAnswer(engine);
     t.after(ended);
     checks.button = 0;
     assert.equal(await service.mayClose(), false);
@@ -365,5 +370,46 @@ test(
     ended();
     assert.equal(await service.mayClose(), true);
     assert.equal(asked.length, 3);
+  }
+);
+
+test(
+  'a deleted first project holds no update back, and a real reason is named',
+  noWindows,
+  async (t) => {
+    const { service, data, asked } = aService(t, { nativeChatOnly: true });
+    assert.ok(await service.open());
+    letSay(data, 'deleted.json', true);
+    const leaves = async () => {
+      stays.begin('press');
+      const isFree = await service.mayClose(true);
+      stays.end(isFree);
+      return isFree || stays.last;
+    };
+    // Nobody has asked anything since the start, so the app knows no project.
+    assert.equal(await leaves(), true);
+    // An answer in any project counts, also while the first one is deleted.
+    letSay(data, 'answers.json', [{ state: 'writing' }]);
+    assert.equal(await leaves(), 'writing');
+    letSay(data, 'answers.json', []);
+    letSay(data, 'silent.json', 2);
+    assert.equal(await leaves(), 'silent');
+    // Every other refusal of the engine stays one, and the next try asks anew.
+    letSay(data, 'status.json', 500);
+    assert.equal(await leaves(), 'silent');
+    letSay(data, 'status.json', 410);
+    assert.equal(await leaves(), 'silent');
+    letSay(data, 'status.json', 200);
+    assert.equal(await leaves(), true);
+    // A question that broke off holds nothing back once the engine says no.
+    const engine = service.session;
+    assert.ok(engine);
+    const broken = beginAnswer(engine);
+    assert.equal(answering(engine), true);
+    broken?.failed(false);
+    assert.equal(answering(engine), false);
+    assert.equal(await leaves(), true);
+    assert.equal(await service.mayClose(), true);
+    assert.equal(asked.length, 0);
   }
 );

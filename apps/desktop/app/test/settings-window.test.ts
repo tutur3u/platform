@@ -567,3 +567,38 @@ for (const width of [480, 1280]) {
     assert.equal(pages.older, 1);
   });
 }
+
+test('whoever presses Restart in Settings is not told to close Settings', async (t) => {
+  const pages = new FakeCover('apps');
+  const settings: SettingsPages = createSettingsPages({
+    calls: async () => ({ ok: true, value: null }),
+    openLink() {},
+    changed() {},
+    opened() {},
+  });
+  t.after(() => settings.close());
+  const { app } = await openWindow(
+    ...([t, null, undefined, null, undefined, null, undefined] as const),
+    Object.assign(pages, { save: async () => true }) as unknown as OwnPages,
+    undefined,
+    settings
+  );
+  settings.open('/settings/updates');
+  await tick();
+  // By itself it does not take Settings away from anybody.
+  assert.equal(app.canQuitForUpdate?.(), false);
+  await app.quitForUpdate?.(() => true);
+  assert.equal(app.window.isDestroyed(), false);
+  assert.equal(app.canQuitForUpdate?.(true), true);
+  const page = settings.view?.webContents as unknown as FakeContents;
+  const asking = { senderFrame: page.mainFrame };
+  // What is typed there is saved first, or nothing closes.
+  for (const isSaved of [false, true]) {
+    const going = app.quitForUpdate?.(() => true, undefined, true);
+    await tick();
+    const number = page.last.get('pages:save')?.[0];
+    page.ipc.emit('pages:saved', asking, number, isSaved);
+    await going;
+    assert.equal(app.window.isDestroyed(), isSaved);
+  }
+});

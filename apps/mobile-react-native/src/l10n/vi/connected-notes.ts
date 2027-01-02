@@ -17,6 +17,7 @@ export const viConnectedNotes = {
   noteChanged: 'Ghi chú này đã được thay đổi ở nơi khác.',
   noteTextFormatted:
     'Nội dung có định dạng mà ứng dụng này chưa sửa được. Bạn có thể đổi tiêu đề.',
+  noteTextKept: 'nội dung ghi chú chưa được lưu',
   noteWaiting: 'Ghi chú có nội dung chưa lưu trong {workspaces}.',
   noteUnsaved: 'Nội dung này chưa được xác nhận là đã lưu.',
   noteSaveAsNew: 'Lưu thành ghi chú mới',

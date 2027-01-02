@@ -40,7 +40,11 @@ export const enConnected = {
   connectedSignOutBody:
     'Your session on this phone ends. Entries kept from the previous version stay.',
   connectedSignOutLoses:
-    'This phone still keeps {items}. Signing out deletes it from this phone.',
+    'This phone still keeps {items}. Not everything could be saved, and signing out deletes what is not.',
+  connectedSignOutSending: 'Saving what only this phone has…',
+  connectedSignOutUnknown:
+    'This phone cannot tell whether everything is saved. Signing out deletes what is not.',
+  connectedSignOutDelete: 'Delete and sign out',
   signOutUnconfirmed:
     'You are signed out on this phone, but the server could not be reached to confirm it.',
   signOutIncomplete:
@@ -64,6 +68,11 @@ export const enConnected = {
   taskFull: 'There is no room for another task here.',
   taskRefused: 'The server did not accept this. Check what you entered.',
   taskNoOpenList: 'This board has no list for open tasks.',
+  taskNoDoneList: 'This board has no list for finished tasks.',
+  taskDoneForMeBody:
+    'You can mark it as done for yourself. Everyone else still sees it as open.',
+  taskDoneForMe: 'Mark as done only for me',
+  taskDoneForYou: 'Done for you',
   taskNotAssigned:
     'The task was created, but it could not be assigned to you, so it is not in this list.',
   taskMaybeCreated:
@@ -82,6 +91,8 @@ export const enConnected = {
     'Only your description will be lost. Everything else is saved.',
   connectedSessionEndedTask:
     'Your session ended before the server confirmed your new task. After you sign in, check its board before you create it again.',
+  taskSetStartDate: 'Set start date',
+  taskStartsAfterDue: 'The start is after the due date.',
   taskReopenFirst: 'This task is done. Mark it as not done to change it.',
   taskLoadFailed: 'This task cannot be opened',
   taskListsFailed: 'The lists of this board could not be loaded.',

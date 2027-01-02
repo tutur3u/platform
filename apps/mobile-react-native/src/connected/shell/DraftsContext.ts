@@ -6,7 +6,7 @@ const DraftsContext = createContext<UnsavedDrafts | null>(null);
 /** Around the shell, so that drafts outlive it. */
 export const DraftsProvider = DraftsContext.Provider;
 
-function useDrafts(): UnsavedDrafts {
+export function useDrafts(): UnsavedDrafts {
   const drafts = useContext(DraftsContext);
   if (!drafts) throw new Error('DraftsProvider is missing');
   return drafts;

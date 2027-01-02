@@ -1,9 +1,9 @@
-import { spawn } from 'node:child_process';
-import { lstatSync, readdirSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { type Armed, armed } from './armed.ts';
+import { type Armed, armed, READY_LIMIT_MS } from './armed.ts';
 import { DISCARD, RECOVER } from './helper.ts';
 import { build, ID, NAME, type Pin, requirement } from './policy.ts';
 import { directory, read, run } from './stage.ts';
@@ -23,8 +23,6 @@ export type Swap = {
 const PLACE = /^\d{1,20}:\d{1,20}$/;
 const HASH = /^[a-f0-9]{40}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
-/** It verifies the last app first, and that reads every file of it. */
-const READY_LIMIT_MS = 120_000;
 
 const isMissing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -126,6 +124,48 @@ export function pendingSwap(root: string, live: string): Swap | null {
   }
   if (unclear) throw unclear;
   return null;
+}
+
+/**
+ * A helper is exchanging the app right now, and nobody else may open it. It opens
+ * the new one in a moment, or this one again. Only a helper that lives holds the
+ * lock, so one that was killed keeps no app from opening.
+ */
+export function isUnderWay(root: string): boolean {
+  try {
+    return readdirSync(root).some((name) => {
+      const folder = join(root, name);
+      if (!/^stage-[a-f0-9]{40}$/.test(name)) return false;
+      if (!existsSync(join(folder, 'working'))) return false;
+      // 75: somebody else has it.
+      const lock = ['-k', '-s', '-t', '0', join(folder, 'lock')];
+      const asked = spawnSync('/usr/bin/lockf', [...lock, '/usr/bin/true']);
+      return asked.status === 75;
+    });
+  } catch {
+    return false;
+  }
+}
+
+const PUT_OFF_MS = 15 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * An exchange that came to nothing closed the app for it. The app does that by
+ * itself only after a while again, and later each time. A press never waits.
+ */
+export function isPutOff(folder: string, now = Date.now()): boolean {
+  try {
+    const { count, at } = read(join(folder, 'deferred.json')) as {
+      count: number;
+      at: number;
+    };
+    const wait = Math.min(PUT_OFF_MS * 2 ** (count - 1), DAY_MS);
+    // A clock that was set back must not hold it for ever.
+    return at <= now && now - at < wait;
+  } catch {
+    return false;
+  }
 }
 
 export const recoverArgs = (live: string, swap: Swap, pid: number) => [

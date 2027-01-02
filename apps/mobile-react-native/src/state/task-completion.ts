@@ -1,11 +1,15 @@
+import {
+  isTaskBoardOpenStatus,
+  listForDone,
+  listForReopen,
+} from '../../../../packages/utils/src/task-finished-lists';
 import type { MyTask } from '../data/account-api';
 import { TaskError, type TaskService } from '../data/task-api';
-import { completionList, isOpenList } from './task-form-controller';
 
 /**
  * Marks a task done or not done. Done moves it to the board's list for done
- * tasks; on a board without one, it counts as done for this person only. Not
- * done undoes either of them.
+ * tasks. On a board without one nothing moves, and the person can mark the task
+ * for themselves. Not done undoes either of them.
  */
 export class TaskCompletion {
   /** The list each task was in before this app marked it done. */
@@ -22,39 +26,29 @@ export class TaskCompletion {
     if (now.deleted) throw new TaskError('gone');
     // Someone else may have done the same; the list then only needs a refresh.
     if (!task.completed && now.completed) return;
-    const inOpenList = isOpenList({ id: '', name: '', status: now.listStatus });
-    if (task.completed && inOpenList) {
+    if (task.completed && isTaskBoardOpenStatus(now.listStatus)) {
       await this.service.setPersonallyCompleted(task.id, false, signal);
       return;
     }
     const lists = now.boardId
       ? await this.service.lists(workspaceId, now.boardId, signal)
       : [];
-    if (task.completed) {
-      const earlier = this.movedFrom.get(task.id);
-      const open = lists.filter(isOpenList);
-      const target = open.find(({ id }) => id === earlier) ?? open[0];
-      if (!target) throw new TaskError('noList');
-      await this.service.update(
-        workspaceId,
-        task.id,
-        { list_id: target.id },
-        signal
-      );
-      this.movedFrom.delete(task.id);
-      return;
-    }
-    const done = completionList(lists);
-    if (!done) {
-      await this.service.setPersonallyCompleted(task.id, true, signal);
-      return;
-    }
-    if (now.listId) this.movedFrom.set(task.id, now.listId);
+    const target = task.completed
+      ? listForReopen(lists, this.movedFrom.get(task.id))
+      : listForDone(lists);
+    if (!target) throw new TaskError(task.completed ? 'noList' : 'noDoneList');
+    if (!task.completed && now.listId) this.movedFrom.set(task.id, now.listId);
     await this.service.update(
       workspaceId,
       task.id,
-      { list_id: done.id },
+      { list_id: target.id },
       signal
     );
+    if (task.completed) this.movedFrom.delete(task.id);
+  }
+
+  /** Everybody else still sees the task as open. */
+  markForMe(task: MyTask, signal: AbortSignal): Promise<void> {
+    return this.service.setPersonallyCompleted(task.id, true, signal);
   }
 }

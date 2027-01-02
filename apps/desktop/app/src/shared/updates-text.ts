@@ -23,6 +23,10 @@ export const updatesEn = {
   'appUpdates.blocked': 'This Mac or account can’t update right now.',
   'appUpdates.refused':
     'The new version didn’t pass the safety check, so it wasn’t installed.',
+  'appUpdates.skipped':
+    'This version didn’t start properly here, so the last one came back. The next version will be offered as usual.',
+  'appUpdates.declined':
+    'macOS needs the OK of an administrator for this. Try again, or ask whoever manages this Mac.',
   'appUpdates.space': 'There isn’t enough free space on this Mac.',
   'appUpdates.unknown': 'Something went wrong.',
   'appUpdates.current': 'Current version: {version}',
@@ -80,6 +84,10 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.blocked': 'Máy Mac hoặc tài khoản này hiện không thể cập nhật.',
   'appUpdates.refused':
     'Phiên bản mới không qua được bước kiểm tra an toàn nên chưa được cài đặt.',
+  'appUpdates.skipped':
+    'Phiên bản này không khởi động đúng trên máy này nên phiên bản trước đã được khôi phục. Phiên bản tiếp theo vẫn sẽ được cung cấp.',
+  'appUpdates.declined':
+    'macOS cần quản trị viên đồng ý. Hãy thử lại hoặc hỏi người quản lý máy Mac này.',
   'appUpdates.space': 'Máy Mac này không còn đủ dung lượng trống.',
   'appUpdates.unknown': 'Đã xảy ra lỗi.',
   'appUpdates.current': 'Phiên bản hiện tại: {version}',
@@ -140,6 +148,8 @@ export const UPDATE_FAULTS: Record<UpdateFault, Key> = {
   server: 'appUpdates.server',
   blocked: 'appUpdates.blocked',
   refused: 'appUpdates.refused',
+  skipped: 'appUpdates.skipped',
+  declined: 'appUpdates.declined',
   space: 'appUpdates.space',
   unknown: 'appUpdates.unknown',
 };

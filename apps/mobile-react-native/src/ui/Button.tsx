@@ -28,6 +28,8 @@ export interface ButtonProps {
   size?: ButtonSize;
   icon?: IconName;
   loading?: boolean;
+  /** The spinner covers the label, so the button keeps its width. */
+  spinnerOverLabel?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
   accessibilityLabel?: string;
@@ -43,6 +45,7 @@ export function Button({
   size = 'md',
   icon,
   loading = false,
+  spinnerOverLabel = false,
   disabled = false,
   fullWidth = false,
   accessibilityLabel,
@@ -52,6 +55,7 @@ export function Button({
 }: ButtonProps) {
   const theme = useTheme();
   const isDisabled = disabled || loading || !onPress;
+  const isCovered = loading && spinnerOverLabel;
 
   const minHeight = Math.max(theme.control[size], theme.mobile.touchTarget);
   const horizontalPadding =
@@ -129,13 +133,13 @@ export function Button({
       ]}
     >
       <View style={[styles.content, { gap: theme.space['2'] }]}>
-        {loading ? (
+        {loading && !isCovered ? (
           <ActivityIndicator size="small" color={palette.fg} />
         ) : icon ? (
           <Ionicons
             name={icon}
             size={size === 'sm' ? 16 : 18}
-            color={palette.fg}
+            color={isCovered ? 'transparent' : palette.fg}
             accessible={false}
             importantForAccessibility="no"
           />
@@ -144,9 +148,18 @@ export function Button({
           variant={size === 'sm' ? 'ui-sm' : 'ui'}
           tone={textTone}
           numberOfLines={1}
+          style={isCovered ? styles.covered : undefined}
         >
           {label}
         </Text>
+        {isCovered ? (
+          <ActivityIndicator
+            testID="button-spinner"
+            size="small"
+            color={palette.fg}
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
       </View>
     </Pressable>
   );
@@ -157,6 +170,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+  },
+  covered: {
+    opacity: 0,
   },
   fullWidth: {
     width: '100%',

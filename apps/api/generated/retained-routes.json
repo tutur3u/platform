@@ -1520,6 +1520,36 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/desktop/canary-access",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/desktop/canary-access/route.ts",
+    "sourceSha256": "375dbe2c3dafc56337776054f851ac5f8efba36daaaf1de8e16cc03c627a6104",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/desktop/canary-invitation",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/desktop/canary-invitation/route.ts",
+    "sourceSha256": "2b3f30969c6c49f26740a348f84a57cc7f3a9023ea40b49c4ae8c6438120937f",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/desktop/installs",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/desktop/installs/route.ts",
+    "sourceSha256": "f1065417c918f866907d9be2ac920fd34a7378faea84455c9ac3f3d2a4dc8253",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/devboxes/agents/events",
     "sideEffects": "unknown",
     "shadow": "never",

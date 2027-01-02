@@ -10,24 +10,13 @@ import type { CalendarState } from '../../state/calendar-controller';
 import { type MonthRange, monthOf } from '../../state/calendar-pages';
 import { shownEvents } from '../calendar/calendarView';
 import { calendarRead } from './calendarRead';
+import type { DayBarsState } from './DayBars';
 import type { HomeCardState } from './HomeCard';
 
 const DAYS = 7;
 
-export interface WeekAheadDay {
-  readonly key: string;
-  /** Short enough for one of seven columns. */
-  readonly weekday: string;
-  readonly count: number;
-  /** The day and its number in words. */
-  readonly said: string;
-}
-
-export interface WeekAheadState extends HomeCardState {
-  /** Empty when nothing is planned. */
-  readonly days: readonly WeekAheadDay[];
-  readonly total: string;
-}
+/** `days` is empty when nothing is planned. */
+export type WeekAheadState = HomeCardState & DayBarsState;
 
 /** The months of today and the six days after it. */
 export const weekAheadMonths = (today: CalendarDay): MonthRange => [

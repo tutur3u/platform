@@ -72,6 +72,8 @@ export class TasksServer extends FakeBackend {
     [];
   /** The parent of each subtask. */
   readonly parents = new Map<string, string>();
+  /** When the person finished tasks. */
+  finished: string[] = [];
   rule: Rule | null = null;
 
   constructor() {
@@ -138,7 +140,14 @@ export class TasksServer extends FakeBackend {
   private handle({ method, path, body }: Request): FakeResponse {
     const { pathname, searchParams } = new URL(path, 'https://x.test');
     if (pathname === '/api/v1/users/me/tasks') {
-      return json(this.mine(searchParams.get('wsId') ?? ''));
+      const since = searchParams.get('finishedSince');
+      const finished = this.finished
+        .filter((at) => since && Date.parse(at) >= Date.parse(since))
+        .map((finished_at, index) => ({ id: `f-${index}`, finished_at }));
+      return json({
+        ...this.mine(searchParams.get('wsId') ?? ''),
+        ...(since && { finished, totalFinishedTasks: finished.length }),
+      });
     }
     const override = /\/me\/tasks\/([^/]+)\/overrides$/.exec(pathname)?.[1];
     if (override && method === 'PUT') {
@@ -320,7 +329,10 @@ export class TasksServer extends FakeBackend {
         const list = lists.find(({ id }) => id === task.list_id);
         const status = list?.status;
         const board = boards.find(({ id }) => id === list?.board_id);
-        return { ...task, list: { ...list, status, board } };
+        const overrides = this.overrides.has(task.id)
+          ? { completed_at: '2026-06-10T00:00:00Z' }
+          : null;
+        return { ...task, overrides, list: { ...list, status, board } };
       })
       // The server leaves closed tasks out.
       .filter(({ list: { status } }) => status !== 'closed');

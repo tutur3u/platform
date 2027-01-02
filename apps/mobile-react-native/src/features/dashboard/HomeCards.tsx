@@ -77,6 +77,7 @@ export function HomeCards({
     tasks: m.homeCardsTasks,
     calendar: m.homeCardsCalendar,
     'week-ahead': m.homeCardsWeekAhead,
+    'tasks-week': m.homeCardsFinished,
     garden: m.homeCardsGarden,
   };
   const content = {

@@ -6,24 +6,38 @@ import { admitsNativeService } from '../../apps/desktop/app/src/main/engine/cont
 export const CHAT = 'Mira';
 export const OLDER_CHAT = 'Lumen';
 
-/**
- * `folder` is where the app keeps its data, macOS knows the app by `id`, and
- * `chat` is the name in its menu. The public Stable is from before the new name.
- */
+/** `folder` is where the app keeps its data, and macOS knows the app by `id`. */
 export const APPS = {
   stable: {
     name: 'Tuturuuu',
     folder: 'Tuturuuu Desktop',
     id: 'com.tuturuuu.desktop',
-    chat: OLDER_CHAT,
   },
   nightly: {
     name: 'Tuturuuu (Nightly)',
     folder: 'Tuturuuu Nightly',
     id: 'com.tuturuuu.desktop.nightly',
-    chat: CHAT,
   },
 };
+
+/**
+ * The name that the menu of this very app has for its chat, from the text of its
+ * archive, or null. The app has it once in each of its two languages.
+ */
+export function chatIn(app) {
+  const names = [...app.matchAll(/^ +lumen: '([^'\n]+)',$/gmu)]
+    .map(([, name]) => name)
+    .filter((name) => name === CHAT || name === OLDER_CHAT);
+  return names.length === 2 && names[0] === names[1] ? names[0] : null;
+}
+
+/**
+ * What the page of the chat says when the engine did not start, or did not give
+ * the chats. The second is all that it says about an engine that did not start,
+ * in full because the news of the app have its beginning too.
+ */
+export const FAILED =
+  'chats couldn’t be read|AI isn’t ready yet\\. Please try again';
 
 /** An error on the page wins over everything else that it says. */
 export const stateOf = (isEmpty, isFailed) =>

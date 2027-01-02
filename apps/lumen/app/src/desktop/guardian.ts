@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { signalGroup } from './group';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dataExit } from '../db/missing';
@@ -52,12 +53,7 @@ export function guardService([port = '0', keychain, log]: string[], program = pr
   if (typeof errors === 'number') closeSync(errors);
   let closing = false;
   const group = (signal: NodeJS.Signals) => {
-    if (!service.pid) return;
-    try {
-      process.kill(-service.pid, signal);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-    }
+    if (service.pid) signalGroup(service.pid, signal);
   };
   const stop = () => {
     if (closing) return;

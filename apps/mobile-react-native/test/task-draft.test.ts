@@ -3,7 +3,9 @@ import type { TaskDetail } from '../src/data/task-api';
 import {
   compare,
   draftOf,
+  dueOn,
   rebase,
+  startOn,
   storedDescription,
   withDraft,
 } from '../src/state/task-draft';
@@ -51,26 +53,47 @@ test('only what the person changed is sent', () => {
   expect(compare(base, draftOf(base), base).changes).toEqual({});
 });
 
-test('a due day ends with the day, and never before the start', () => {
-  const base = task({ startDate: local(2027, 1, 10, 9) });
-  const due = (day: number) =>
-    compare(
-      base,
-      { ...draftOf(base), dueDay: { year: 2027, month: 1, day } },
-      base
-    ).changes;
-  expect(due(12)).toEqual({
-    end_date: new Date(2027, 0, 12, 23, 59, 59, 999).toISOString(),
+const day = { year: 2027, month: 1, day: 12 };
+
+test('another day keeps the exact time', () => {
+  const at = new Date(2027, 0, 10, 14, 30, 5, 7);
+  const moved = new Date(2027, 0, 12, 14, 30, 5, 7);
+  expect(dueOn(day, at)).toEqual(moved);
+  expect(startOn(day, at)).toEqual(moved);
+});
+
+test('without a time, a start begins its day and a due date ends it', () => {
+  const last = new Date(2027, 0, 12, 23, 59, 59, 999);
+  expect(startOn(day, null)).toEqual(local(2027, 1, 12));
+  expect(dueOn(day, null)).toEqual(last);
+  expect(dueOn(day, new Date(2027, 0, 10, 23, 59, 59, 999))).toEqual(last);
+});
+
+test('a due date before the start leaves the start alone', () => {
+  const base = task({ startDate: local(2027, 1, 20, 9) });
+  const due = local(2027, 1, 12, 14);
+  expect(compare(base, { ...draftOf(base), due }, base).changes).toEqual({
+    end_date: due.toISOString(),
   });
-  expect(due(8)).toEqual({
-    end_date: new Date(2027, 0, 8, 23, 59, 59, 999).toISOString(),
-    start_date: local(2027, 1, 8).toISOString(),
+});
+
+test('a start moved elsewhere is no conflict with a new due date', () => {
+  const base = task({ startDate: local(2027, 1, 5, 9) });
+  const now = task({ startDate: local(2027, 1, 6, 9) });
+  const due = local(2027, 1, 12, 14);
+  expect(compare(base, { ...draftOf(base), due }, now)).toMatchObject({
+    conflicts: [],
+    changes: { end_date: due.toISOString() },
+  });
+  expect(rebase(base, { ...draftOf(base), due }, now)).toMatchObject({
+    start: now.startDate,
+    due,
   });
 });
 
 test('a due date can be removed', () => {
   const base = task({ endDate: local(2027, 1, 10, 9) });
-  const draft = { ...draftOf(base), dueDay: null };
+  const draft = { ...draftOf(base), due: null };
   expect(compare(base, draft, base).changes).toEqual({ end_date: null });
 });
 
@@ -96,8 +119,8 @@ test('only a field that both changed is a conflict', () => {
 test('another time on the same day is a change made elsewhere', () => {
   const base = task({ endDate: local(2027, 1, 10, 9) });
   const now = task({ endDate: local(2027, 1, 10, 15) });
-  const draft = { ...draftOf(base), dueDay: { year: 2027, month: 1, day: 11 } };
-  expect(compare(base, draft, now).conflicts).toEqual(['dueDay']);
+  const draft = { ...draftOf(base), due: local(2027, 1, 11, 9) };
+  expect(compare(base, draft, now).conflicts).toEqual(['due']);
 });
 
 test.each(['One\nTwo', '**not bold**', '{"a":1}', 'x\n\ny'])(
@@ -131,7 +154,8 @@ test('a draft put into a task reads the same', () => {
     ...draftOf(task()),
     title: 'A',
     description: 'B',
-    dueDay: { year: 2027, month: 2, day: 3 },
+    start: local(2027, 2, 1, 9),
+    due: local(2027, 2, 3, 14),
   };
   expect(draftOf(withDraft(task(), draft))).toEqual(draft);
 });

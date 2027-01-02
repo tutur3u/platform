@@ -16,6 +16,7 @@ import { parseWorkspace } from '../src/logic/workspace';
 import { ThemeProvider } from '../src/ui';
 import { workspaceJson } from './fakes';
 import { HabitsServer, ME, WS } from './habits-server';
+import { partOf } from './kept-entry';
 
 const content = (value: number) => ({
   entryDate: '2026-06-10',
@@ -54,7 +55,7 @@ const open = (server: HabitsServer) =>
 
 const dialog = () => within(screen.getByTestId('habits-drop-dialog'));
 const keyOf = ({ phone }: HabitsServer): string | undefined =>
-  phone.value === null ? undefined : JSON.parse(phone.value).entries[0]?.key;
+  phone.value === null ? undefined : partOf(phone.value).entries[0]?.key;
 
 function gate() {
   let open = () => {};

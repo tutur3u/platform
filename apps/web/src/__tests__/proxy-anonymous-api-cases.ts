@@ -71,6 +71,24 @@ export function registerAnonymousApiProxyCases(mocks: {
     expect(mocks.guardApiProxyRequest).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [400, {}],
+    [200, { 'user-agent': 'Tuturuuu-Desktop-Canary/1' }],
+  ])(
+    'lets the Canary download Worker ask only under its name (status %i)',
+    async (status, name) => {
+      const { proxy } = await import('../proxy');
+      const response = await proxy(
+        new NextRequest('http://localhost/api/v1/desktop/canary-access', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer aaa.bbb.ccc', ...name },
+        })
+      );
+
+      expect(response.status).toBe(status);
+    }
+  );
+
   it('escalates repeated suspicious anonymous API traffic into an IP block', async () => {
     const now = new Date(Date.now());
 

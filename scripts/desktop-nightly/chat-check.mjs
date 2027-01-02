@@ -49,11 +49,12 @@ import { addRecord, answersFromIt, call } from './lumen-use.mjs';
 import { wayOf, withOwnEngine } from './older-engine.mjs';
 import {
   APPS,
+  chatIn,
+  FAILED,
   fitsNote,
   hasContract,
   isInstallingIn,
   noteIn,
-  OLDER_CHAT,
   stateOf,
   titleWords,
 } from './chat-state.mjs';
@@ -68,7 +69,7 @@ const {
   CHECK_VERSION,
   UPDATE_BY,
 } = process.env;
-const { name, folder, id, chat } = APPS[CHECK_APP];
+const { name, folder, id } = APPS[CHECK_APP];
 const TARGET = {
   name,
   app: join('/Applications', `${name}.app`),
@@ -82,14 +83,13 @@ const keys = createKeyCheck({
   security: (...args) => run('security', ...args),
 });
 const NONE = '^No chats yet$';
-const FAILED = 'chats couldn’t be read';
 /** What `answersFromIt` asks, and what its made-up model says. */
 const QUESTION = 'How much rice is in stock?';
 const ANSWER = '^We have 12 kilos of rice\\.';
 const TASK = 'Buy rice';
 const RETURN = '36';
 const INSTALL = [name, 'Updates', 'Install now'];
-/** The app says this for any version that came out more than a day ago. */
+/** An app says this where its updater can't do its work, and an older one sooner. */
 const LATE = 'couldn’t install it by itself';
 const need = (isDone, what, word = RED) => {
   if (!isDone) throw new Stop(word, what);
@@ -149,9 +149,14 @@ async function engineNow() {
 function closeOffer(started) {
   if (started.shows('^Not Now$', 0)) started.hands('press', '^Not Now$');
 }
+/** The archive of the app that is installed now, as text. */
+const archive = () =>
+  readFileSync(join(TARGET.app, 'Contents/Resources/app.asar'), 'latin1');
 /** Opens the chat and returns what its page says: `ready`, `failed` or null. */
-async function openChat(started, sign, item = chat) {
+async function openChat(started, sign) {
   closeOffer(started);
+  const item = chatIn(archive());
+  need(item, 'The name of the chat', NOT_TESTED);
   need(started.hands('menu', 'Go', item), 'The menu', NOT_TESTED);
   const state = await until(150, () =>
     stateOf(started.shows(sign, 0), started.shows(FAILED, 0))
@@ -173,10 +178,7 @@ async function assertChat(started, sign) {
 async function assertEngine() {
   const engine = await until(20, engineNow);
   need(engine, 'The engine does not answer');
-  const app = readFileSync(
-    join(TARGET.app, 'Contents/Resources/app.asar'),
-    'latin1'
-  );
+  const app = archive();
   const needsContract = hasContract(CHECK_APP, app);
   need(
     fitsNote(noteIn(app), engine.said, needsContract),
@@ -191,7 +193,7 @@ async function assertEngine() {
 async function olderKey(started) {
   let kept;
   await beforeUpdate(async () => {
-    const state = await openChat(started, NONE, OLDER_CHAT);
+    const state = await openChat(started, NONE);
     need(state, 'Its chat says nothing');
     const way = wayOf(versionNow(), state);
     if (state === 'ready') {

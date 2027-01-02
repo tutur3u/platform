@@ -24,6 +24,8 @@ export interface MyTaskItem {
   boardId?: string;
   boardName?: string;
   listName?: string;
+  /** What else to know about it, in a few words. */
+  mark?: string;
   dueDateLabel?: string;
   priority: TaskPriority;
   labels?: readonly MyTaskLabel[];

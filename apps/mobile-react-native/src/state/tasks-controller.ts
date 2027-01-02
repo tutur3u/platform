@@ -328,7 +328,33 @@ export class TasksController extends Store<TasksState> {
    * confirmed it. Until the list shows the result the task is `pending`, and
    * another tap on it does nothing.
    */
-  readonly toggleCompleted = async (task: MyTask): Promise<void> => {
+  readonly toggleCompleted = (task: MyTask): Promise<void> =>
+    this.complete(task, (workspaceId, signal) =>
+      this.completion.toggle(workspaceId, task, signal)
+    );
+
+  /** The task that only this person can mark, because of its board. */
+  get markable(): MyTask | null {
+    return this.getSnapshot().problem === 'noDoneList' ? this.failed : null;
+  }
+
+  readonly markForMe = async (): Promise<void> => {
+    const task = this.markable;
+    if (!task) return;
+    await this.complete(task, (_workspaceId, signal) =>
+      this.completion.markForMe(task, signal)
+    );
+  };
+
+  readonly dismissProblem = (): void => {
+    this.failed = null;
+    this.patch({ problem: null });
+  };
+
+  private async complete(
+    task: MyTask,
+    change: (workspaceId: string, signal: AbortSignal) => Promise<void>
+  ): Promise<void> {
     const { selected } = this.getSnapshot();
     const { toggling } = this;
     if (!selected || this.disposed || toggling.has(task.id)) return;
@@ -343,11 +369,7 @@ export class TasksController extends Store<TasksState> {
     this.patch({ problem: null });
     setPending(true);
     try {
-      await this.completion.toggle(
-        task.workspaceId ?? selected.id,
-        task,
-        signal
-      );
+      await change(task.workspaceId ?? selected.id, signal);
     } catch (error) {
       if (signal.aborted) return;
       this.failed = task;
@@ -362,7 +384,7 @@ export class TasksController extends Store<TasksState> {
     }
     if (!signal.aborted) await this.refreshTasks();
     setPending(false);
-  };
+  }
 
   /** Tries a failed change again, unless it turned out to be made. */
   readonly retry = async (): Promise<void> => {

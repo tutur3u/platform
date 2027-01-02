@@ -22,6 +22,7 @@ import {
   aFolder,
   aProgram,
   isRunning,
+  later,
   letSay,
   runningOf,
   until,
@@ -352,12 +353,14 @@ test(
     assert.deepEqual(contents(folder), before);
     // The folder is there again, but what was in it is not.
     mkdirSync(data);
+    later(t, 3_000);
     assert.equal(await service.open(), false);
     assert.deepEqual(readdirSync(data), []);
     assert.deepEqual(contents(folder), before);
     assert.deepEqual(runningOf(program), []);
 
     renameSync(join(folder, 'moved/lumen.db'), join(data, 'lumen.db'));
+    later(t, 3_000);
     assert.equal(await service.open(), true);
   }
 );

@@ -97,7 +97,7 @@ export async function askVal(
   stillChosen();
   free();
 
-  const ended = beginOwnAnswer(call.engine, project);
+  const ended = beginOwnAnswer(call.engine);
   /** The page may be gone by now. The person and the lock may not. */
   const isSamePerson = () =>
     host.isOpen() &&

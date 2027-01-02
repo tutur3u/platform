@@ -1,3 +1,4 @@
+import { type Stay, stays } from './stays.ts';
 import {
   type Channel,
   type ChannelDriver,
@@ -73,6 +74,8 @@ export function createUpdateControl({
   let others: ChannelDriver | null = null;
   let opening: Channel | null = null;
   let isInstalling = false;
+  /** Why the restart that was just asked for did not go ahead. */
+  let stayed: Stay | null = null;
 
   const news = (): UpdateNews | null => {
     const now = updates?.read();
@@ -118,11 +121,17 @@ export function createUpdateControl({
   };
 
   return {
-    read: () => ({
-      update: news(),
-      canAccept: canAccept(),
-      channels: channels(),
-    }),
+    read() {
+      const update = news();
+      if (update?.is !== 'ready') stayed = null;
+      // An engine that says nothing would hold back every later try as well, so
+      // this one is told without a press too.
+      const why = stayed ?? (stays.last === 'silent' ? 'silent' : null);
+      return {
+        ...{ update, canAccept: canAccept(), channels: channels() },
+        stayed: update?.is === 'ready' ? why : null,
+      };
+    },
     get enroll() {
       const driver = updates;
       return driver?.enroll ? () => driver.enroll?.() : null;
@@ -178,10 +187,17 @@ export function createUpdateControl({
     async install() {
       if (isInstalling || !updates || news()?.is !== 'ready') return false;
       isInstalling = true;
+      stayed = null;
+      stays.forget();
+      changed();
+      let isGoing = false;
       try {
-        return await updates.install();
+        isGoing = await updates.install();
+        return isGoing;
       } finally {
         isInstalling = false;
+        // A restart that does not go ahead leaves everything as it is.
+        if (!isGoing) stayed = stays.last ?? 'other';
         changed();
       }
     },

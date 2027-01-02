@@ -41,7 +41,7 @@ test('the entry is for the unlocked phone alone', async () => {
   const kept = new KeptAdds(keptAddsEntry(keptAddsStorage));
   await kept.for('user-1', 'mine').write(add, open);
   expect(await kept.for('user-1', 'mine').read()).toEqual(add);
-  await kept.forget();
+  await kept.forget('user-1');
   const { getItemAsync, setItemAsync, deleteItemAsync } =
     jest.mocked(SecureStore);
   for (const call of [

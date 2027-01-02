@@ -13,7 +13,10 @@ import { registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { setImmediate as turn } from 'node:timers/promises';
+import {
+  setImmediate as turn,
+  setTimeout as delay,
+} from 'node:timers/promises';
 import {
   approved,
   CheckFault,
@@ -24,6 +27,7 @@ import { NAME, OFF, PRODUCT } from '../src/main/private-update/policy.ts';
 import { checkStatus, save } from '../src/main/private-update/settings.ts';
 import { preferences } from '../src/main/private-update/stage.ts';
 import { noticeOf } from '../src/main/updates/notice-state.ts';
+import { stays } from '../src/main/updates/stays.ts';
 import type { UpdateDriver } from '../src/shared/updates.ts';
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
@@ -252,15 +256,23 @@ test('an expired offer is no failure, and is never installed', async (t) => {
   let during: (() => void) | undefined;
   let isOnline = true;
   let isRefused = false;
+  let isSounding = false;
   let idle = 0;
   let first: (() => void) | undefined;
   let resume: (() => void) | undefined;
   let driver: UpdateDriver | undefined;
+  let quits = (_event: { preventDefault(): void }): void => {};
   const log: string[] = [];
   const said: string[] = [];
   const window = {
-    window: { isDestroyed: () => false },
-    desk: () => ({ ready: () => true, healthy: async () => true }),
+    window: {
+      isDestroyed: () => false,
+      hide: () => log.push('hidden'),
+      show: () => log.push('shown'),
+    },
+    // It would bring the screens of this Mac forward, right before the end.
+    desk: () => assert.fail('nothing comes to the front'),
+    planner: { ready: () => true, healthy: async () => true },
     canQuitForUpdate: () => true,
     quitForUpdate: () => log.push('quit'),
   };
@@ -272,13 +284,17 @@ test('an expired offer is no failure, and is never installed', async (t) => {
     LumenDataFormat: '23',
   });
   const fake = {
+    isPutOff: false,
     quietFor: (seconds: number) => idle >= seconds,
     app: {
       isPackaged: true,
       commandLine: { hasSwitch: () => false },
       getPath: () => home,
       once() {},
-      prependListener() {},
+      prependListener(_event: string, run: typeof quits) {
+        quits = run;
+      },
+      quit: () => log.push('plain quit'),
     },
     net: { isOnline: () => isOnline },
     BaseWindow: { getAllWindows: () => [window.window] },
@@ -287,7 +303,18 @@ test('an expired offer is no failure, and is never installed', async (t) => {
         resume = fn;
       },
     },
-    webContents: { getAllWebContents: () => [] },
+    webContents: {
+      getAllWebContents: () =>
+        isSounding
+          ? [
+              {
+                isDestroyed: () => false,
+                getURL: () => 'home',
+                isCurrentlyAudible: () => true,
+              },
+            ]
+          : [],
+    },
     latest: async () => answer(),
     async stillOffered() {},
     verify: async (_path: string, pin?: object) => info(pin ? '48' : '47'),
@@ -333,7 +360,7 @@ test('an expired offer is no failure, and is never installed', async (t) => {
     './helper.ts':
       'export const {prepare}=offerApp, receipt=null, STAYED="STAYED"',
     './recover.ts':
-      'export const awaitConfirmed=null, discardLeft=()=>{}, goBack=null, pendingSwap=()=>null',
+      'export const awaitConfirmed=null, discardLeft=()=>{}, goBack=null, pendingSwap=()=>null, isPutOff=()=>offerApp.isPutOff, isUnderWay=()=>false',
   });
   t.mock.timers.enable({ apis: ['Date'], now });
   t.mock.method(globalThis, 'setTimeout', (fn: () => void) => {
@@ -380,7 +407,7 @@ test('an expired offer is no failure, and is never installed', async (t) => {
       }
     );
     assert.equal(news.canRetry, false);
-    const extra = { canAccept: true, hasStayed: false };
+    const extra = { canAccept: true, stayed: null };
     assert.equal(noticeOf(news, false, extra), null);
   };
 
@@ -461,5 +488,65 @@ test('an expired offer is no failure, and is never installed', async (t) => {
   const news = await look();
   assert.deepEqual([news.is, news.available], ['ready', '48']);
   assert.equal(news.offerEndedAt, undefined);
+
+  // A press has decided it, also while the person goes on using the app.
+  assert.doesNotMatch(log.join(' '), /quit/);
+  resume!();
+  await settled();
+  assert.doesNotMatch(log.join(' '), /quit/);
+  assert.equal(stays.last, 'used');
+  assert.equal(await driver!.install(), false);
+  assert.equal(log.at(-1), 'quit');
+  isSounding = true;
+  assert.equal(await driver!.install(), false);
+  assert.equal(stays.last, 'sound');
+  assert.equal(log.filter((one) => one === 'quit').length, 1);
+  isSounding = false;
+
+  // Whoever quits has quit, whatever the update does and the mouse too.
+  save(root, 'switches', {
+    ...OFF,
+    autoDownload: true,
+    autoStage: true,
+    onQuit: true,
+  });
+  assert.equal((await look()).is, 'ready');
+  let held = 0;
+  quits({ preventDefault: () => void (held += 1) });
+  await settled();
+  assert.equal(held, 1);
+  assert.deepEqual(log.slice(-4), ['hidden', 'prepare', 'quit', 'plain quit']);
+  // It is asking something, so it has to be seen again.
+  await delay(1_600);
+  assert.equal(log.at(-1), 'shown');
+
+  // Put off, it holds nobody who quits, and only a press tries at once.
+  fake.isPutOff = true;
+  log.length = 0;
+  quits({ preventDefault() {} });
+  await settled();
+  assert.deepEqual(log, ['hidden', 'plain quit']);
+  await delay(1_600);
+  assert.equal(await driver!.install(), false);
+  assert.equal(log.at(-1), 'quit');
+  fake.isPutOff = false;
+
+  // One that was tried here is neither offered again nor called the newest.
+  writeFileSync(join(folder, 'attempted'), '48', { mode: 0o600 });
+  for (const [outcome, why] of [
+    [null, 'skipped'],
+    ['rollback', 'skipped'],
+    ['refused', 'refused'],
+  ] as const) {
+    if (outcome)
+      writeFileSync(join(folder, 'outcome.json'), JSON.stringify({ outcome }), {
+        mode: 0o600,
+      });
+    const { is, failed, canRetry, ...news } = await look();
+    assert.deepEqual(
+      [is, failed, news.why, news.available, canRetry],
+      ['failed', 'install', why, null, false]
+    );
+  }
   for (const line of said) assert.doesNotMatch(line, /path|key|example/);
 });

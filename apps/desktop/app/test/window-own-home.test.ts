@@ -218,3 +218,25 @@ test('Back from an app to Home stays on this Mac', async (t) => {
   assert.equal(app.place?.(), 'mac');
   assert.equal(marked().here, true);
 });
+
+test('a window that closes while Home is being opened ends without a fault', async (t) => {
+  const { app, choose, now, pages } = await withHome(t);
+  choose('Only on this Mac');
+  await later(50);
+  now.isOn = false;
+  app.drawBar();
+  await tick();
+  const { length } = pages.places;
+  // Home comes only after whatever is being drawn now has found its place.
+  now.isOn = true;
+  app.drawBar();
+  app.window.destroy();
+  await tick();
+  assert.equal(pages.places.length, length);
+  // Whatever else ends only now finds no window, and does nothing either.
+  app.openApp('platform');
+  app.openAt(launch('/personal'), false);
+  app.drawBar();
+  await later(50);
+  assert.equal(pages.places.length, length);
+});

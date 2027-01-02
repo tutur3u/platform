@@ -1,9 +1,9 @@
 export const engine = {
   size: 99413858,
-  sha256: '3518b5e776f3db7b359824f15cf03f5cee5a31a00a712c4ed4fb13f94930f531',
+  sha256: 'b44d42da65de590f9a5959cd870bb6dcaf2e4685068e2705295555dcf63a9a10',
   lumenFormat: '23',
   target: 'darwin-arm64',
-  commit: '38c0cf224a1b303787b1b5ad70960aab55b05f1a',
+  commit: '347208d2692fcfb74b4d090ca9a9dcbd47674db7',
 };
 
 /** The formats of its own data that the app opens: `FORMATS` in formats.ts. */
@@ -19,7 +19,7 @@ export function buildNumber(value = process.env.GITHUB_RUN_NUMBER) {
 
 export const encryptedEngine = {
   size: 99440108,
-  sha256: 'c91b10b3720e5e36040fdf8885fa763825c5318f764f1aa9179ca6e63333fb3f',
+  sha256: '951dfeeb49e8fd0380cc9d8f19a0ddc25b5a2607c6e08ccb6eae7d961504e892',
 };
 
 export function manifest(size, sha256) {

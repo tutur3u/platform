@@ -1,4 +1,9 @@
 import {
+  isTaskBoardOpenStatus,
+  listForDone,
+  listForReopen,
+} from '../../../../packages/utils/src/task-finished-lists';
+import {
   type TaskDetail,
   TaskError,
   type TaskFailure,
@@ -6,7 +11,6 @@ import {
 } from '../data/task-api';
 import type { TaskFamily } from '../features/tasks/subtasks';
 import { Store } from './store';
-import { completionList, isOpenList } from './task-form-controller';
 
 export interface SubtasksProblem {
   readonly failure: TaskFailure;
@@ -222,17 +226,15 @@ export class SubtasksController extends Store<SubtasksState> {
   /** New work goes to the parent's list, or to the first one for open work. */
   private async listFor(parent: TaskDetail): Promise<string> {
     const { listId, listStatus, boardId } = parent;
-    if (listId && isOpenList({ id: listId, name: '', status: listStatus })) {
-      return listId;
-    }
-    const open = (await this.lists(boardId)).find(isOpenList);
+    if (listId && isTaskBoardOpenStatus(listStatus)) return listId;
+    const open = listForReopen(await this.lists(boardId));
     if (!open) throw new TaskError('noList');
     return open.id;
   }
 
   /**
    * Marks a subtask done or not done. Done moves it to its board's list for
-   * done tasks; where there is none, the task itself is marked.
+   * done tasks. Where there is none, nothing moves.
    */
   readonly complete = (childId: string, completed: boolean): Promise<void> =>
     this.change(async () => {
@@ -241,22 +243,21 @@ export class SubtasksController extends Store<SubtasksState> {
       const now = await service.task(workspaceId, childId, signal);
       if (now.deleted) throw new TaskError('gone');
       const status = now.listStatus;
-      const isOpen = isOpenList({ id: '', name: '', status });
+      const isOpen = isTaskBoardOpenStatus(status);
       const save = (changes: { list_id: string } | { completed: boolean }) =>
         service.update(workspaceId, childId, changes, signal);
       if (!completed) {
         if (isOpen) return save({ completed });
-        const open = (await this.lists(now.boardId)).filter(isOpenList);
-        const earlier = movedFrom.get(childId);
-        const target = open.find(({ id }) => id === earlier) ?? open[0];
+        const target = listForReopen(
+          await this.lists(now.boardId),
+          movedFrom.get(childId)
+        );
         if (!target) throw new TaskError('noList');
         return save({ list_id: target.id });
       }
-      const done =
-        status === 'done' || status === 'closed'
-          ? undefined
-          : completionList(await this.lists(now.boardId));
-      if (!done) return save({ completed });
+      if (now.completed) return save({ completed });
+      const done = listForDone(await this.lists(now.boardId));
+      if (!done) throw new TaskError('noDoneList');
       if (now.listId && isOpen) movedFrom.set(childId, now.listId);
       return save({ list_id: done.id });
     });

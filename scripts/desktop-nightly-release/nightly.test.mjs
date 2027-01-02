@@ -175,7 +175,7 @@ test('the app names the version of its pinned engine, never its commit', () => {
   // Read from the package at this commit. A new pin needs both again.
   assert.deepEqual(
     [engine.commit, versionOfEngine()],
-    ['38c0cf224a1b303787b1b5ad70960aab55b05f1a', '0.7.3']
+    ['347208d2692fcfb74b4d090ca9a9dcbd47674db7', '0.7.3']
   );
   for (const version of [undefined, source, '0.8', 'v0.8.0'])
     assert.throws(() => versionOfEngine({ ...engine, version }));

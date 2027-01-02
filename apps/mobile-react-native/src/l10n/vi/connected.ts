@@ -41,7 +41,11 @@ export const viConnected = {
   connectedSignOutBody:
     'Phiên đăng nhập trên điện thoại này sẽ kết thúc. Dữ liệu từ phiên bản trước vẫn được giữ lại.',
   connectedSignOutLoses:
-    'Điện thoại này vẫn đang giữ {items}. Đăng xuất sẽ xóa khỏi điện thoại này.',
+    'Điện thoại này vẫn đang giữ {items} và chưa lưu được. Đăng xuất sẽ xóa những dữ liệu này.',
+  connectedSignOutSending: 'Đang lưu những gì chỉ có trên điện thoại này…',
+  connectedSignOutUnknown:
+    'Điện thoại không biết mọi thứ đã được lưu hay chưa. Đăng xuất sẽ xóa những gì chưa được lưu.',
+  connectedSignOutDelete: 'Xóa và đăng xuất',
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên điện thoại này, nhưng chưa kết nối được máy chủ để xác nhận.',
   signOutIncomplete:
@@ -67,6 +71,11 @@ export const viConnected = {
   taskFull: 'Không còn chỗ cho công việc mới ở đây.',
   taskRefused: 'Máy chủ không chấp nhận. Hãy kiểm tra nội dung bạn đã nhập.',
   taskNoOpenList: 'Bảng này không có danh sách cho công việc đang mở.',
+  taskNoDoneList: 'Bảng này không có danh sách cho công việc đã xong.',
+  taskDoneForMeBody:
+    'Bạn có thể đánh dấu đã xong cho riêng mình. Những người khác vẫn thấy công việc đang mở.',
+  taskDoneForMe: 'Chỉ đánh dấu xong cho tôi',
+  taskDoneForYou: 'Xong với riêng bạn',
   taskNotAssigned:
     'Đã tạo công việc nhưng không giao được cho bạn nên công việc không có trong danh sách này.',
   taskMaybeCreated:
@@ -85,6 +94,8 @@ export const viConnected = {
     'Chỉ mô tả của bạn sẽ bị mất. Mọi thay đổi khác đã được lưu.',
   connectedSessionEndedTask:
     'Phiên đăng nhập kết thúc trước khi máy chủ xác nhận công việc mới của bạn. Sau khi đăng nhập, hãy kiểm tra bảng trước khi tạo lại.',
+  taskSetStartDate: 'Đặt ngày bắt đầu',
+  taskStartsAfterDue: 'Ngày bắt đầu sau ngày hết hạn.',
   taskReopenFirst:
     'Công việc này đã xong. Hãy đánh dấu chưa xong để chỉnh sửa.',
   taskLoadFailed: 'Không mở được công việc này',

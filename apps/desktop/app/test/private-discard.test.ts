@@ -17,7 +17,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { NAME } from '../src/main/private-update/policy.ts';
-import { discardLeft } from '../src/main/private-update/recover.ts';
+import {
+  discardLeft,
+  isPutOff,
+  isUnderWay,
+} from '../src/main/private-update/recover.ts';
 
 const options = { skip: process.platform !== 'darwin' };
 const place = (path: string) => {
@@ -143,8 +147,32 @@ test('it stays while a helper still works on the slot', options, async (t) => {
   await discardLeft(root, live);
   assert.equal(existsSync(copy), true);
   assert.equal(said.mock.callCount(), 1);
+  // An app that somebody opens now makes way, but only during the exchange.
+  assert.equal(isUnderWay(root), false);
+  writeFileSync(join(folder, 'working'), '1', { mode: 0o600 });
+  assert.equal(isUnderWay(root), true);
   helper.stdin.end();
   await once(helper, 'exit');
+  // One that was killed left the word, and keeps no app from opening.
+  assert.equal(isUnderWay(root), false);
   await discardLeft(root, live);
   assert.equal(existsSync(copy), false);
+});
+
+test('each exchange that came to nothing waits longer, a day at most', (t) => {
+  const { folder, write } = left(t);
+  const path = join(folder, 'deferred.json');
+  const at = 1_000_000;
+  const minutes = (count: number, after: number) => {
+    write(path, { count, at });
+    return isPutOff(folder, at + after * 60_000);
+  };
+  assert.equal(isPutOff(folder), false);
+  assert.deepEqual([minutes(1, 14), minutes(1, 15)], [true, false]);
+  assert.deepEqual([minutes(3, 59), minutes(3, 60)], [true, false]);
+  assert.deepEqual([minutes(40, 1439), minutes(40, 1440)], [true, false]);
+  // A clock that was set back, or a damaged file, holds nothing.
+  assert.equal(minutes(1, -1), false);
+  write(path, []);
+  assert.equal(isPutOff(folder, at), false);
 });

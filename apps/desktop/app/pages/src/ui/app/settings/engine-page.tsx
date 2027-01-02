@@ -139,10 +139,10 @@ export function LocalSection({
           )}
         </SettingsRow>
         {failed && !unavailable && (
-          <p role="alert" className="p-4 text-destructive text-sm">
+          <p role="status" className="p-4 text-muted-foreground text-sm">
             {vi
-              ? 'Tuturuuu không mở được dữ liệu trên máy.'
-              : 'Tuturuuu couldn’t open the local data.'}
+              ? 'AI chưa sẵn sàng. Hãy thử lại.'
+              : 'AI isn’t ready yet. Please try again.'}
           </p>
         )}
       </div>

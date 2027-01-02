@@ -1,4 +1,5 @@
 import type { Channel } from './news/entries.ts';
+import type { Stay } from './update-stays.ts';
 
 export type { Channel } from './news/entries.ts';
 
@@ -19,6 +20,10 @@ export type UpdateFault =
   | 'blocked'
   /** The signature, the hash or the version did not match. */
   | 'refused'
+  /** This version was put in place here once, and did not start as it should. */
+  | 'skipped'
+  /** macOS asked for an administrator, and nobody agreed. */
+  | 'declined'
   /** The disk is too full. */
   | 'space'
   | 'unknown';
@@ -118,5 +123,7 @@ export type UpdateSettings = {
   update: UpdateNews | null;
   /** The new version waits for a yes. */
   canAccept?: boolean;
+  /** Why the restart that was just asked for did not go ahead. */
+  stayed?: Stay | null;
   channels: ChannelNews;
 };

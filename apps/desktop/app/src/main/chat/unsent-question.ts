@@ -3,6 +3,7 @@ import { appLanguage } from '../language.ts';
 import { mustUnlockFirst } from '../lock/ask-first.ts';
 import { whileOpen } from '../lock/state.ts';
 import { hasUnsent, whileSameAccount, whoseUnsent } from './account.ts';
+import { stays } from '../updates/stays.ts';
 
 const en = {
   title: 'You have unsent text in Chat',
@@ -152,7 +153,7 @@ export function guardUnsent(
     const ends = unattended || isQuitting || process.platform !== 'darwin';
     let isGivenUp = false;
     if (ends && hasUnsent()) {
-      if (unattended) return false;
+      if (unattended) return stays.because('draft');
       isGivenUp = await ask(window()?.window ?? null, 'quit');
       if (!isGivenUp) return false;
     }

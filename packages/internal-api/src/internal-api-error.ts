@@ -6,6 +6,7 @@ import {
 export class InternalApiError extends Error {
   workspaceRequest?: { baseUrl: string; workspaceId: string };
   meetAiRefusal?: MeetAiRefusal;
+  declare readonly canaryBlock?: { id: string; email: string };
   /**
    * `X-Tuturuuu-Guard-Reason` of a proxy/guard refusal: set only when the
    * request was refused in front of the route handler, which never ran.
@@ -80,6 +81,7 @@ export async function parseInternalApiError(response: Response) {
   let billingStatus: 'unknown' | 'settled' | undefined;
   let message: string;
   let refusal: MeetAiRefusal | undefined;
+  let canaryBlock: InternalApiError['canaryBlock'];
   let invoiceId: string | undefined;
   let billingUrl: string | undefined;
   try {
@@ -90,6 +92,7 @@ export async function parseInternalApiError(response: Response) {
       retryAfter?: number;
       retryAfterSeconds?: number;
       existingId?: unknown;
+      block?: { id?: unknown; email?: unknown };
       invoiceId?: unknown;
       billingUrl?: unknown;
       billingStatus?: unknown;
@@ -102,6 +105,14 @@ export async function parseInternalApiError(response: Response) {
         : undefined;
     code = data.code ?? (typeof nested === 'string' ? nested : undefined);
     refusal = readMeetAiRefusal(data.refusal);
+    if (
+      response.status === 409 &&
+      code === 'blocked' &&
+      typeof data.block?.id === 'string' &&
+      typeof data.block.email === 'string'
+    ) {
+      canaryBlock = { id: data.block.id, email: data.block.email };
+    }
     if (data.billingStatus === 'unknown' || data.billingStatus === 'settled')
       billingStatus = data.billingStatus;
     if (
@@ -158,6 +169,9 @@ export async function parseInternalApiError(response: Response) {
     (refusal.code === code || (code && !isPublicMeetAiRefusalCode(code)))
   )
     error.meetAiRefusal = refusal;
+  // Keep the administrator-only address out of serialized errors.
+  if (canaryBlock)
+    Object.defineProperty(error, 'canaryBlock', { value: canaryBlock });
   if (invoiceId) error.invoiceId = invoiceId;
   if (billingUrl) error.billingUrl = billingUrl;
   const guardReason = response.headers?.get?.('x-tuturuuu-guard-reason');

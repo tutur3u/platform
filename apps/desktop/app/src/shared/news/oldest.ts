@@ -2,6 +2,27 @@ import type { Change } from './entries.ts';
 
 export const OLDEST: readonly Change[] = [
   {
+    id: 'closing-says-unknown',
+    about: 'chat',
+    kind: 'fixed',
+    channels: ['canary'],
+    text: {
+      en: 'If Chat doesn’t respond when you close the app, the question now says so. Before, it said that Chat was still writing an answer.',
+      vi: 'Nếu Trò chuyện không phản hồi khi bạn đóng ứng dụng, câu hỏi nay nói rõ điều đó. Trước đây, câu hỏi báo rằng Trò chuyện vẫn đang viết câu trả lời.',
+    },
+  },
+  {
+    id: 'lock-options-when-on',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary'],
+    text: {
+      en: 'In Settings, the options of the app lock now show only while “Lock Tuturuuu” is on.',
+      vi: 'Trong Cài đặt, các tùy chọn khóa ứng dụng nay chỉ hiện khi bạn bật “Khóa Tuturuuu”.',
+    },
+    open: '/settings/privacy',
+  },
+  {
     id: 'about-versions',
     about: 'tuturuuu',
     kind: 'better',

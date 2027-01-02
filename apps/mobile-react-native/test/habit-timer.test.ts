@@ -95,9 +95,10 @@ describe('a timer that is kept on the phone', () => {
     expect(await new KeptEntries(phone).for(ME, WS).timer()).toEqual(TIMER);
     expect(await kept.unsaved(ME)).toEqual(['habitsTimerKept']);
 
-    await kept.keepOnlyFor(OTHER);
-    expect(phone.value).toBeNull();
+    kept.openFor(OTHER);
     expect(await kept.for(OTHER, WS).timer()).toBeNull();
+    kept.openFor(ME);
+    expect(await kept.for(ME, WS).timer()).toEqual(TIMER);
   });
 
   test('ends together with what it measured, or not at all', async () => {

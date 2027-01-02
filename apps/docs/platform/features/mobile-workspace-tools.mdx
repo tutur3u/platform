@@ -701,8 +701,15 @@ many entries are not sent yet.
   come back. An entry for an archived habit is not logged, and the person is
   told.
 - **Account and workspace:** entries belong to one account and one workspace.
-  Sign-out warns about them and deletes them; another account signing in deletes
-  them too.
+  When a session ends, they wait on the phone for that account. Another account
+  neither sees nor deletes them.
+- **Signing out:** the app first sends what waits, in every workspace and for at
+  most 15 seconds. Then it names what is left, including a running timer, a
+  calendar event that is not confirmed and unsaved note text. The person can
+  cancel at every step; what was already on its way may still be saved, once.
+  Only a confirmed sign-out deletes the rest. Covered by `send-kept.test.ts`,
+  `kept-accounts.test.ts` and `connected.test.tsx` in
+  `apps/mobile-react-native/test`.
 - **Changes:** an edit names the version the phone last read. The server writes
   nothing over a later one; the phone reads it again and, if it differs, the
   person compares both and decides.

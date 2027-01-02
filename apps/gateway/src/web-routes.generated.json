@@ -967,6 +967,21 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/desktop/canary-access"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/desktop/canary-invitation"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/desktop/installs"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/documents/[documentId]"
     },
     {
@@ -4353,6 +4368,11 @@
       "family": "public-auth",
       "localized": true,
       "pattern": "/acceptable-use"
+    },
+    {
+      "family": "public-auth",
+      "localized": true,
+      "pattern": "/account/canary"
     },
     {
       "family": "public-auth",

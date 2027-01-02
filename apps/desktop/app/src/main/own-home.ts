@@ -12,6 +12,7 @@ export function ownHome(of: {
   isOn(): boolean;
   pages: Pick<OwnPages, 'state' | 'item' | 'save'> | null;
   isHere(): boolean;
+  isGone(): boolean;
   /** The window is gone, or nobody can tell now who is signed in. */
   isOver(): boolean;
   covers: Pick<Covers, 'front' | 'item'>;
@@ -51,7 +52,8 @@ export function ownHome(of: {
       isAsked = true;
       queueMicrotask(() => {
         isAsked = false;
-        place();
+        // The window may have closed since.
+        if (!of.isGone()) place();
       });
     },
     /** True: it is lost, and the one behind it takes over. */

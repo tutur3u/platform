@@ -93,6 +93,11 @@ there.
   front, once a minute while it is there, and on pull to refresh. Text that is
   being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
   feature that loads a lot, such as notes, from loading every minute.
+- Signing out first sends what only this phone has, in every workspace, for at
+  most 15 seconds. The dialog then names what is left and would be deleted. Each
+  account has its own part of what the phone keeps. It waits there for that
+  account when its session ends, and another account neither sees nor deletes it
+  (`test/send-kept.test.ts`).
 - A page with text that is not saved calls `useHoldSignIn(hasUnsavedText)` from
   `src/connected/shell/signInHold.ts`. An ended session then leaves the page
   open. The shell says that the person has to sign in again, and that the text
@@ -125,6 +130,9 @@ requests of its own and reads through the controllers of those features.
 - The date and the greeting follow the time zone of the calendar, as its events do.
 - Next 7 days is a card to add in Customize Home. It counts the events of each
   day and names none. It comes from the same read as Calendar.
+- Finished tasks is another card to add. It counts the tasks finished on each of
+  the last seven days, by the phone's time, and compares them with the seven days
+  before. Only a Home that shows the card asks the server for them.
 - Home shows no amounts of money and does not read the descriptions of events.
 - Customize Home saves card order, visibility and widths on this device for the
   current account and workspace. Compact cards share a row when at least 640
@@ -185,6 +193,10 @@ rules.
   lose it.
   If a description gets formatting while it is edited here, the typed text is
   never sent. The other changes are saved and the text stays in the form.
+- The form holds the exact start and due times and shows both. Another day keeps
+  the time. Without a time, a start is the first moment of its day and a due date
+  the last. One date never moves the other: a start after the due date is only
+  pointed out (`test/task-form-dates.test.tsx`).
 - A task is done when My Tasks shows it as done. That depends on its list, or on
   the person's own mark, not on the task's `completed` field.
 - A subtask is a task of its own, linked to its parent. The app creates it on the

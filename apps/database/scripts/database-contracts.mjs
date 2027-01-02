@@ -230,12 +230,17 @@ export async function runContracts({
       for (const fixture of selected)
         check(path.join(directory, 'supabase', fixture));
 
-      for (const {
-        rollback,
-        migration,
-        check: rolledBack,
-        test,
-      } of roundTrips) {
+      // The admin migration replaces functions from the access migration.
+      // Check the latter with its own schema and grants before restoring Admin.
+      const admin = roundTrips.find(({ test }) =>
+        test.endsWith('/desktop-canary-admin.sql')
+      );
+      const access =
+        admin &&
+        roundTrips.find(({ test }) =>
+          test.endsWith('/desktop-canary-access.sql')
+        );
+      const roundTrip = ({ rollback, migration, check: rolledBack, test }) => {
         const source = (file) => path.resolve(repositoryRoot, file);
         const catalog = source(
           'apps/database/verification/function-catalog.sql'
@@ -244,10 +249,17 @@ export async function runContracts({
         const asMigration = ['-1', '-c', 'set role postgres'];
         execute(source(rollback), asMigration);
         check(source(rolledBack));
+        if (test === admin?.test) {
+          if (!access) throw new Error('Missing Canary access migration');
+          roundTrip(access);
+        }
         execute(source(migration), asMigration);
         if (execute(catalog) !== applied)
           throw new Error(`Applied again, ${migration} gives other functions`);
         check(source(test));
+      };
+      for (const trip of roundTrips) {
+        if (trip !== access) roundTrip(trip);
       }
       passed = true;
     } catch (error) {

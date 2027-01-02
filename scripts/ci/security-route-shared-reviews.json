@@ -160,7 +160,7 @@
       "10fcacf91107059c760f5d3cbe97381b76e4e7bc0d06361fcb61dd9ae1664fb6  packages/utils/src/ai-consent-session.ts",
       "1351cc5c17fc84ba709968e5fe0fda9017348be03449cfb235992faf58863269  packages/utils/src/request-verified-user.ts",
       "1e7efb03aaa992e63dcae3ad8770fedef1368fbfe6c7ba9752d1dfe601bdf6f3  packages/auth/src/cross-app/generate-server.ts",
-      "2a093d1717f870fd7a884e4df8c20281cb006dd071674ea3d0aec8b2f66b0e73  packages/utils/src/required-mfa-request.ts",
+      "943ae9e07f60deaf2c0adb674638a8e81c6493a01578738795c85a0bc786da7d  packages/utils/src/required-mfa-request.ts",
       "2e138e95255641b9569bf9927d00f5cf2b124fb8e47e9233ea1ad78a20b63839  packages/supabase/src/request/server.ts",
       "317a2f80ed917d8e5b7a0fb51b0e69c499f22474cd67aae74553615d8ddbdf19  packages/utils/src/required-mfa-policy.ts",
       "555871636100a47ed22edf5cf5820895acc589b4fb5f56e6d5eeb5031e9c4897  packages/supabase/src/next/session-renewal.ts",
@@ -637,11 +637,11 @@
       "05ebe1eecd8ca783d6d2deb00c39e9887ebcbb42b94cc1a05db5d8c27df271a6  apps/database/supabase/migrations/20261025125800_add_habit_tracker_entry_receipts.sql",
       "ee41c464254e34463a355cb41d069600bfa0e5dbfa71c42c0a6dbddd4ad5d9a5  apps/database/supabase/migrations/20261229100041_habit_reads_through_server.sql",
       "d568aa201f7e3bdcb4653cbff0608ffb496e74e08311ab7327f49fdf45011099  apps/tasks/src/lib/habit-trackers/access.ts",
-      "13e586c5f191992dfec7fb87af17389417ec19265db26e6efa80e1b56f34ed65  apps/tasks/src/lib/habit-trackers/edits.ts",
+      "6c0d290e285a8616aa2e7f41bd2c90eea3948fd73d29efe80140d9085ce32615  apps/tasks/src/lib/habit-trackers/edits.ts",
       "ac5daf2b841c649957d694f6b138300548eaf75f8315b40c264cf177243efd49  apps/tasks/src/lib/habit-trackers/plan.ts",
       "58c8a6ce0d152a0e1fb4318d0a18bd692912eca27de1df19be77d8b66018ff08  apps/tasks/src/lib/habit-trackers/route-utils.ts",
       "8bf9ab9ae4b7e0993d5b671cb02755d42b7638125321a986d8a023e9873edfbf  apps/tasks/src/lib/habit-trackers/schemas.ts",
-      "ac61322341be921c15a26e0815c6c84e552216a5dc7175f810b16076419957ae  apps/tasks/src/lib/habit-trackers/service.ts",
+      "ff6f115636ca2551fd87f9d658dddfdf4f70ae4c7a4b4c1c980daa46662d6716  apps/tasks/src/lib/habit-trackers/service.ts",
       "1cd6a0d82f083c7ffe7a5f5fd4b82082041c5dc3d3c78909e0eff46754b2df24  apps/tasks/src/lib/habit-trackers/writes.ts",
       "7d72d3b1e81e1083d2dbc49a999d753c60c077d63153a3c31547996fcba774b5  packages/supabase/src/next/protected-tables.ts"
     ]
@@ -665,6 +665,60 @@
       "24174df421e63c104dc4f92ae757fc2532e1eabf57b4872437ad6b8f2577ae8c  packages/tasks-api/src/server/tasks/task-policy-rules.ts",
       "4e6a5de1eb9f3c7e1ca34c706317f0069619e05f4c044a0f334519cdbfa4f42c  apps/tasks/src/lib/task-perm-helper.ts",
       "7a369c2656525649cb72ed20b04e8c90fb2d6aadb6e36abcb0e6deed67192b2d  packages/tasks-api/src/server/board-access.ts"
+    ]
+  },
+  {
+    "scope": "Sign-in, second step and Admin rights behind desktop Canary access.",
+    "reviewer": "Desktop Canary implementation owner",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "8fb1ff588522ea3dcba751f45fc918f594e4c9ca1cf5269a53007593a94c7b85  apps/admin/src/lib/admin-access/gate.ts",
+      "ccf74156bdb74a4bb0c0abdd0b5074c6fce01bbf83a02d439857cceed138f299  apps/admin/src/lib/admin-access/manager.ts",
+      "4fadabf7d568086ece7740673d96892ea25c0a840d8b99ce9c7f1ce71a90d3aa  apps/admin/src/lib/admin-access/same-origin.ts",
+      "8b1766659a90f1ebb7e4f10addd7421e63242e9bb941fd8a63ffef0daebddc28  apps/admin/src/lib/infrastructure-admin-access.ts",
+      "7278f1218e8ad1d0b5043e76ec46c49854c3e46d5fca6c3daa1ea06106e357f5  apps/admin/src/proxy.ts",
+      "bf574092901e856ba51bbafc357fb9cdc7dd012e5d53ba36173ca2075c6e9e20  apps/admin/src/runtime/mounted-bearer.ts",
+      "d06d78682cb169b1d77c71b2d471667da49fb5414ecbea0373106afabf63f1ff  apps/database/supabase/migrations/20260217110000_add_user_suspensions.sql",
+      "a6fcf6245cf4b42df44e20646aeec02dec9ec374208cbcd5590363b20c645e7c  apps/database/supabase/migrations/20260505193000_add_qr_login_challenges.sql",
+      "7fb9504f6eab9d745f72b58fb119f96cca7be23036afdd61078a3a312b51cfec  apps/database/supabase/migrations/20261129094200_external_app_session_state.sql",
+      "9a30b3bdb034252bfc22bc4c28b0bbdc0e59b22a1c9d97931739542fd3895192  apps/database/supabase/migrations/20261229100043_desktop_canary_access.sql",
+      "a2e36a4ffd45e07ade70b736bce400e11768250e959590d53ed30b31663e8b8d  apps/web/src/lib/auth/device-mfa/registry.ts",
+      "e179a35fd3393989630c100357643eeb508aceb301ca2fcd76ac1dda0b1acbd6  apps/web/src/lib/auth/external-session-state.ts",
+      "4cb7db2d9aad5b13e6a7ddaa8d03d7634594d076fc994d7dd34b8e883740f9e1  apps/web/src/lib/auth/mfa-mobile-approval-context.ts",
+      "61ef2cae500f23fb11b217a27f35811d3e974764417fd975bf6720b16d398dee  apps/web/src/lib/auth/mfa-mobile-approval.ts",
+      "884e1257d153d0f9779caec83ac9cd44867cbfa7a4fba9d51221273b7bfc4e95  packages/auth/src/mfa-mobile-approval.ts",
+      "ea5e8f3974772379cb5b7d804d4e3d3c88507820db6de79cd777908e0319b6f1  packages/auth/src/proxy/index.ts",
+      "6efd3996a964c0401690a11c321c1434623da13db29b02ed7ded299f08ec2cfd  packages/auth/src/proxy/logout-fence.ts",
+      "fcd5dbecc897526852978243e92d93ee9b0be2f72ff4e48bccc63acb3f69e811  packages/auth/src/proxy/mounted-shared-session.ts",
+      "88fc6648036520dc66003be9862929ec4c88fc4ac01d81db3748811bbab607f7  packages/auth/src/proxy/response-cookies.ts",
+      "3dd590efd6545546ac23873198c086935a1aa3c4eff0f3bea9bbf4a6fb324ca4  packages/auth/src/proxy/signed-refresh.ts",
+      "2e6e3fbe038c8110cc22cda51b4d31579079f1bc42d6389c0770ed01f3e680e4  packages/auth/src/proxy/supabase-app-claims.ts",
+      "3464d078b72bb9ca1f1813075f85a65454b68ee1f33379d919b851e3d610dc34  packages/supabase/src/next/moved-account.ts",
+      "19a391e4b24ea66b43ff87a54ff45d67e5ae75d9e2769243929c202894a1f3e1  packages/supabase/src/next/proxy.ts",
+      "8b9743370d64337832e87f836444334c12f658a75905849262e0d8673e730142  packages/supabase/src/next/secret-env.ts",
+      "86a2f43910baf5750f5273e4f23a5642db9abb5f9f5c3b700fe2cf2b25efdeb4  packages/utils/src/api-proxy-assurance.ts",
+      "cdbdb7993ec5fc6660c42b08279e196013cbf1a1f4b2c43d7f1d8a6c625eddb8  packages/utils/src/api-proxy-guard.ts",
+      "2580a17e8aee057566f4de13808c8b41e40e98d07c6ca3cdc3b90ab01f3d54d9  packages/utils/src/app-mounts.ts",
+      "1ab249b8de0d3b44795d9ba0ed08caef2343c41f1c2107ea953fa8b41be8965e  packages/utils/src/email/client.ts",
+      "29d5690f44c65f64c60dbe555717890f7122c90662386fbb66880928156f6cf2  packages/utils/src/required-mfa-credentials.ts",
+      "1b59d274e9729f2bd2139a63dc78a7d6b7c45ba1d2f8a0e1076984a63145d8cd  packages/utils/src/required-mfa-proxy.ts",
+      "ade7b341427ff231e23c9b970c0e505896ad36460cba91611a18d9a2c9bbc003  packages/utils/src/required-mfa-runtime.ts",
+      "4e3fda3494e5f25029d0d07bcdd3ba30449ca3c7123d2fdab87c550f08967a4d  packages/utils/src/required-mfa-session-state.ts",
+      "223638409b50ce589f430e243b98d430ad2afb036b334e0960a92b1f720e0d10  packages/utils/src/required-mfa-supabase-session.ts"
+    ]
+  },
+  {
+    "scope": "Desktop Canary policy, reports and first-party routing.",
+    "reviewer": "Desktop Canary implementation owner",
+    "reviewed": "2027-01-01",
+    "review_by": "2027-01-29",
+    "files": [
+      "f66a14a8b30c5d3ecb75a80544c19050bec9af39e1a8ae25c74258e6959ac63b  apps/admin/src/lib/canary-access.ts",
+      "8eb91a37c5522382fe6a8ad78bc07958b6b54c4609bd99b5fcaef1da27c5b508  apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
+      "505ba2929f7f4f82027020f78788455b9352f69b0b2ebb291e4d7f5fe494056e  apps/gateway/src/forwarding-headers.ts",
+      "d62210eb05609211f9b98e5764705d314d900f6844c1c6f3b93a435f354a507e  apps/gateway/src/worker.ts",
+      "61e7604e4fa687472568d3bcac8c3639839de23573b609f69592cf6ef318954b  apps/web/src/lib/desktop/provider-session.ts"
     ]
   }
 ]

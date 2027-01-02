@@ -130,14 +130,28 @@ test('task board checks each rollback and the reapplied schema in order', async 
       ...contracts['task-board']
         .fixtures(files, fileURLToPath(root))
         .map((file) => path.basename(file)),
-      ...rollbackRoundTrips.flatMap(({ rollback, check, migration, test }) => [
-        catalog,
-        path.basename(rollback),
-        path.basename(check),
-        path.basename(migration),
-        catalog,
-        path.basename(test),
-      ]),
+      ...rollbackRoundTrips
+        .filter(({ test }) => !test.includes('desktop-canary'))
+        .flatMap(({ rollback, check, migration, test }) => [
+          catalog,
+          path.basename(rollback),
+          path.basename(check),
+          path.basename(migration),
+          catalog,
+          path.basename(test),
+        ]),
+      catalog,
+      '20261229100046_desktop_canary_admin.rollback.sql',
+      'desktop-canary-admin-rollback-roundtrip.sql',
+      catalog,
+      '20261229100043_desktop_canary_access.rollback.sql',
+      'desktop-canary-access-rollback-roundtrip.sql',
+      '20261229100043_desktop_canary_access.sql',
+      catalog,
+      'desktop-canary-access.sql',
+      '20261229100046_desktop_canary_admin.sql',
+      catalog,
+      'desktop-canary-admin.sql',
     ]
   );
   const migrations = rollbackRoundTrips.flatMap(({ rollback, migration }) => [
@@ -295,6 +309,17 @@ test('the copy is taken from a stopped server and put back before each start', a
   assert.ok(calls[1].includes('--volume=data:/to'));
   database.remove();
   assert.equal(calls.at(-1), 'volume rm supabase_contract_copy_one');
+});
+
+test('changes to either desktop Canary SQL test trigger database contracts', () => {
+  const paths = workflow
+    .split('    paths:\n')[1]
+    .split('  workflow_dispatch:')[0];
+  assert.ok(
+    paths
+      .split('\n')
+      .includes("      - 'apps/database/supabase/tests/desktop-canary-*.sql'")
+  );
 });
 
 test('the workflow shows every contract under its own name', () => {

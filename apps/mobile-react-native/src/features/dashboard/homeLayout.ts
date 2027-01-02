@@ -7,6 +7,7 @@ export const cardIds = [
   'tasks',
   'calendar',
   'week-ahead',
+  'tasks-week',
   'garden',
 ] as const;
 

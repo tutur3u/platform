@@ -4,6 +4,7 @@ import { RECONCILE_JOB, reconcileAutoPublish } from './auto-publish-reconcile';
 import type { WorkerProcessorId } from '../jobs';
 import { settleUnbilledAiCharges } from './ai-credit-unbilled-settlement';
 import { purgeAiStudioRetention } from './ai-studio-retention';
+import { cleanCanaryAccess } from './canary-access-retention';
 import { recoverChatRevocations } from './chat-realtime-revocations';
 import { expireCheckouts } from './checkout-expiry';
 import { pruneCronHistory } from './cron-history-retention';
@@ -43,6 +44,7 @@ export const WORKER_PROCESSORS: Record<
   'ai-credit-unbilled-settlement': settleUnbilledAiCharges,
   'ai-studio-retention': purgeAiStudioRetention,
   'ai-model-catalog-sync': reconcileAiModelCatalog,
+  'canary-access-retention': cleanCanaryAccess,
   'chat-realtime-revocations': recoverChatRevocations,
   'checkout-expiry': expireCheckouts,
   'cron-history-retention': pruneCronHistory,

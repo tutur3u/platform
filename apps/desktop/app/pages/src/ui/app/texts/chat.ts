@@ -156,7 +156,7 @@ export const en = {
   'chat.app.why.val_busy':
     'RMIT Val is still answering in another chat. Wait for it, or stop it there.',
   'chat.app.why.timeout': 'Chat took too long to answer. Try again.',
-  'chat.app.why.offline': 'Chat couldn’t start. Please try again.',
+  'chat.app.why.offline': 'AI isn’t ready yet. Please try again.',
   'chat.app.why.other_version':
     'Update the app to use this version of the AI engine.',
   'chat.app.why.web_ours':
@@ -346,7 +346,7 @@ export const vi: Record<keyof typeof en, string> = {
   'chat.app.why.val_busy':
     'RMIT Val vẫn đang trả lời trong một cuộc trò chuyện khác. Hãy đợi hoặc dừng ở đó.',
   'chat.app.why.timeout': 'Trò chuyện phản hồi quá lâu. Hãy thử lại.',
-  'chat.app.why.offline': 'Không khởi động được Trò chuyện. Hãy thử lại.',
+  'chat.app.why.offline': 'AI chưa sẵn sàng. Hãy thử lại.',
   'chat.app.why.other_version':
     'Hãy cập nhật ứng dụng để dùng phiên bản này của bộ máy AI.',
   'chat.app.why.web_ours':

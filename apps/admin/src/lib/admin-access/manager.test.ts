@@ -22,6 +22,11 @@ vi.mock('./store', () => ({
   recordAdminAccessEvent: vi.fn(),
 }));
 
+import {
+  handleCanaryAccess,
+  handleCanaryRecord,
+  handleCanaryInstalls,
+} from '../canary-access';
 import { createAppSessionToken } from '@tuturuuu/auth/app-session';
 import {
   authorizeAdminAccessChange,
@@ -146,5 +151,59 @@ describe('authorizeAdminAccessManager', () => {
       await authorizeAdminAccessManager(request(`Bearer ${token}`))
     ).toEqual({ ok: true });
     expect(mocks.authorize).toHaveBeenCalledWith('admin', true);
+  });
+});
+
+describe('Canary manager boundaries', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('DESKTOP_CANARY_ACCESS_ENABLED', 'true');
+    vi.stubEnv(
+      'TUTURUUU_APP_COORDINATION_SECRET',
+      'synthetic-admin-access-manager-fixture'
+    );
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  const url = 'https://tuturuuu.com/admin/api/v1/infrastructure/canary-access';
+  it.each([
+    ['signed out', 401],
+    ['ordinary member', 403],
+    ['non-root staff', 403],
+    ['another app', 401],
+  ] as const)(
+    'refuses %s across all Admin operations',
+    async (kind, status) => {
+      const { token } = createAppSessionToken(
+        { expiresInSeconds: 300, targetApp: 'tasks', userId: 'fixture' },
+        { secret: 'synthetic-admin-access-manager-fixture' }
+      );
+      mocks.authorize.mockResolvedValue(denied(status));
+      const headers = new Headers({ origin: 'https://tuturuuu.com' });
+      if (kind === 'another app')
+        headers.set('authorization', 'Bearer ' + token);
+      for (const result of [
+        handleCanaryAccess(new Request(url, { headers })),
+        handleCanaryAccess(new Request(url, { headers, method: 'POST' })),
+        handleCanaryRecord(new Request(url + '/record', { headers })),
+        handleCanaryInstalls(new Request(url + '/installs', { headers })),
+      ]) {
+        const reply = await result;
+        expect(reply.status).toBe(status);
+        expect(reply.headers.get('cache-control')).toBe('private, no-store');
+      }
+      if (kind === 'another app')
+        expect(mocks.authorize).not.toHaveBeenCalled();
+      else expect(mocks.authorize).toHaveBeenCalledTimes(4);
+    }
+  );
+  it('requires the same origin on a cookie change', async () => {
+    mocks.authorize.mockResolvedValue({ ok: true });
+    const response = await handleCanaryAccess(
+      new Request(url, {
+        method: 'POST',
+        headers: { cookie: 'fixture=1', origin: 'https://forms.tuturuuu.com' },
+      })
+    );
+    expect(response.status).toBe(403);
   });
 });

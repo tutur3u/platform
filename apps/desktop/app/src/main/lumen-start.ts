@@ -1,3 +1,4 @@
+import { endsQuietly } from './closing.ts';
 import { recoveryWindow } from './lumen/recovery-window.ts';
 import { signedIdentity } from './engine/identity.ts';
 import { run } from './this-mac/gate.ts';
@@ -90,6 +91,8 @@ export function prepareLumen(
   });
   let gone = false;
   app.on('will-quit', (event) => {
+    // Also without a window: whatever fails from here on only ends the app.
+    endsQuietly();
     if (gone) return;
     event.preventDefault();
     const late = new Promise((resolve) => setTimeout(resolve, LUMEN_LIMIT_MS));

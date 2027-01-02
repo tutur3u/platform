@@ -239,6 +239,7 @@ test('mobile seeds follow the mobile workflow path list', () => {
   const owned = new Set(MOBILE_DIRS.map((dir) => `${dir}/**`));
   const shared = new Set([
     'packages/ui/src/sorbet-tokens.json',
+    'packages/utils/src/task-finished-lists.ts',
     'apps/desktop/app/src/shared/apps/logos.ts',
     'bun.lock',
     'package.json',
