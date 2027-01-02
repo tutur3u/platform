@@ -404,7 +404,6 @@ describe('application metadata coverage', () => {
     // Guard concrete entry points while allowing new public pages to opt in.
     // A fixed layout count rejects valid additions without testing SEO behavior.
     const criticalLayouts = [
-      '(landing)/layout.tsx',
       'about/layout.tsx',
       'products/tasks/layout.tsx',
       'privacy/layout.tsx',

@@ -12,6 +12,7 @@ export const priceStyles = `
 .switch :checked+span{color:var(--primary-foreground)}
 .switch :focus-visible+span{outline:3px solid var(--ring);outline-offset:3px}
 /* The three groups share one place, so switching never moves the page. */
+.price .note{margin:18px 0 0}
 .deck{display:grid;margin-top:clamp(20px,2vw,30px)}
 .plans{grid-area:1/1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:1fr auto;gap:14px;visibility:hidden}
 .price:has([value=personal]:checked) .personal,.price:has([value=professional]:checked) .professional,.price:has([value=business]:checked) .plans.business{visibility:visible}
@@ -23,7 +24,7 @@ export const priceStyles = `
 .plan h3{font-size:25px;line-height:1.15;letter-spacing:-.02em}
 .amt strong{display:block;font-size:clamp(54px,5.2vw,78px);line-height:1;letter-spacing:-.05em;font-weight:900;margin-top:8px}
 .amt small{font-size:16px;font-weight:600}
-.amt .today{display:block;margin-top:6px;font-size:21px;line-height:1.2;font-weight:800}
+.amt .next,.holds .next{display:block;font-size:16px;line-height:1.2;font-weight:700}.amt .next{margin-top:6px}.holds .next{margin-bottom:4px}
 .plan ul{display:grid;gap:8px;margin:18px 0 20px;font-size:16px;line-height:1.35}
 .plan li{display:flex;gap:8px}
 .plan li svg{width:19px;height:19px;flex:none;margin-top:1px}
@@ -72,7 +73,7 @@ ${['pink', 'blue', 'yellow', 'green']
 .compare td[colspan]{text-align:left}
 .compare p{max-width:84ch;color:var(--muted-foreground);margin-top:16px}
 
-@media(min-width:1101px){.personal:has(.today) .amt:not(:has(.today))::after{content:"";display:block;height:31px}}
+@media(min-width:1101px){.personal:has(.next) .amt:not(:has(.next))::after{content:"";display:block;height:25px}}
 @media(max-width:1100px){
   .personal .plan{grid-column:span 3}.personal .plan:first-child{grid-column:1/-1}
   .plans.business .plan{grid-column:span 3}.plans.business .lead-plan{grid-column:1/-1}

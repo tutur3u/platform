@@ -36,37 +36,34 @@ where `workspace-segment` is one of:
 - `personal`
 - `internal`
 
-## Public home preview
+## Landing page
 
-`/home` remains the default marketing page. The separate `/home/new` GET
-belongs to the same public-auth Worker and uses the same security headers.
-It selects an English or Vietnamese document using the proxy locale. A
-`?lang=en` or `?lang=vi` link overrides that choice for one visit without
-setting a cookie. Negotiated HTML uses `private, max-age=0` so a shared
-cache cannot serve one visitor's language to another.
+`/` and `/vi` are GET handlers that return one complete document per language.
+The proxy first sends a signed-in visitor on to their workspace, except with
+`no-redirect`, `hash-nav` or `multiAccount`, and sends a visitor with a saved
+Vietnamese choice from `/` to `/vi`. `/pricing` and `/vi/pricing` redirect to
+the `#pricing` section of the page in the same language. `/home/new` redirects
+to `/`, and `/home` keeps redirecting to `/?no-redirect=1`. The document sets
+its own canonical address, language alternates, social tags and structured
+data, and `DOCUMENT_ROUTES` in `scripts/generate-public-seo-routes.js` keeps
+`/` in the sitemap. HTML uses `private, max-age=0`.
 
 The product illustrations use local browser controls. Booking a time,
 moving a task or changing a spreadsheet here has no effect on a workspace.
-`SHOW_PLANS` in `flagship/document.ts` decides whether the page has a plans
-section. While it is off, the Pricing links open `/pricing` and no price or
-limit appears. Turn it on once prices and limits are final. The tests cover
-both states.
+Plan prices, limits and states come from `@tuturuuu/utils/plan-limits`.
+`planState()` decides what a plan card says. While a plan is `upcoming`, its
+card is tagged so, Plus and Pro lead with the price on sale today from
+`CURRENT_MONTHLY_SEAT_PRICES`, and no paid card links to billing. Once it is
+`live`, the new price and a button to personal billing appear. Switch a plan to
+`live` only after its limits and checkout are verified.
 
-With the plans on, a native radio group shows the plans for one audience at a time. Personal has
+A native radio group shows the plans for one audience at a time. Personal has
 Free, Plus and Pro, Professional has Max and Ultra, and Business has Business,
-Pay-as-you-go and Enterprise. Both documents use the monthly USD amounts from
-`workspaceCatalogOffers()`, the prices on sale from
-`CURRENT_MONTHLY_SEAT_PRICES` and the limits in `PLAN_QUOTAS` at module
-initialization, without a pricing API request. The preview shows today's price
-on Plus and Pro and labels future allowances below the cards and in the
-comparison. Each u on a card holds one ball for every 10,000 AI credits.
-Business has no catalog offer. Its announced starting price is a constant in
-`flagship/pricing.ts`, and every card in its group links to `/contact` only.
-Set the published version in the pricing renderer only after verifying the public catalog and its checkout offers.
-A version mismatch keeps the preview visible.
-Free signup continues to onboarding. Paid links continue to personal billing
-after sign-in or signup, where visitors can check the current offer before
-buying. The preview never creates a checkout.
+Pay-as-you-go and Enterprise. Limits are per person and month, except Free
+Drive, which is per workspace. Each u on a card holds one ball for every 5,000
+AI credits. Free signup continues to onboarding. Business, Pay-as-you-go and
+Enterprise link to `/contact`. The page makes no pricing API request and
+creates no checkout.
 
 The header has no background at the top of the page. One small inline script in
 `flagship/live.ts` marks that position on the root element and plays the
@@ -83,14 +80,15 @@ of the SHA-256 digest in each filename and update `flagship/media.ts`.
 Check the deployed font responses for `font/woff2`, immutable caching
 and matching bytes through the gateway.
 
-The Web tests in `src/app/[locale]/(marketing)/home/new/route.test.ts`
-cover language selection, asset fingerprints, demo controls, plan groups,
-today's prices, page weight and billing destinations. `next.config.test.ts` checks the shared headers.
+The Web tests in `src/app/[locale]/(marketing)/(landing)/route.test.ts`
+cover addresses and metadata, asset fingerprints, demo controls, plan groups,
+prices and page weight. `src/__tests__/landing-proxy.test.ts` covers signed-in
+and signed-out visits to `/`.
 
 ## Download page
 
 `/download` is a GET handler that returns a complete document with the header,
-footer, tokens and styles of `/home/new`, from `components/landing/flagship`.
+footer, tokens and styles of the landing page, from `components/landing/flagship`.
 Changing those modules changes both pages. The header and styles are sent
 first. The release data follows, from the same cached readers and with the same
 refresh times on every request. A source that cannot be read leaves its rows

@@ -17,6 +17,10 @@ export const PUBLIC_MARKETING_ALIAS_CASES = [
     url: 'http://localhost/pricing',
   },
   {
+    expectedLocation: 'http://localhost/vi?hash-nav=1#pricing',
+    url: 'http://localhost/vi/pricing',
+  },
+  {
     expectedLocation: 'http://localhost/meet-together',
     url: 'http://localhost/en/products/meet-together',
   },

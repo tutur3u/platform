@@ -77,7 +77,7 @@ export function directory(t: Copy) {
     `${families[3]}${families[4]}`,
     `${families[5]}${staff}`,
   ];
-  return `<section id="apps" tabindex="-1" class="line"><div class="wrap">
+  return `<span id="products"></span><section id="apps" tabindex="-1" class="line"><div class="wrap">
     <div class="head"><h2>${t.directory}</h2><a class="link" href="/products">${t.allProducts}</a></div>
     <details class="directory"><summary>${t.directoryOpen}</summary><div class="fams">${columns.map((col) => `<div class="fcol">${col}</div>`).join('')}</div></details>
   </div></section>`;

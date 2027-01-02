@@ -448,7 +448,7 @@ describe('vinext route families', () => {
   it('keeps the localized sign-in and landing pages in public-auth', () => {
     const { keep } = planVinextPrune('public-auth');
     expect(keep).toContain('[locale]/(auth)/login/page.tsx');
-    expect(keep).toContain('[locale]/(marketing)/(landing)/page.tsx');
+    expect(keep).toContain('[locale]/(marketing)/(landing)/route.ts');
     expect(keep.some((rel) => rel.includes('(marketing)/changelog'))).toBe(
       false
     );

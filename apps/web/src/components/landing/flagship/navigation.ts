@@ -21,7 +21,9 @@ export function tourDestinations(t: Copy, plans: boolean): Destinations {
   return {
     links,
     menu: links,
-    language: (code) => `?lang=${code}`,
+    // `/en` saves English and lands on `/`; a saved Vietnamese choice would
+    // otherwise send a plain `/` link back to `/vi`.
+    language: (code) => `/${code}`,
   };
 }
 

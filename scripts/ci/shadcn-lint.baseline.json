@@ -5892,9 +5892,6 @@
     "apps/web/src/app/[locale]/(dashboard)/[wsId]/workspace-setup/page.tsx": {
       "shadcn/no-restyle": 1
     },
-    "apps/web/src/app/[locale]/(marketing)/(landing)/page.tsx": {
-      "shadcn/no-arbitrary-values": 1
-    },
     "apps/web/src/app/[locale]/(marketing)/about/components/capabilities-section.tsx": {
       "shadcn/no-arbitrary-values": 4
     },

@@ -1,5 +1,5 @@
-import { documents } from '../../../../../components/landing/flagship/document';
-
+// The landing page lives at `/`. `no-redirect` keeps a signed-in visitor on
+// it, and `/en` or `/vi` keeps the language a shared link asks for.
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ locale: string }> }
@@ -8,15 +8,19 @@ export async function GET(
   if (locale !== 'en' && locale !== 'vi')
     return new Response(null, { status: 404 });
 
-  // The locale proxy can remove either prefix. Keep a shared link's language
-  // stable without writing a preference cookie or caching negotiated HTML.
-  const language = new URL(request.url).searchParams.get('lang');
-  const selected = language === 'en' || language === 'vi' ? language : locale;
-  return new Response(documents[selected], {
+  const asked = new URL(request.url).searchParams.get('lang');
+  const path =
+    asked === 'en' || asked === 'vi'
+      ? `/${asked}`
+      : locale === 'vi'
+        ? '/vi'
+        : '';
+  return new Response(null, {
+    status: 307,
     headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Language': selected,
-      'Cache-Control': 'private, max-age=0',
+      // Relative, so the visitor stays on the public host behind the gateway.
+      Location: `${path || '/'}?no-redirect=1`,
+      'Cache-Control': 'private, no-store',
     },
   });
 }
