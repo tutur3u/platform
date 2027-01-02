@@ -76,7 +76,11 @@ test('clock pins the newest verified first parent and checks publication history
         if (published) runs.push({ ...job, id: 43, head_branch: 'main' });
         return { workflow_runs: runs, total_count: runs.length };
       }
-      if (path === 'actions/runs/43/attempts/1/jobs?per_page=100')
+      if (
+        /^actions\/runs\/43\/(attempts\/1\/jobs\?|jobs\?filter=latest&)per_page=100$/.test(
+          path
+        )
+      )
         return {
           total_count: 2,
           jobs: [
@@ -163,6 +167,19 @@ test('clock pins the newest verified first parent and checks publication history
     build: true,
     decision: 'selected',
   });
+  // With the offer off the clock still builds the newest green commit, and an
+  // app that was signed already is not built again.
+  const buildOnly = { ...env, CANARY_OWNER_ENABLED: 'false' };
+  for (const [state, source, decision] of [
+    [{ pending: true }, base, 'selected'],
+    [{}, tip, 'selected'],
+    [{ published: true }, tip, 'unchanged'],
+  ])
+    assert.deepEqual(await admit(buildOnly, history(state)), {
+      source,
+      build: decision === 'selected',
+      decision,
+    });
   for (const markers of [[], [marker, marker]])
     await assert.rejects(
       admit(env, history({ published: true, markers })),
