@@ -14,9 +14,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { copiedApp } from './app-copy.mjs';
 import { appTest } from './app-fixture.mjs';
-import { LISTS } from './contract.mjs';
+import { LISTS, OLDER, RELEASE } from './contract.mjs';
 import { answerFrom, fileFor } from './feed.mjs';
 import { copyRunning } from './proof.mjs';
+import { EARLIER, NEWER, shownBy } from './shown.mjs';
 
 const HOST = 'tuturuuu.com';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -56,6 +57,15 @@ appTest('it knows both ways in which the app says that AI failed', () => {
   const news = own('src/shared/news/changes.ts');
   assert.ok(!news.includes(notReady));
   assert.ok(!news.includes('chats couldn’t be read'));
+});
+
+test('it opens the chat where each of its two versions has it', () => {
+  // `shownBy` needs to know that a version is native, not only its number.
+  const [, given] = read('./place.mjs').match(/shownBy\((.+?)\)\)/u);
+  assert.equal(given, '{ version, isNative: true }');
+  const shown = (version) => shownBy({ version, isNative: true });
+  assert.equal(shown(RELEASE.version), NEWER);
+  assert.equal(shown(Object.keys(OLDER).at(-1)), EARLIER);
 });
 
 test('the workflow has one secret and nothing that it could write', () => {
