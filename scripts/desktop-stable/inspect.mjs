@@ -36,8 +36,14 @@ import {
 } from '../desktop-nightly/signature.mjs';
 import { buildFor, LISTS, PUBLIC } from './contract.mjs';
 import { verifyArchive, verifyEngine, noticeHash } from './licences.mjs';
-import { engine } from './engine-pin.mjs';
-import { assertProvenance } from './source-pin.mjs';
+import { engine } from './engine.mjs';
+import {
+  assertRecord,
+  assertSameIdentity,
+  codeHashOf,
+  identityOf,
+} from './engine-identity.mjs';
+import { assertProvenance } from './release-source.mjs';
 import { assertStamped } from './news.mjs';
 
 const NAME = `${PRODUCT}.app`;
@@ -94,7 +100,10 @@ async function assertFilesWithoutEngine(app) {
     throw new Error(missing || 'The engine is here too early');
 }
 
-/** `stage` is `built`, `whole` once the engine is in it, or `signed`. */
+/**
+ * `stage` is `built`, `whole` once the engine is in it, or `signed`. Returns the
+ * sum of the engine's own contents, which signing leaves as they are.
+ */
 export async function inspect(app, { version, source }, stage) {
   await auditBundle(app);
   await assertContents(app);
@@ -108,14 +117,16 @@ export async function inspect(app, { version, source }, stage) {
   const at = archive.indexOf('export const BUILT = ');
   assertStamped(archive.toString('utf8', at, at + 400), version);
   await assertFuses(app);
+  if (stage !== 'signed') assertRecord(info, stage);
   if (stage === 'built') return assertFilesWithoutEngine(app);
   await assertFiles(app);
-  const engineHash = verifyEngine(join(app, ENGINE));
+  const { sum: engineHash, contents } = verifyEngine(join(app, ENGINE));
   if (stage === 'whole') {
     // Signing changes the file, so its sum is known only before that.
     if (engineHash !== engine.sha256)
       throw new Error('This is not the pinned engine of Lumen');
-    return assertEntitlementsFile();
+    await assertEntitlementsFile();
+    return contents;
   }
   if (stage !== 'signed') throw new Error('Unknown stage');
   execFileSync('codesign', ['--verify', '--deep', '--strict', app], {
@@ -131,15 +142,21 @@ export async function inspect(app, { version, source }, stage) {
     });
     assertRequirement(stdout, TEAM, identifier);
   }
+  const codeHash = codeHashOf(app);
+  assertRecord(info, stage, { sha256: engineHash, codeHash });
+  const identity = assertSameIdentity(identityOf(app));
   console.log(
     JSON.stringify({
       signed_engine_sha256: engineHash,
+      signed_engine_cdhash: codeHash,
+      signed_engine_identity: identity,
       notice_text_sha256: noticeHash,
       commit: info.TuturuuuSourceCommit,
       appTree: info.TuturuuuAppTree,
       version: info.CFBundleShortVersionString,
     })
   );
+  return contents;
 }
 
 /** The list for installed copies names exactly this version and this zip. */

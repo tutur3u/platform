@@ -1,10 +1,10 @@
 // Usage: make.mjs SOURCE FOLDER
-// Copies the app of the checkout SOURCE to the new FOLDER, applies the reviewed
-// fixes for this release and turns it into
+// Copies the app of the checkout SOURCE to the new FOLDER and turns it into
 // Tuturuuu, the app for everybody. The version and the build come from the
 // request and are written into the copy only. Nothing is signed here, and Lumen's
 // engine is not in it: the signing job adds that.
 import {
+  constants,
   cpSync,
   existsSync,
   globSync,
@@ -21,11 +21,14 @@ import { pagePattern, sharedInputs } from '../desktop-canary/prepare.mjs';
 import { newsOf } from '../desktop-canary/template/desktop-canary/news.mjs';
 import { assertPages } from '../desktop-canary/template/desktop-canary/pages.mjs';
 import { writeSource } from '../desktop-canary/template/desktop-canary/source.mjs';
-import { APP_TREE, assertSource } from './source-pin.mjs';
+import { APP_TREE, assertAppTree, assertSource } from './release-source.mjs';
+import { APP_TREE as EARLIER_TREE } from './source-pin.mjs';
 import { newsFor } from './changes.mjs';
 import { buildFor, LISTS, PUBLIC, requestFrom } from './contract.mjs';
-import { engine } from './engine-pin.mjs';
-import { applyFixes } from './fixes.mjs';
+import { engine } from './engine.mjs';
+import { engine as earlier } from './engine-pin.mjs';
+import { assertReady } from './launch-guard.mjs';
+import { treeOf } from './app-tree.mjs';
 import { startupFixtures } from './startup-fixtures.mjs';
 import { assertOff, assertSafeguards } from './safeguards.mjs';
 
@@ -110,6 +113,8 @@ export function copySource(source, destination) {
   for (const path of [APP, ...sharedInputs, ...pages])
     cpSync(join(root, path), join(folder, path), {
       recursive: true,
+      // Macs share the blocks of both until one of them changes.
+      mode: constants.COPYFILE_FICLONE,
       force: false,
       errorOnExist: true,
       filter: (file) =>
@@ -214,7 +219,25 @@ export function applyStableIdentity(
   assertNames(folder);
 }
 
-export async function makeStable({ folder, source, version }) {
+/** What this release is made of. */
+export const RELEASE_INPUTS = { engine, tree: APP_TREE, guard: assertReady };
+/** The apps for other computers are still made of the source before it. */
+const EARLIER_VERSION = '1.1.1';
+const EARLIER_INPUTS = {
+  engine: earlier,
+  tree: EARLIER_TREE,
+  guard: assertSafeguards,
+};
+
+export async function makeStable({
+  folder,
+  source,
+  version,
+  inputs = EARLIER_INPUTS,
+}) {
+  const { engine, tree, guard } = inputs;
+  if (inputs === EARLIER_INPUTS && version !== EARLIER_VERSION)
+    throw new Error(`This source is ${EARLIER_VERSION}, not ${version}`);
   const build = buildFor(version);
   if (existsSync(join(folder, '.git')))
     throw new Error('Work on a copy, not on a checkout');
@@ -223,7 +246,7 @@ export async function makeStable({ folder, source, version }) {
   const news = newsFor(version);
   await assertPages(folder);
   assertOff(folder);
-  assertSafeguards(folder);
+  await guard(folder);
 
   applyStableIdentity(folder, {
     ...startupFixtures(APP),
@@ -253,7 +276,7 @@ export async function makeStable({ folder, source, version }) {
   // As text, because the scripts that check the app read nothing else.
   Object.assign(config.mac.extendInfo, {
     TuturuuuBuild: build,
-    TuturuuuAppTree: APP_TREE,
+    TuturuuuAppTree: tree,
     TuturuuuSourceCommit: source,
     TuturuuuStoreFormats: await formatsOf(folder),
     LumenDataFormat: engine.lumenFormat,
@@ -279,7 +302,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const request = requestFrom(process.env);
   assertSource(source, request.source);
   const folder = copySource(source, destination);
-  applyFixes(folder);
-  const { build } = await makeStable({ folder, ...request });
+  assertAppTree(treeOf(folder));
+  const { build } = await makeStable({
+    folder,
+    ...request,
+    inputs: RELEASE_INPUTS,
+  });
   console.log(`Made the source of Tuturuuu ${request.version}, build ${build}`);
 }

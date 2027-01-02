@@ -7,7 +7,7 @@
 //   takes the private successor as its next version.
 // `marked`: from Applications, where it still has the mark.
 // `same`: from Downloads, with the same version in Applications.
-// `other`: from Downloads, with version 1.1.0 in Applications, which has to stay.
+// `other`: from Downloads, with version 1.1.1 in Applications, which has to stay.
 // `nightly`: from Applications, and it fetches Nightly through its own switch.
 //   Only that Nightly opens there is tested, not its chat.
 // The log is public: it gets the names of the steps, fixed words and how macOS was
@@ -53,8 +53,8 @@ import {
   assertStopped,
   engineOf,
   need,
-  NEWER,
   openNew,
+  shownBy,
   TARGET,
 } from './made-up.mjs';
 import { assertPublic } from './older.mjs';
@@ -66,6 +66,8 @@ const source = process.env.RELEASE_SOURCE_SHA;
 const paths = pathsIn(temp);
 const MARK = 'com.apple.quarantine';
 const NAME = `${PRODUCT}.app`;
+/** What everybody has until this release is public. */
+const PREVIOUS = Object.keys(OLDER).at(-1);
 const inspected = join(temp, 'inspected');
 const next = join(temp, 'inspected-successor');
 const candidate = join(inspected, 'zip', NAME);
@@ -134,7 +136,7 @@ async function check() {
     await step('exact public version', () =>
       assertPublic(
         older,
-        { ...OLDER['1.1.0'], list: LISTS.release },
+        { ...OLDER[PREVIOUS], list: LISTS.release },
         join(temp, 'older-app')
       )
     );
@@ -209,7 +211,7 @@ async function putThere(path) {
  */
 async function assertChat(started, version) {
   await step(`the chat of ${version} is ready`, async () => {
-    await engineOf(started, NEWER);
+    await engineOf(started, shownBy(version));
     need(started.shows(NO_CHATS, 60), 'The chat is not ready');
     need(started.hasOnly(NO_CHATS, CHAT_FAILED), 'The chat says an error');
     need(isThere(join(TARGET.data, 'Lumen/kept-data')), 'No engine was taken');
@@ -265,15 +267,15 @@ async function assertPlaced(copy) {
   return started;
 }
 
-/** The public list names 1.1.0, which is older. It has to offer nothing. */
+/** The public list names the version before, which is older. It has to offer nothing. */
 async function assertNothingOlder(started) {
-  await step('the public list names 1.1.0', async () => {
+  await step(`the public list names ${PREVIOUS}`, async () => {
     const answer = await fetch(PUBLIC.releases + LISTS.release, {
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     const { currentRelease } = await answer.json();
-    need(currentRelease === '1.1.0', 'Another version is public', NOT_TESTED);
+    need(currentRelease === PREVIOUS, 'Another version is public', NOT_TESTED);
   });
   await step('its update menu finds nothing newer', () => {
     need(
@@ -358,27 +360,27 @@ const CASES = {
   },
   async other() {
     let before;
-    await step('downloaded, with 1.1.0 in Applications', () => {
+    await step(`downloaded, with ${PREVIOUS} in Applications`, () => {
       run('ditto', olderApp, TARGET.app);
       before = filesOf(TARGET.app);
       download();
     });
     const copy = await putThere(downloaded);
-    await step('it says no and leaves 1.1.0 as it is', async () => {
+    await step(`it says no and leaves ${PREVIOUS} as it is`, async () => {
       need(copy.shows(REFUSED, 60), 'It does not say that it could not');
       picture('refused');
-      need(filesOf(TARGET.app) === before, 'The files of 1.1.0 were changed');
+      need(filesOf(TARGET.app) === before, 'The files there were changed');
       need(same(TARGET.app, olderApp), 'The app there is another one');
       need(copy.isRunning() && !appNow(), 'Another app started');
       need(copy.hands('press', '^OK$'), 'press OK', NOT_TESTED);
       await copy.quit();
     });
     let started;
-    await step('1.1.0 still opens', async () => {
+    await step(`${PREVIOUS} still opens`, async () => {
       started = await openNew();
       await started.firstPage();
     });
-    await assertChat(started, '1.1.0');
+    await assertChat(started, PREVIOUS);
   },
   async nightly() {
     let started;

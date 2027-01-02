@@ -94,11 +94,16 @@ function isUnder(processes, pid, root) {
 /**
  * Why the engine that wrote `note` is not the one of this start, or null. A
  * note can be left from before, and its port can belong to another program.
+ * `runs` are the words behind the program, which differ between the engines.
  */
-export function engineFault(note, processes, { program, app, since }) {
+export function engineFault(
+  note,
+  processes,
+  { program, app, since, runs = ' start --port ' }
+) {
   const own = processes.find(({ pid }) => pid === note?.pid);
   if (!own) return 'The engine of the note does not run';
-  if (!isProgram(own.args, program) || !own.args.includes(' start --port '))
+  if (!isProgram(own.args, program) || !own.args.includes(runs))
     return 'The note names another program';
   if (own.started < Math.floor(since / 1000) * 1000)
     return 'The engine is older than this start';

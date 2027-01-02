@@ -1,10 +1,10 @@
-// Only tests of the historical app need its files. The release always tests
-// the named source, even if the checkout that supplies the tools has moved.
+// The tests of the app need the app of this release. The release always tests
+// the named source, even if the checkout that supplies the tools has moved on.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { assertSource, BASE_TREE } from './source-pin.mjs';
+import { APP_TREE, assertSource, SOURCE } from './release-source.mjs';
 
 const root = join(import.meta.dirname, '../..');
 const release = process.env.RELEASE_CHANNEL === 'stable';
@@ -23,7 +23,7 @@ function hasFixture() {
     execFileSync('git', ['rev-parse', 'HEAD:apps/desktop/app'], {
       cwd: root,
       encoding: 'utf8',
-    }).trim() === BASE_TREE
+    }).trim() === APP_TREE
   );
 }
 
@@ -31,6 +31,9 @@ const available = hasFixture();
 export const appTest = (name, body) =>
   test(
     name,
-    { skip: available ? false : 'Requires the Stable 1.1.1 app tree' },
+    { skip: available ? false : 'Requires the app tree of this release' },
     body
   );
+/** For what compares the named commit, which a new release does not have yet. */
+export const sourceTest = (name, body) =>
+  test(name, { skip: SOURCE ? false : 'No commit is named yet' }, body);

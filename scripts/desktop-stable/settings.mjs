@@ -17,27 +17,32 @@ const failure = [
   'Tuturuuu couldn’t open the local data',
 ].join('|');
 
+/** What versions 1.1.0 and 1.1.1 show. The first page is that of the keys. */
+export const EARLIER_PAGES = pages;
+
 export async function settingsFirst(
   started,
   product,
   press,
   check,
   engineReady,
-  engineCold
+  engineCold,
+  shown = EARLIER_PAGES
 ) {
+  const keys = shown[0][0];
   press(started.hands('menu', product, 'Settings…'), 'Open Settings');
-  check(started.shows('^AI models and keys$', 30), 'Missing model settings');
+  check(started.shows('^' + keys + '$', 30), 'Missing model settings');
   check(engineCold(), 'The engine was already running');
-  for (const [name, content] of pages) {
+  for (const [name, content] of shown) {
     press(started.hands('press', '^' + name + '$'), 'Open ' + name);
     const loaded = () => started.hasOnly(content, failure);
-    if (name === 'AI models and keys')
+    if (name === keys)
       check(
         await engineReady(120),
         'Settings did not start the expected engine'
       );
     check(loaded(), name + ' stopped working');
-    if (name === 'AI models and keys') {
+    if (name === keys) {
       check(loaded(), 'Model settings stopped after startup');
     }
   }
