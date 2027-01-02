@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const path = require('node:path');
 
 function readWorkflow(name) {
@@ -43,6 +45,50 @@ test('Python jobs pin immutable installers and preserve locked cache inputs', ()
     assert.ok(job.steps.some((step) => step.run === 'uv sync --locked'));
   }
   assert.equal(installerCount, 7);
+});
+
+test('the audit covers the locked packages and its result counts', () => {
+  const { security } = ci.jobs;
+  assert.equal(security['continue-on-error'], undefined);
+  const audit = security.steps.find((step) => /pip-audit/.test(step.run));
+  assert.equal(audit.if, undefined);
+  assert.equal(audit['continue-on-error'], undefined);
+
+  // Stand-ins: uv writes the list, uvx answers like pip-audit.
+  const run = (exported, auditStatus) => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'discord-audit-'));
+    try {
+      const tool = (name, body) =>
+        writeFileSync(path.join(folder, name), `#!/bin/bash\n${body}\n`, {
+          mode: 0o755,
+        });
+      tool(
+        'uv',
+        `[[ "$*" == "export --locked --all-groups "* ]] || exit 9
+printf '%s\\n' "$EXPORTED" > "\${@: -1}"`
+      );
+      tool(
+        'uvx',
+        `[[ "$*" == "pip-audit=="*" --strict "*"--requirement $RUNNER_TEMP/"* ]] || exit 9
+exit "$AUDIT_STATUS"`
+      );
+      return spawnSync('bash', ['-e', '-c', audit.run], {
+        // With a socket as stdin, bash reads ~/.bashrc, which may change PATH.
+        stdio: 'ignore',
+        env: {
+          PATH: `${folder}:${process.env.PATH}`,
+          RUNNER_TEMP: folder,
+          EXPORTED: exported,
+          AUDIT_STATUS: String(auditStatus),
+        },
+      }).status;
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  };
+  assert.equal(run('modal==1.0.0', 0), 0);
+  assert.equal(run('modal==1.0.0', 1), 1);
+  assert.notEqual(run('', 0), 0);
 });
 
 // The deploy job holds the Modal tokens, so it installs without the uv
