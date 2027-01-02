@@ -115,8 +115,8 @@ create trigger keep_handed_in_homework_delete
   before delete on private.user_group_posts
   for each row execute function private.keep_handed_in_homework();
 
--- The same lesson as before, except that homework to hand in is not reported
--- as undone before every question was checked.
+-- The lesson a parent reads. Homework to hand in is not reported as undone
+-- before every question was checked.
 -- tuturuuu: no-grant (internal)
 create or replace function private.parent_portal_daily(p_post_id uuid, p_contact_id uuid)
 returns jsonb language sql stable security definer set search_path to 'pg_catalog', 'pg_temp'

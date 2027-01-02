@@ -375,7 +375,8 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
 - **What staff ask for:** each question of a class post's homework can ask for
   photos, videos, recordings, PDF files and a written answer, each file kind with
   its own minimum and maximum. **Advanced** limits the formats and the length of a
-  video. A question that asks for nothing works as before.
+  video. A question that asks for nothing is listed as
+  plain homework.
 - **Limits for one question:** 10 photos of 10 MB, 3 videos of 100 MB and 3
   minutes, 3 recordings of 10 minutes, 3 PDF files of 20 MB, and 2,000
   characters.
@@ -416,7 +417,9 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   in. A question with handed-in work, and its post, cannot be deleted; deleting
   the whole class is still possible and keeps the work.
 - **What is live:** the note, formatting, requirements and deadline are read when
-  the parent opens the day, so an edit shows without sending the report again. An
+  the parent opens the day, so an edit shows without sending the report again. The
+  exception is asking for work for the first time on a day that was already sent
+  with unmarked homework: that day is hidden until staff send it again. An
   editor without `approve_posts` still sends the post back to pending, which
   hides the day until it is approved.
 - **Files:** kept in the workspace's private storage without an end date. Only

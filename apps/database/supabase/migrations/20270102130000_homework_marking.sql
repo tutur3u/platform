@@ -232,7 +232,7 @@ as $$
   where p_release_id is not null
 $$;
 
--- As before, except that closed questions keep what was handed in.
+-- Saves a draft or hands the work in. Closed questions keep what was handed in.
 create or replace function private.save_partner_parent_homework(
   p_partner text, p_parent_id uuid, p_child_id uuid, p_release_id uuid,
   p_version integer, p_answers jsonb, p_submit boolean)
