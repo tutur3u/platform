@@ -28,6 +28,7 @@ import {
   assertNoPrompt,
   isThere,
   newKeychain,
+  note,
   PATHS,
   picture,
   run,
@@ -77,6 +78,8 @@ const ANSWER = '^We have 12 kilos of rice\\.';
 const TASK = 'Buy rice';
 const RETURN = '36';
 const INSTALL = [name, 'Updates', 'Install now'];
+/** The app says this for any version that came out more than a day ago. */
+const LATE = 'couldn’t install it by itself';
 const need = (isDone, what, word = RED) => {
   if (!isDone) throw new Stop(word, what);
 };
@@ -247,6 +250,19 @@ const pidNow = () => {
     .find((one) => one.trimEnd().endsWith(` ${TARGET.program}`));
   return line ? Number(line.trim().split(' ')[0]) : null;
 };
+/** The offer of the website, and the notice of the new version behind it. */
+async function closeLate(started) {
+  if (!started.shows(LATE, 5)) return;
+  note('It offered the website as well');
+  picture('offers-the-website');
+  const isGone = () => {
+    if (!started.shows(LATE, 0)) return true;
+    started.hands('press', '^Later$');
+    return false;
+  };
+  need(await until(20, isGone), 'The offer does not go away', NOT_TESTED);
+}
+
 /** macOS has put the new version there, and its installer has ended. */
 const isInstalled = () =>
   versionNow() === CHECK_VERSION &&
@@ -298,17 +314,20 @@ async function update() {
     mkdirSync(fresh);
     run('ditto', '-x', '-k', CHECK_ZIP, fresh);
   });
-  await step('the older version has a task', async () => {
+  await step('the older version starts', async () => {
+    need(versionNow() !== CHECK_VERSION, 'It is not the older', NOT_TESTED);
     started = await Started.open(TARGET);
     await started.firstPage();
-    await addTask(started);
-    need(versionNow() !== CHECK_VERSION, 'It is not the older', NOT_TESTED);
   });
+  // First, because what the app says about it covers the page.
   await step('it finds the new version by itself', async () => {
     const isReady = () => started.asked('item', ...INSTALL) === 'plain';
     need(await until(420, isReady), 'The update was not ready');
     picture('ready');
+    await closeLate(started);
+    need(versionNow() !== CHECK_VERSION, 'It was installed too early');
   });
+  await step('it has a task', () => addTask(started));
   await step(`the new version takes its place: ${UPDATE_BY}`, async () => {
     started = await BY[UPDATE_BY](started);
   });
