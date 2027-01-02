@@ -144,6 +144,11 @@ export const keysIn = (dump, service) =>
 /** New keys may be there too, but none of the older ones may be gone. */
 export const hasEvery = (before, now) =>
   before.length > 0 && before.every((key) => now.includes(key));
+/** The same keys, none more and none less. */
+export const isOnly = (wanted, now) => wanted.join('\n') === now.join('\n');
+/** One key is gone, and every other one is the same as before. */
+export const isOneLess = (before, now) =>
+  now.length === before.length - 1 && now.every((key) => before.includes(key));
 
 /** What a browser writes on a file that it has downloaded. */
 export const markOfBrowser = (now, id) =>

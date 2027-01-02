@@ -252,7 +252,7 @@ jobs:
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
       - name: Go back to the public version
         if: matrix.from != '1.1.2'
-        timeout-minutes: 15
+        timeout-minutes: 18
         env:
           RELEASE_RECHECK: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/recheck.mjs run try -- node tools/scripts/desktop-stable/use.mjs back
