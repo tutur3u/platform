@@ -7,7 +7,6 @@ import type {
   HabitTrackerDetailResponse,
   HabitTrackerEntry,
   HabitTrackerEntryInput,
-  HabitTrackerExerciseBlock,
   HabitTrackerFieldSchema,
   HabitTrackerInput,
   HabitTrackerMember,
@@ -30,7 +29,7 @@ import {
   computeHabitTrackerStreakSummary,
   getCurrentPeriodWindow,
 } from './streaks';
-import { workoutValues } from './workouts';
+import { normalizeExerciseBlocks, workoutValues } from './workouts';
 
 export type HabitTrackerScope = 'self' | 'team' | 'member';
 
@@ -178,37 +177,6 @@ function normalizeComposerConfig(
         ? input.default_weight_unit
         : null,
   };
-}
-
-function normalizeExerciseBlocks(input: unknown): HabitTrackerExerciseBlock[] {
-  if (!Array.isArray(input)) {
-    return [];
-  }
-
-  return input
-    .filter(isRecord)
-    .map((block) => ({
-      exercise_name:
-        typeof block.exercise_name === 'string'
-          ? block.exercise_name.trim()
-          : '',
-      sets: Number(block.sets ?? 0),
-      reps: Number(block.reps ?? 0),
-      weight:
-        typeof block.weight === 'number' && Number.isFinite(block.weight)
-          ? block.weight
-          : null,
-      unit: typeof block.unit === 'string' ? block.unit : null,
-      notes: typeof block.notes === 'string' ? block.notes : null,
-    }))
-    .filter(
-      (block) =>
-        block.exercise_name.length > 0 &&
-        Number.isFinite(block.sets) &&
-        block.sets > 0 &&
-        Number.isFinite(block.reps) &&
-        block.reps > 0
-    );
 }
 
 function normalizeEntryValues(input: unknown): HabitTrackerEntry['values'] {
@@ -434,7 +402,9 @@ export function sanitizeTrackerInput(
 
 export function sanitizeEntryValues(
   tracker: HabitTracker,
-  input: HabitTrackerEntryInput
+  input: HabitTrackerEntryInput,
+  /** Values of the stored entry that stay as they are. */
+  kept: HabitTrackerEntry['values'] = {}
 ) {
   const parsed = habitTrackerEntryInputSchema.parse(input);
   const allowedFields = new Map(
@@ -482,6 +452,8 @@ export function sanitizeEntryValues(
         break;
     }
   }
+
+  Object.assign(sanitizedValues, kept);
 
   if (tracker.use_case === 'workout_session') {
     const exerciseBlocks = normalizeExerciseBlocks(

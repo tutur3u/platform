@@ -775,6 +775,9 @@ An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
 - **Private habits:** they stay on the device. The server refuses them with
   `422` instead of saving them as ordinary ones. Days off, days a week and
   earlier goals get `501` while the database has no columns for them.
+- **Old values:** changing an entry keeps what the habit's fields no longer
+  describe, such as the value of a removed field or option. Another value or null
+  replaces it only while its field exists.
 - **Repeats:** `creation_key` names one habit for good, so a repeat after the
   habit was archived returns the archived one. Keys that begin with `mira:` name
   a template that Mira may make again after it was archived. An entry with an
@@ -784,7 +787,8 @@ An `ENABLE_HABITS` workspace secret has no effect, whatever its value.
   `GET .../entries?limit=...&after=...`.
 
 Regression coverage: `habit-trackers/access.test.ts`,
-`habit-trackers/[trackerId]/restore/route.test.ts` and
+`habit-trackers/[trackerId]/restore/route.test.ts`,
+`lib/habit-trackers/old-values.test.ts` and
 `lib/habit-trackers/writes.test.ts` in `apps/tasks`.
 
 ## Mobile Task settings

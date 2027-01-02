@@ -25,6 +25,7 @@ import {
   planNotReady,
   planTooLong,
 } from './plan';
+import { oldValues } from './old-values';
 import { habitTrackerUpdateSchema } from './schemas';
 import {
   getTrackerOrThrow,
@@ -378,7 +379,7 @@ export async function updateHabitTrackerEntry(
   if (expected && expected !== currentEntry.updated_at) {
     throw changedElsewhere('entry');
   }
-  const sanitized = sanitizeEntryValues(tracker, {
+  const edited = {
     ...currentEntry,
     ...input,
     entry_date: input.entry_date ?? currentEntry.entry_date,
@@ -391,7 +392,12 @@ export async function updateHabitTrackerEntry(
         ? currentEntry.primary_value
         : input.primary_value,
     tags: input.tags ?? currentEntry.tags,
-  });
+  };
+  const sanitized = sanitizeEntryValues(
+    tracker,
+    edited,
+    oldValues(tracker, currentEntry.values, input.values)
+  );
 
   let query = supabase
     .from('workspace_habit_tracker_entries')
