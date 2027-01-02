@@ -12,9 +12,11 @@ import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { spawnGuardian } from '../src/main/engine/verified-launch.ts';
 import {
+  hasEntry,
   hasKeychain,
   namedIn,
 } from '../src/main/key-window/default-keychain.ts';
+import { watchRemoval } from '../src/main/key-window/removed-entry.ts';
 import { startEngine } from '../src/main/lumen/engine.ts';
 import { aFolder, REAL_ENGINE } from './lumen-help.ts';
 
@@ -265,9 +267,17 @@ test(
 
     const again = await open(t, { ...given, isChecked: true });
     assert.equal(await again.readsKey(), unreachable);
+    const look = (service: string, account: string) =>
+      hasEntry(service, account, home);
+    const watch = (id: string) =>
+      watchRemoval(given.folder, 'openai', id, look);
+    const isGone = await watch(old.id);
+    const isNewGone = await watch(made.id);
+    assert.deepEqual([await isGone(), await isNewGone()], [false, false]);
     assert.deepEqual(await again.ask('DELETE', `${SLOTS}/${old.id}`), {
       keychainChecked: true,
     });
+    assert.deepEqual([await isGone(), await isNewGone()], [true, false]);
     const entries = security(home, 'dump-keychain', keychain);
     assert.equal(
       entries.match(/"svce"<blob>="com\.tutur3u\.lumen"/g)?.length,
@@ -310,8 +320,13 @@ test(
     await first.ask('PUT', '/api/keys/openai/active', { slot: id });
     const found = await first.readsKey();
     await first.stop();
+    const look = (service: string, account: string) =>
+      hasEntry(service, account, home);
+    const isGone = await watchRemoval(given.folder, 'openai', id, look);
 
     security(home, 'lock-keychain', keychain);
+    // A locked one still tells its names, and a missing one tells nothing.
+    assert.equal(await isGone(), false);
     const whole = readFileSync(keychain);
     const locked = await open(t, { ...given, isChecked: true });
     const told = await locked.readsKey();
@@ -325,6 +340,7 @@ test(
 
     renameSync(keychain, `${keychain}.away`);
     assert.equal(await hasKeychain(home), false);
+    assert.equal(await isGone(), false);
     const missing = await open(t, { ...given, isChecked: true });
     t.diagnostic(`missing: ${await missing.readsKey()}`);
     await missing.stop();

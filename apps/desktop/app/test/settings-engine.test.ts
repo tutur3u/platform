@@ -25,6 +25,7 @@ test('a stopped engine stays stopped across all Settings reads, including after 
     hasKeys: false,
     keyPlace: () => null,
     hasKeychain: async () => false,
+    watchRemoval: async () => async () => false,
     maySend: () => false,
     maySendKey: () => false,
     askKey: async () => assert.fail('unexpected key prompt'),

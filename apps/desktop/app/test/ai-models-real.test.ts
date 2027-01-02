@@ -101,6 +101,7 @@ test(
       ...{ maySend: () => true, maySendKey: () => true, lockTurn: () => 0 },
       ...{ keyPlace: () => 'keychain', askKey: async () => null },
       ...{ askRemoval: async () => false, hasKeychain: async () => true },
+      watchRemoval: async () => async () => true,
       kept: new KeptKeys(`${aFolder(t)}/key-list.json`),
     });
     const page = { project: null, isCurrent: () => true };

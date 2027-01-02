@@ -301,6 +301,68 @@ test('without a keychain of macOS no key is asked for, sent or removed', async (
   assert.deepEqual(changesSent(), []);
 });
 
+test('no answer about the keychain is not called a missing one', async (t) => {
+  const { call, changesSent, now } = await aModelsApp(t);
+  const code = 'keychain_unclear';
+  now.keychains = [null];
+  assert.deepEqual(await call('keys.add', ADD), { code });
+  const old = { provider: 'openai', id: 'default' };
+  assert.deepEqual(await call('keys.remove', old), { code });
+  assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
+});
+
+test('what may be sent is asked after macOS has told of the keychain', async (t) => {
+  const { call, changesSent, now } = await aModelsApp(t);
+  // The yes ends while macOS looks for the keychain a second time.
+  let asked = 0;
+  Object.defineProperty(now, 'keychains', {
+    get() {
+      asked += 1;
+      // The stand-in reads the list twice for each question.
+      if (asked === 4) now.filesForKey = false;
+      return [true];
+    },
+  });
+  assert.deepEqual(await call('keys.add', ADD), { code: 'failed' });
+  assert.equal(asked, 4);
+  assert.deepEqual(changesSent(), []);
+});
+
+test('a key counts as removed only if the keychain has it no more', async (t) => {
+  const { call, changesSent, now, say } = await aModelsApp(t);
+  say.during = (asked) => {
+    if (asked.startsWith('DELETE ')) say.openai.slots = [FIRST];
+  };
+  now.isGone = false;
+  const id = SECOND.id;
+  const left = { value: { removed: false } };
+  const old = { provider: 'openai', id };
+  assert.deepEqual(await call('keys.remove', old), left);
+  say.openai.slots = [FIRST, SECOND];
+  assert.deepEqual(await call('keys.replace', { ...ADD, ...old }), left);
+  assert.deepEqual(now.watched, [`openai ${id}`, `openai ${id}`]);
+
+  // The keychain went away after the new key was saved: the old one stays.
+  say.openai.slots = [FIRST, SECOND];
+  now.isGone = true;
+  const before = changesSent().length;
+  for (const last of [false, null]) {
+    now.keychains = [true, true, last];
+    assert.deepEqual(await call('keys.replace', { ...ADD, ...old }), left);
+  }
+  const sent = changesSent().slice(before);
+  assert.ok(sent.every(({ method }) => method !== 'DELETE'));
+  assert.equal(sent.filter(({ method }) => method === 'POST').length, 2);
+
+  // A key in a file is in no keychain.
+  now.places = ['file'];
+  now.isGone = false;
+  assert.deepEqual(await call('keys.remove', old), {
+    value: { removed: true },
+  });
+  assert.equal(now.watched.length, 2);
+});
+
 test('the place is looked at again right before the key goes, and after it', async (t) => {
   for (const second of ['file', null] as const) {
     const { call, changesSent, now } = await aModelsApp(t);

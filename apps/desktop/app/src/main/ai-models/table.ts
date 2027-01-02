@@ -44,8 +44,16 @@ export type AiModelsHost = LumenHost & {
   lockTurn(): number;
   /** Where the engine puts a key now, null if that can't be told. */
   keyPlace(): KeyPlace | null;
-  /** Whether macOS has a keychain for this person. Only asks, in no window. */
-  hasKeychain(): Promise<boolean>;
+  /**
+   * Whether macOS has a keychain for this person, null if it doesn't say.
+   * Only asks, in no window.
+   */
+  hasKeychain(): Promise<boolean | null>;
+  /** Looks at this key now, and then whether the keychain has it no more. */
+  watchRemoval(
+    provider: KeyProvider,
+    id: string
+  ): Promise<() => Promise<boolean>>;
   /** Null when the person closed the window. No page ever gets the key. */
   askKey(
     question: KeyQuestion,
@@ -149,16 +157,32 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       if (!key) throw new Failed('key_slot_changed');
       return { service: found, key };
     };
-    const slots = (provider: KeyProvider, id?: string) =>
-      `/api/keys/${provider}/slots${id === undefined ? '' : `/${id}`}`;
     /**
      * Without a keychain, macOS would offer a new one in a window of its own
      * as soon as a key is saved, and the engine would take a key that it can't
      * find for one that is deleted. So nothing is sent then.
      */
     const needsKeychain = async () => {
-      if (!(await host.hasKeychain())) throw new Failed('keychain_missing');
+      const isThere = await host.hasKeychain();
+      if (isThere === null) throw new Failed('keychain_unclear');
+      if (!isThere) throw new Failed('keychain_missing');
       still();
+    };
+    const slots = (provider: KeyProvider, id?: string) =>
+      `/api/keys/${provider}/slots${id === undefined ? '' : `/${id}`}`;
+    /** Removed only if the list and the keychain both have it no more. */
+    const removeKey = async (provider: KeyProvider, id: string) => {
+      const isInFile = host.keyPlace() === 'file';
+      if (!isInFile) await needsKeychain();
+      const isGone = isInFile
+        ? async () => true
+        : await host.watchRemoval(provider, id);
+      still();
+      await change({ method: 'DELETE', path: slots(provider, id) }, removed);
+      // Read again: the engine's answer alone doesn't say that it is deleted.
+      const after = await ofProvider().catch(() => null);
+      const isListed = after?.keys.some((one) => one.id === id) ?? true;
+      return { removed: !isListed && (await isGone()) };
     };
     /** The service, if a new key would go into the keychain for sure. */
     const serviceOf = async () => {
@@ -180,9 +204,10 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       if (!answer || answer === 'remove') throw new Failed('cancelled');
       const turn = host.lockTurn();
       still();
+      // This can take a while, so what may be sent is asked after it.
+      await needsKeychain();
       if (!(await host.maySendKey())) throw new Failed('failed');
       if (!(await host.maySend())) throw new Failed('failed');
-      await needsKeychain();
       // Locked meanwhile, also if it is open again.
       if (host.lockTurn() !== turn) throw new Failed('cancelled');
       // Second: right before it is sent, with no wait in between.
@@ -281,13 +306,12 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
             },
             done
           );
-        await change(
-          { method: 'DELETE', path: slots(given.provider, key.id) },
-          removed
-        );
-        const after = await ofProvider().catch(() => null);
-        const left = after?.keys.some((one) => one.id === key.id) ?? true;
-        return { removed: !left };
+        // The new key is saved, so it can't be said that nothing was changed.
+        return removeKey(service.provider, key.id).catch((error) => {
+          const code = codeOf(error);
+          if (!code.startsWith('keychain_')) throw error;
+          return { removed: false };
+        });
       }
       case 'keys.use': {
         const { service, key } = await savedKey();
@@ -324,15 +348,7 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
         const question = { service: service.label, label: key.label, isUsed };
         if (!(await host.askRemoval(question))) throw new Failed('cancelled');
         still();
-        if (host.keyPlace() !== 'file') await needsKeychain();
-        await change(
-          { method: 'DELETE', path: slots(given.provider, key.id) },
-          removed
-        );
-        // Read again: only the list says whether it is really deleted.
-        const after = await ofProvider().catch(() => null);
-        const left = after?.keys.some((one) => one.id === key.id) ?? true;
-        return { removed: !left };
+        return removeKey(service.provider, key.id);
       }
     }
   };

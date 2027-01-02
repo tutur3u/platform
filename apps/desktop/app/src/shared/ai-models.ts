@@ -83,6 +83,8 @@ export const AI_MODELS_CODES = [
   'keys_refused',
   /** macOS has no keychain for this person. Nothing was sent. */
   'keychain_missing',
+  /** macOS didn't say whether there is one. Nothing was sent. */
+  'keychain_unclear',
   /** This app saves no keys. */
   'keys_never',
   /** Keys go to another place than the person was told. Nothing was sent. */
