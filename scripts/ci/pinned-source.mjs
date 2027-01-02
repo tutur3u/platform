@@ -214,7 +214,7 @@ export function requirePinnedSource({
     'PIN_GATE'
   );
   const migrationTree = guarded('PIN_DB', () =>
-    requireMigrationTree({ source, gh })
+    requireMigrationTree({ app, source, gh })
   );
   check(validSha(migrationTree), 'PIN_DB');
   return {
