@@ -15,6 +15,10 @@ const APP_INVENTORIES = [
   'packages/satellite/src/providers/bridged-nonce.test.ts',
 ];
 
+// Its tests need the layout that the Canary builder puts together, so
+// run-script-tests.js leaves them out as well.
+const CANARY_TEMPLATE = 'scripts/desktop-canary/template/';
+
 function workspaceReferenceTests(changes, { grep, exists, readSource }) {
   const roots = new Set();
   for (const { status, file } of changes) {
@@ -47,6 +51,7 @@ function workspaceReferenceTests(changes, { grep, exists, readSource }) {
     if (
       !/\.(?:test|spec)\.(?:[cm]?[jt]sx?|py)$/.test(file) ||
       file.startsWith(MOBILE_PREFIX) ||
+      file.startsWith(CANARY_TEMPLATE) ||
       isPausedPath(file) ||
       isPausedImplementationTest(file) ||
       !exists(file)

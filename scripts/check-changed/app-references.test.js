@@ -84,6 +84,7 @@ function fixture(t) {
     'scripts/check-docker-guard.test.js',
     'scripts/check-tanstack-guard.test.js',
     'scripts/ci/fixture-built-worker.test.mjs',
+    'scripts/desktop-canary/template/desktop-canary/staged.test.mjs',
   ])
     write(file, "read('apps/rewise/a');");
   git('add', '.');
@@ -146,7 +147,7 @@ for (const change of ['delete', 'rename']) {
     for (const arg of args) {
       assert.doesNotMatch(
         arg,
-        /(?:paused|mobile|browser|outside|check-docker-guard|check-tanstack-guard|fixture-built-worker)\.(?:test|spec)\./
+        /(?:paused|mobile|browser|outside|check-docker-guard|check-tanstack-guard|fixture-built-worker|staged)\.(?:test|spec)\./
       );
     }
     const node = steps.find((step) => step.id === 'script-tests');
