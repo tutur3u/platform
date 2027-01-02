@@ -11,6 +11,8 @@ const root = resolve(__dirname, '..');
  * records the ended session, the shared browser helper, and the EASY React
  * Native app. That app keeps its session in the device keystore and sends no
  * session cookie, so there is no late cookie for the server to refuse.
+ * The desktop sign-in takes back a session that it made but could not hand
+ * over. Nobody has received it, so there is no late cookie either.
  */
 const ALLOWED = [
   'apps/easy-learning-center-react-native/src/auth/session-backend.ts',
@@ -20,6 +22,7 @@ const ALLOWED = [
   'apps/web/src/app/api/auth/callback/route.ts',
   'apps/web/src/app/api/v1/auth/fleet-smoke/route.ts',
   'apps/web/src/legacy-api-routes/auth/logout/route.ts',
+  'apps/web/src/lib/auth/desktop-sign-in/app-session.ts',
   'apps/web/src/lib/auth/multi-account/vault.ts',
   'packages/internal-api/src/auth-logout.ts',
 ];
