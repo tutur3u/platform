@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { dataExit } from '../db/missing';
+import { signalGroup } from './group';
 import { disposable, frames, LaunchGate, output } from './verified';
 
 export function verifiedGuardian() {
@@ -7,9 +8,7 @@ export function verifiedGuardian() {
   let child: ReturnType<typeof spawn> | undefined;
   let closing = false;
   const signal = (name: NodeJS.Signals) => {
-    if (!child?.pid) return;
-    try { process.kill(-child.pid, name); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
+    if (child?.pid) signalGroup(child.pid, name);
   };
   function stop() {
     if (closing) return;
