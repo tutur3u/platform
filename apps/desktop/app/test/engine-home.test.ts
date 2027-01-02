@@ -16,7 +16,10 @@ import {
   hasKeychain,
   namedIn,
 } from '../src/main/key-window/default-keychain.ts';
-import { watchRemoval } from '../src/main/key-window/removed-entry.ts';
+import {
+  entriesOf,
+  watchRemoval,
+} from '../src/main/key-window/removed-entry.ts';
 import { startEngine } from '../src/main/lumen/engine.ts';
 import { aFolder, REAL_ENGINE } from './lumen-help.ts';
 
@@ -323,9 +326,11 @@ test(
     const look = (service: string, account: string) =>
       hasEntry(service, account, home);
     const isGone = await watchRemoval(given.folder, 'openai', id, look);
+    const entry = entriesOf(given.folder, 'openai', id)[0] ?? assert.fail();
 
     security(home, 'lock-keychain', keychain);
     // A locked one still tells its names, and a missing one tells nothing.
+    assert.equal(await look('com.tutur3u.lumen', entry), true);
     assert.equal(await isGone(), false);
     const whole = readFileSync(keychain);
     const locked = await open(t, { ...given, isChecked: true });
@@ -340,6 +345,7 @@ test(
 
     renameSync(keychain, `${keychain}.away`);
     assert.equal(await hasKeychain(home), false);
+    assert.equal(await look('com.tutur3u.lumen', entry), null);
     assert.equal(await isGone(), false);
     const missing = await open(t, { ...given, isChecked: true });
     t.diagnostic(`missing: ${await missing.readsKey()}`);

@@ -34,6 +34,8 @@ export function ServiceKeys({
   const client = useQueryClient();
   const { isBusy, problem, setProblem, change } = useChange();
   const [isChecking, setIsChecking] = useState(false);
+  /** The last key that was taken away may still be there. Stays until the next. */
+  const [isLeft, setIsLeft] = useState(false);
   const [naming, setNaming] = useState<SavedKey | null>(null);
   const { data: ready = [] } = useQuery<string[]>({
     queryKey: READY,
@@ -76,13 +78,20 @@ export function ServiceKeys({
     if (await change(work)) await check();
   };
   const add = () => void save(() => models.addKey(provider, next()));
-  const replace = (key: SavedKey) =>
-    void save(() => models.replaceKey(provider, key.id, next()));
+  const replace = async (key: SavedKey) => {
+    mark(false);
+    const done = await change(() =>
+      models.replaceKey(provider, key.id, next())
+    );
+    if (!done) return;
+    setIsLeft(!done.value.removed);
+    await check();
+  };
   const remove = async (key: SavedKey) => {
     const done = await change(() => models.removeKey(provider, key.id));
     if (!done) return;
     mark(false);
-    if (!done.value.removed) setProblem('aiModels.keyLeft');
+    setIsLeft(!done.value.removed);
   };
 
   const canChange = state.keys !== 'never';
@@ -95,11 +104,15 @@ export function ServiceKeys({
         : used && active === null && canChange
           ? 'aiModels.noneUsed'
           : null;
+  const wrong = problem ?? fault;
   const isKeyBusy = isBusy || isChecking || state.waiting === true;
   const words = () => {
     if (isChecking) return t('aiModels.connecting');
-    if (problem) return t(problem);
-    if (fault) return t(fault);
+    // What is wrong with the key in use doesn't hide that the old one may remain.
+    if (wrong || isLeft)
+      return [wrong && t(wrong), isLeft && t('aiModels.keyLeft')]
+        .filter(Boolean)
+        .join(' ');
     if (!used) return t('aiModels.noKey');
     // The service is known to have no model, whatever its key is.
     if (state.more.some((one) => one.provider === provider && one.need === 'setup'))
@@ -120,7 +133,7 @@ export function ServiceKeys({
   const menu = used && canChange && (
     <>
       {used.state === 'saved' && item('aiModels.check', () => void check())}
-      {canAdd && item('aiModels.replace', () => replace(used))}
+      {canAdd && item('aiModels.replace', () => void replace(used))}
       {canAdd && item('aiModels.addAnother', add)}
       {keys.length > 1 ? (
         <>
@@ -155,7 +168,7 @@ export function ServiceKeys({
     <KeyRow
       name={label}
       status={words()}
-      isProblem={!isChecking && (problem !== null || fault !== null)}
+      isProblem={!isChecking && (wrong !== null || isLeft)}
       isBusy={isKeyBusy}
       {...(!used && canAdd && { add })}
       {...(used &&

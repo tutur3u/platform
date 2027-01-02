@@ -55,7 +55,7 @@ export const en = {
   'aiModels.key.refused':
     'macOS didn’t let Lumen use this key. Add it again, and then use the new one.',
   'aiModels.keyLeft':
-    'The key isn’t used any more, but it isn’t certain that it is deleted. To be safe, cancel it at the service.',
+    'The old key isn’t used any more, but it isn’t certain that it is deleted. To be safe, cancel it at the service.',
   'aiModels.invalid_key':
     'That doesn’t look like a key. Nothing was saved. Please copy it again.',
   'aiModels.invalid_key_label':
@@ -163,7 +163,7 @@ export const vi: Record<keyof typeof en, string> = {
   'aiModels.key.refused':
     'macOS chưa cho Lumen dùng khóa này. Hãy thêm lại khóa, rồi dùng khóa mới.',
   'aiModels.keyLeft':
-    'Khóa không còn được dùng, nhưng chưa chắc đã bị xóa. Để an toàn, hãy hủy khóa tại dịch vụ.',
+    'Khóa cũ không còn được dùng, nhưng chưa chắc đã bị xóa. Để an toàn, hãy hủy khóa tại dịch vụ.',
   'aiModels.invalid_key':
     'Nội dung này không giống một khóa. Chưa có gì được lưu. Hãy sao chép lại.',
   'aiModels.invalid_key_label':
