@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { isThere, writeWhole } from '../this-mac/disk.ts';
+import { isThere } from '../this-mac/disk.ts';
 import { isUpdate, must, type Offer, OfferOver } from './offer.ts';
 import { ATTEMPTED, slotOf } from './receive.ts';
 
@@ -31,23 +31,20 @@ type Look = {
 /**
  * Right before an exchange. Hours may have passed since the build was set aside,
  * so its offer may have ended or been replaced, and its files may have changed.
- * The result is the folder of the build, which is marked as tried from now on.
- * The mark is on the disk before this returns: without it, the next start would
- * take the folder for an unused build and delete the last app with it.
+ * The result is the folder of the build. The helper that exchanges the apps looks
+ * at all of this once more, and then marks the build as tried.
  */
-export async function lastLook(look: Look, record: object): Promise<string> {
+export async function lastLook(look: Look): Promise<string> {
   const { root, name, offer, seen, installed, now = Date.now } = look;
   const slot = slotOf(root, offer);
-  const mark = join(slot, ATTEMPTED);
   const check = () => {
-    if (now() >= offer.expires) throw new OfferOver(offer.expires);
+    if (now() >= offer.expires) throw new OfferOver(offer);
     must(isUpdate(offer, seen, installed));
-    must(!isThere(mark));
+    must(!isThere(join(slot, ATTEMPTED)));
   };
   check();
   await look.assess(join(slot, name), offer);
   // Reading every file takes a while.
   check();
-  writeWhole(mark, JSON.stringify(record));
   return slot;
 }

@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { KeptText } from '../src/main/chat/kept-text.ts';
-import { awaitStartup } from '../src/main/private-update/startup.ts';
+import { awaitStartup } from '../src/main/update-core/startup.ts';
 import { READER, withAgent } from '../src/main/private-update/github.ts';
 import { HELPER } from '../src/main/private-update/helper.ts';
 import { isPutOff } from '../src/main/private-update/recover.ts';

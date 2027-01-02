@@ -282,7 +282,7 @@ export async function receive(job: Job): Promise<string> {
   const now = job.now ?? Date.now;
   const check = () => {
     signal.throwIfAborted();
-    if (now() >= offer.expires) throw new OfferOver(offer.expires);
+    if (now() >= offer.expires) throw new OfferOver(offer);
   };
   check();
   own(root);

@@ -1,17 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-} from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { directory, read } from '../update-core/journal.ts';
 import {
   build,
   compatible,
@@ -25,6 +18,8 @@ import {
   switches,
 } from './policy.ts';
 
+export { directory, read };
+
 const execute = promisify(execFile);
 export const run = async (file: string, args: string[]) =>
   (
@@ -34,39 +29,6 @@ export const run = async (file: string, args: string[]) =>
       maxBuffer: 1024 * 1024,
     })
   ).stdout;
-
-export function directory(path: string, privateOnly = true) {
-  const info = lstatSync(path);
-  if (
-    !info.isDirectory() ||
-    info.uid !== process.getuid?.() ||
-    info.mode & (privateOnly ? 0o077 : 0o022) ||
-    realpathSync(path) !== path
-  )
-    throw new Error('Unsafe update directory');
-  return info;
-}
-
-export function read(path: string): unknown {
-  const fd = openSync(
-    path,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-  );
-  try {
-    const info = fstatSync(fd);
-    if (
-      !info.isFile() ||
-      info.uid !== process.getuid?.() ||
-      info.nlink !== 1 ||
-      info.mode & 0o077 ||
-      info.size > 2048
-    )
-      throw new Error('Unsafe update record');
-    return JSON.parse(readFileSync(fd, 'utf8'));
-  } finally {
-    closeSync(fd);
-  }
-}
 
 export function preferences(root: string) {
   try {

@@ -3,7 +3,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -34,7 +33,7 @@ const offer: Offer = {
   list: { sha256: 'b'.repeat(64), size: 1 },
 };
 
-test('a build is marked as tried only after everything was looked at again', async (t) => {
+test('a build is looked at again before the exchange, and a tried one never is', async (t) => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'look-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const slot = slotOf(root, offer);
@@ -53,7 +52,7 @@ test('a build is marked as tried only after everything was looked at again', asy
   };
   const refuses = async (change: object, error: object = UpdateFailed) => {
     await assert.rejects(
-      lastLook({ ...base, ...change }, {}),
+      lastLook({ ...base, ...change }),
       (thrown) => thrown instanceof (error as typeof Error)
     );
     assert.equal(existsSync(mark), false);
@@ -72,11 +71,12 @@ test('a build is marked as tried only after everything was looked at again', asy
   await refuses({});
   writeFileSync(seen, '1000');
 
-  assert.equal(await lastLook(base, { before: '1056' }), slot);
+  assert.equal(await lastLook(base), slot);
   assert.deepEqual(assessed, [join(slot, 'Test.app')]);
-  assert.equal(readFileSync(mark, 'utf8'), '{"before":"1056"}');
-  await assert.rejects(lastLook(base, {}), UpdateFailed);
-  assert.equal(readFileSync(mark, 'utf8'), '{"before":"1056"}');
+  // Only the helper marks it, once the app has ended.
+  assert.equal(existsSync(mark), false);
+  writeFileSync(mark, '{}');
+  await assert.rejects(lastLook(base), UpdateFailed);
 });
 
 test('each refusal in a row makes the wait longer, up to a day', () => {

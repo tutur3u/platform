@@ -52,9 +52,12 @@ export class UpdateFailed extends Error {
 /** Ours in every point, but its time is over, so it doesn't count any more. */
 export class OfferOver extends Error {
   readonly endedAt: number;
-  constructor(endedAt: number) {
+  /** What it had offered. */
+  readonly build: string;
+  constructor({ expires, build }: Pick<Offer, 'expires' | 'build'>) {
     super('The offer has ended');
-    this.endedAt = endedAt;
+    this.endedAt = expires;
+    this.build = build;
   }
 }
 
@@ -153,7 +156,7 @@ export function readOffer(file: Buffer, rule: Rule, now: number): Offer {
       offer.expires - offer.issued <= rule.longestMs
   );
   // Last of all: anything else that is wrong is never called over.
-  if (offer.expires <= now) throw new OfferOver(offer.expires);
+  if (offer.expires <= now) throw new OfferOver(offer);
   return offer;
 }
 

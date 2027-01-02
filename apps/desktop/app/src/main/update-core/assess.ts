@@ -35,6 +35,14 @@ export function signedWith(team: string, certificate: string): string {
   );
 }
 
+/** What macOS has to find in exactly this build of the app. */
+export const requirementOf = (
+  rule: Pick<Rule, 'app' | 'requirement'>,
+  cdHash: string
+): string =>
+  `=identifier "${rule.app}" and (${rule.requirement})` +
+  ` and cdhash H"${cdHash}"`;
+
 /** "No" from macOS means the app is wrong. No answer means nobody knows. */
 async function answer(asked: Promise<Said>): Promise<Said> {
   try {
@@ -75,9 +83,7 @@ export async function assess(
     '--architecture',
     rule.arch === 'x64' ? 'x86_64' : rule.arch,
   ];
-  const requirement =
-    `=identifier "${rule.app}" and (${rule.requirement})` +
-    ` and cdhash H"${offer.cdHash}"`;
+  const requirement = requirementOf(rule, offer.cdHash);
   await answer(
     ask('/usr/bin/codesign', [
       ...['--verify', '--deep', '--strict', ...architecture],
