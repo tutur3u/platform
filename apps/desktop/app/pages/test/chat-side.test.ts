@@ -228,7 +228,12 @@ test('each Lumen module replaces chat actions and rejects a late panel', () => {
   const chatList = side(MIXED, { library: {}, answers: 'private question' });
   const records = {
     part: 'records' as const,
-    groups: [{ id: 'kinds', rows: [{ id: 'kind-z', text: 'Notes' }] }],
+    groups: [
+      {
+        id: 'kinds',
+        rows: [{ id: 'kind-z', text: 'Notes', icon: 'folder' as const }],
+      },
+    ],
     selected: 'kind-z',
     open() {},
   };
