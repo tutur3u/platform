@@ -31,6 +31,7 @@ import { onColours } from '../theme/theme.ts';
 import { unmarkUpdate } from '../unpacked-update.ts';
 import { createUpdateNotice, readFeed } from '../update-notice.ts';
 import { createUpdater } from '../updater.ts';
+import { onPressBadge, tellBadge } from './badge.ts';
 import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
@@ -41,6 +42,7 @@ import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
 import { MissedFile } from './missed-file.ts';
 import { createNotice, type UpdateNotice } from './notice.ts';
+import { badgeOf } from './notice-state.ts';
 import { createNoticeView } from './notice-view.ts';
 import { hearOpened, sayOpened } from './opened.ts';
 import { offerPlace } from './place.ts';
@@ -93,19 +95,30 @@ export function startUpdates(host: Host): Updates {
     changed() {
       host.changed();
       notice.draw();
+      badge();
     },
-    moved: () => notice.moved(),
+    moved() {
+      notice.moved();
+      badge();
+    },
   });
+  const badge = () => {
+    const { update, canAccept = false } = control.read();
+    tellBadge(badgeOf(update, appLanguage() === 'vi', canAccept));
+  };
   const notice = createNotice({
     control,
     later: new LaterFile(join(app.getPath('userData'), 'update-later.json')),
     isVi: () => appLanguage() === 'vi',
     window: host.window,
     openNews: () => host.openSettings(NEWS_PLACE),
+    openSettings: () => host.openSettings('/settings/updates'),
     view: createNoticeView,
   });
+  onPressBadge((at) => notice.show(at));
   stays.keep(join(app.getPath('userData'), 'update-stays.log'));
   onLanguage(notice.draw);
+  onLanguage(badge);
   onColours(notice.draw);
   /** The menu of a private updater that is not connected to the store. */
   let ownItems: () => MenuItemConstructorOptions[] = () => [];

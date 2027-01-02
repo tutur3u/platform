@@ -56,6 +56,23 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 .offline svg { color: inherit; }
 .foot p { margin: 0; padding: .125rem .75rem .25rem; font-size: .75rem; line-height: 1rem; color: var(--side-muted); }
 /* As high as the way to the sign-in. The number has its room before there is one. */
+.foot { grid-auto-flow: row dense; }
+:root:not([data-update=none]) .foot { grid-template-columns: minmax(0, 1fr) auto; }
+:root:not([data-update=none]) .foot > * { grid-column: 1 / -1; }
+:root:not([data-update=none]) .foot > :is(button.guest, .member) { grid-column: 1; }
+:root:not([data-update=none]) .foot .up { display: grid; grid-column: 2; place-content: center; place-items: center; width: 2rem; height: 2rem; align-self: center; justify-self: center; padding: 0; border-radius: 9999px; }
+/* Nothing to update: gone, above every rule for the buttons of the foot. */
+:root:is(:not([data-update]), [data-update=none]) .foot .up { display: none; }
+.up > * { grid-area: 1 / 1; }
+.up > svg:first-child { width: 1.75rem; height: 1.75rem; transform: rotate(-90deg); fill: none; stroke: var(--sidebar-border); stroke-width: 3; }
+.up .ring { stroke: var(--sidebar-foreground); stroke-linecap: round; stroke-dasharray: var(--share, 25) 100; }
+.up > svg:nth-child(n + 2) { width: .875rem; height: .875rem; }
+.up > svg:nth-child(3), :root[data-update=failed] .up > svg:nth-child(2) { display: none; }
+:root[data-update=failed] .up > svg:nth-child(3) { display: block; color: var(--sidebar-foreground); }
+:root[data-update=failed] .up .ring { display: none; }
+:root[data-update=busy] .up > svg:first-child { animation: up-turn 1.2s linear infinite; animation-play-state: var(--turn, paused); }
+@keyframes up-turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) { .up > svg:first-child { animation: none !important; } }
 .member span { flex: 1; }
 .face { flex: none; overflow: hidden; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-inline: -.125rem; border-radius: 50%; background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); font-size: .625rem; font-weight: 700; }
 .face em { font-style: normal; }
@@ -86,6 +103,8 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 :root[data-folded=yes] .apps svg { height: 1.25rem; }
 :root[data-folded=yes] button span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 :root[data-folded=yes] .foot p { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+:root[data-folded=yes]:not([data-update=none]) .foot { grid-template-columns: minmax(0, 1fr); }
+:root[data-folded=yes]:not([data-update=none]) .foot > * { grid-column: 1; }
 :root[data-folded=yes] .member { position: relative; }
 :root[data-folded=yes] .member b { position: absolute; top: 0; right: 0; min-width: 1rem; padding: 0 .25rem; border: 1px solid var(--sidebar-background); font-size: .625rem; line-height: .875rem; }
 

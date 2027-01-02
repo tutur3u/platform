@@ -1,3 +1,4 @@
+import { onBadge, pressBadge, updateBadge } from './updates/badge.ts';
 import { fileURLToPath } from 'node:url';
 import { type Rectangle, WebContentsView } from 'electron';
 import type { Pins } from '../shared/apps/pins.ts';
@@ -144,6 +145,8 @@ export function createBarView(options: {
   contents.ipc.on(
     'bar:press',
     (_event, name: unknown, at: unknown, byKey: unknown) => {
+      const place = name === 'update' ? placeFrom(at) : null;
+      if (place) pressBadge(place);
       const button = PRESSES.find((other) => other === name);
       if (button) options.press(button, placeFrom(at), byKey === true);
     }
@@ -190,8 +193,14 @@ export function createBarView(options: {
           automatic,
           width,
           maxWidth,
-          look: sidebarLook(),
+          // The ring of the update button: how full, or turning without a share.
+          look: {
+            ...sidebarLook(),
+            '--share': `${updateBadge()?.share ?? 25}`,
+            '--turn': updateBadge()?.share === null ? 'running' : 'paused',
+          },
         },
+        update: updateBadge(),
         profile: member && {
           name: member.name,
           initials: member.nameless ? '' : initialsOf(member.name),
@@ -220,6 +229,10 @@ export function createBarView(options: {
   };
   draw();
   contents.on('destroyed', onLanguage(draw));
+  contents.on(
+    'destroyed',
+    onBadge(() => send())
+  );
 
   return {
     view,

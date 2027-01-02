@@ -4,6 +4,7 @@ export const NOTICE_ACTS = [
   'retry',
   'install',
   'news',
+  'settings',
   'later',
 ] as const;
 export type NoticeAct = (typeof NOTICE_ACTS)[number];
@@ -18,9 +19,11 @@ export type NoticeState = {
   share: number | null;
   /** The bar is there. */
   isBusy: boolean;
-  main: { act: Exclude<NoticeAct, 'later'>; label: string } | null;
+  main: { act: Exclude<NoticeAct, 'later' | 'settings'>; label: string } | null;
   /** What the X is called. Null: there is no way back any more. */
   later: string | null;
+  /** The way to the settings of updates. Absent: not offered. */
+  more?: string;
 };
 /** Null: as the system says. */
 export type NoticeLook = {

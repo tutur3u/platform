@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'update-button',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary', 'nightly', 'stable'],
+    text: {
+      en: 'A new version now shows as a round button in the sidebar, with how far the download is where that is known. The card about it opens by itself only once the update is ready.',
+      vi: 'Phiên bản mới nay hiện thành một nút tròn ở thanh bên, kèm tiến độ tải xuống khi biết được. Thẻ thông báo chỉ tự mở khi bản cập nhật đã sẵn sàng.',
+    },
+  },
+  {
     id: 'meet-share-screen',
     about: 'meet',
     kind: 'new',
@@ -684,16 +694,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: '“Open Mira” on Home now opens a chat in the app instead of the website’s Home. Your earlier chats with Mira are still on the website: choose “Open web Home” at the bottom of Home.',
       vi: '“Mở Mira” ở Trang chủ nay mở cuộc trò chuyện ngay trong ứng dụng thay vì Trang chủ trên web. Các cuộc trò chuyện trước đây với Mira vẫn ở trên web: chọn “Mở Trang chủ trên web” ở cuối Trang chủ.',
-    },
-  },
-  {
-    id: 'workspace-pages-keep-last',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['dev'],
-    text: {
-      en: 'Go back to a workspace’s Calendar or Tasks and what you last saw there shows at once, while the app looks for changes. The first time after you open or unlock the app, both still load from the website.',
-      vi: 'Khi quay lại Lịch hoặc Công việc của một không gian làm việc, bạn thấy ngay những gì đã xem lần trước trong lúc ứng dụng tìm thay đổi. Lần đầu sau khi mở hoặc mở khóa ứng dụng, cả hai vẫn phải tải từ trang web.',
     },
   },
   ...EARLIER,

@@ -26,6 +26,12 @@ export type SidebarState = {
   /** The window fills the screen, so its buttons are away. */
   full: boolean;
   waiting: boolean;
+  /** A new version, for the round button. */
+  update?: {
+    look: 'busy' | 'ready' | 'failed' | 'available';
+    share: number | null;
+    label: string;
+  } | null;
   /** Who is signed in. The name comes from the account: only ever as text. */
   profile: { name: string; initials: string; badge: string } | null;
   look: Record<string, string>;

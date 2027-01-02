@@ -64,6 +64,9 @@ export const isWebItem = (value: unknown): value is WebItem =>
  * `web` stands for any other app without a logo.
  */
 const ICONS = {
+  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  warning:
+    '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
   web: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   offline:
@@ -252,9 +255,13 @@ export function barPageUrl(
     hasPages
       ? `<button type="button" data-app="settings">${icon('settings')}<span>${text.settings}</span></button>`
       : '',
+    // Before the sign-in and the profile, so that it takes their row's end.
+    `<button type="button" data-press="update" class="up"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/><circle class="ring" cx="18" cy="18" r="16" pathLength="100"/></svg>${icon('arrowUp')}${icon('warning')}</button>`,
     `<button type="button" data-app="user" class="guest" aria-describedby="stays" data-hint="${text.signIn}. ${text.signInStays}">${icon('user')}<span>${text.signIn}</span></button>`,
     `<p id="stays" class="guest">${text.signInStays}</p>`,
     `<button type="button" data-profile class="member" aria-haspopup="menu" aria-label="${text.you}" data-you="${text.you}" data-unread="${text.unread}"><i class="face"><em></em>${icon('user')}<img alt=""></i><span dir="auto"></span><b></b></button></div>`,
+    // Says that a version is ready or that one failed.
+    '<p class="said" role="status"></p>',
   ].join('');
   const html = `<!doctype html>
 <html lang="${languageOf(locale)}">

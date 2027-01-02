@@ -4,11 +4,17 @@ import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { AppWindow } from '../src/main/app-window.ts';
+import { BAR_STYLE } from '../src/main/bar-style.ts';
+import { SIDE_STYLE } from '../src/main/side/style.ts';
 import { createUpdateControl } from '../src/main/updates/control.ts';
 import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
 import { NOTICE_PAGE } from '../src/main/updates/notice-page.ts';
-import { noticeOf, updatedNotice } from '../src/main/updates/notice-state.ts';
+import {
+  badgeOf,
+  noticeOf,
+  updatedNotice,
+} from '../src/main/updates/notice-state.ts';
 import { type Stay, stays } from '../src/main/updates/stays.ts';
 import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
 import type { UpdateNews } from '../src/shared/updates.ts';
@@ -183,11 +189,12 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
 
 test('one notice goes through all steps, also for a version that is here at the start', (t) => {
   const { become, log, shown } = notices(t, { is: 'preparing' });
+  assert.deepEqual(log, []);
   become({ is: 'ready' });
   assert.deepEqual(log, ['open']);
   assert.deepEqual(
     shown.map(({ title }) => title),
-    ['Preparing version 53', 'Version 53 is ready']
+    ['Version 53 is ready']
   );
   become({ is: 'none', available: null });
   assert.deepEqual(log, ['open', 'close']);
@@ -195,7 +202,8 @@ test('one notice goes through all steps, also for a version that is here at the 
 
 test('the progress is drawn a few times a second and not more', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { announce, at, shown } = notices(t);
+  const { announce, at, notice, shown } = notices(t);
+  notice().show();
   assert.equal(shown.length, 1);
   for (let done = 1; done <= 50; done += 1) {
     at.news = news({ is: 'loading', progress: { done, total: 100 } });
@@ -224,7 +232,9 @@ test('"Later" holds for this version after a new start, and another one shows', 
   assert.deepEqual(log.splice(0), ['open', 'focus']);
   press('later');
   become({ is: 'loading', available: '54' });
-  assert.deepEqual(log, ['close', 'open']);
+  assert.deepEqual(log.splice(0), ['close']);
+  become({ is: 'ready', available: '54' });
+  assert.deepEqual(log, ['open']);
 });
 
 test('a damaged file shows the notice once more', (t) => {
@@ -346,7 +356,10 @@ test('the next version comes before the word about this one', (t) => {
   assert.equal(word?.is, 'coming');
   assert.equal(shown.at(-1)?.title, 'Updated to 52');
   become({ is: 'loading', available: '54' });
-  assert.equal(shown.at(-1)?.title, 'Downloading version 54');
+  // While it loads, only the button tells of it.
+  assert.equal(shown.at(-1)?.title, 'Updated to 52');
+  become({ is: 'ready', available: '54' });
+  assert.equal(shown.at(-1)?.title, 'Version 54 is ready');
   // It was never read, so it may come again later.
   assert.equal(word?.is, 'gone');
   become({ is: 'none', available: null });
@@ -459,4 +472,94 @@ test('the X stands beside the title, and the row below is only for an answer', (
   const [footer = ''] = page.match(/<footer hidden>.*<\/footer>/su) ?? [];
   assert.match(footer, /id="main"/u);
   assert.doesNotMatch(footer, /later/u);
+});
+
+test('the round button has the state and the percentage of each step', () => {
+  const of = (more: Partial<UpdateNews>) => badgeOf(news(more), false, false);
+  const loading = (done: number, total: number | null) =>
+    of({ is: 'loading', progress: { done, total } });
+  for (const [done, share] of [
+    [0, 0],
+    [40, 40],
+    [100, 100],
+  ] as const) {
+    const badge = loading(done, 100);
+    assert.deepEqual([badge?.look, badge?.share], ['busy', share]);
+    assert.equal(badge?.label, `Downloading version 53 · ${share}%`);
+  }
+  assert.deepEqual(loading(40, null), {
+    ...{ look: 'busy', share: null, label: 'Downloading version 53' },
+  });
+  // A size alone gives no percentage.
+  const sized = of({ is: 'loading', size: 180_000_000 });
+  assert.deepEqual(
+    [sized?.share, sized?.label],
+    [null, 'Downloading version 53 · 180 MB']
+  );
+  assert.equal(of({ is: 'preparing' })?.look, 'busy');
+  assert.deepEqual(of({ is: 'ready' }), {
+    ...{ look: 'ready', share: 100, label: 'Version 53 is ready' },
+  });
+  assert.equal(of({ is: 'ready', putOff: true })?.look, 'ready');
+  const put = noticeOf(news({ is: 'ready', putOff: true }), false, none);
+  assert.match(put?.detail ?? '', /next quit/);
+  const failed = { is: 'failed', failed: 'download', why: 'space' } as const;
+  assert.equal(of(failed)?.look, 'failed');
+  assert.equal(of({ is: 'failed', failed: 'check', why: 'offline' }), null);
+  assert.equal(of({ is: 'none', available: null }), null);
+  assert.equal(of({ is: 'available' }), null);
+  assert.equal(
+    badgeOf(news({ is: 'available' }), false, true)?.look,
+    'available'
+  );
+});
+
+test('the card comes during a download only when it is asked for', (t) => {
+  const { log, notice, press, shown } = notices(t);
+  assert.deepEqual(log, []);
+  notice().show({ x: 8, y: 500, width: 32, height: 32 });
+  assert.deepEqual(log.splice(0), ['open', 'focus']);
+  assert.equal(shown.at(-1)?.title, 'Downloading version 53');
+  press('later');
+  assert.deepEqual(log, ['close']);
+});
+
+test('the round button is drawn only with colours that the sidebar is given', () => {
+  const rules = BAR_STYLE.split('\n').filter((line) => /\.up\b/.test(line));
+  assert.ok(rules.length > 5);
+  for (const [, name] of rules.join('\n').matchAll(/var\((--[a-z-]+)/g))
+    assert.match(name ?? '', /^--(side|share$|turn$|border$|background$)/);
+});
+
+test('with nothing to update there is no button, folded or not', () => {
+  // No updater or updates switched off, no update, and no connection.
+  const offline = { is: 'failed', failed: 'check', why: 'offline' } as const;
+  assert.equal(badgeOf(null, false, false), null);
+  for (const more of [{ is: 'none' }, { is: 'checking' }, offline] as const)
+    assert.equal(badgeOf(news(more), false, false), null);
+
+  // Classes and attributes count for more than element names.
+  const weight = (selector: string) =>
+    selector.match(/\.[\w-]+|\[[^\]]+\]|:root/g)?.length ?? 0;
+  const lines = BAR_STYLE.split('\n');
+  const ruleOf = (start: string) =>
+    lines.findIndex((line) => line.startsWith(start));
+  const hides = ruleOf(':root:is(:not([data-update]), [data-update=none])');
+  assert.ok(hides > ruleOf(':root:not([data-update=none]) .foot .up {'));
+  // :root, one attribute, .foot and .up.
+  const folded = lines[ruleOf(':root[data-folded=yes] :is(.apps button,')];
+  assert.ok(4 > weight(folded?.split('{')[0]?.split(',')[0] ?? ''));
+});
+
+test('what a folded sidebar hides stays hidden', () => {
+  const weight = (selector: string) =>
+    selector.match(/\.[\w-]+|\[[^\]]+\]|:root/g)?.length ?? 0;
+  const first = (start: string) =>
+    SIDE_STYLE.split('\n').find((line) => line.startsWith(start)) ?? '';
+  // It has to count for more than the rule that shows every button there.
+  const shows = first(':root[data-folded=yes] .side button {');
+  const hides = first(':root[data-folded=yes] .side button.side-apps {');
+  assert.ok(
+    weight(hides.split('{')[0] ?? '') > weight(shows.split('{')[0] ?? '')
+  );
 });

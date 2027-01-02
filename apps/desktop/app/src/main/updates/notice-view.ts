@@ -1,3 +1,4 @@
+import type { Anchor } from './badge.ts';
 import { fileURLToPath } from 'node:url';
 import { WebContentsView } from 'electron';
 import {
@@ -22,7 +23,8 @@ export type NoticeView = {
   readonly isClosed: boolean;
   /** Somebody can see the card, as far as this view knows. */
   readonly isShown: boolean;
-  show(state: NoticeState): void;
+  /** Beside `at`, the button that asked for it, or in the corner. */
+  show(state: NoticeState, at?: Anchor): void;
   focus(): void;
   close(): void;
 };
@@ -54,6 +56,7 @@ export function createNoticeView(
   const contents = view.webContents;
   const { window: frame, notices } = window;
   let state: NoticeState | null = null;
+  let anchor: Anchor | undefined;
   let offered: NoticeAct | null = null;
   let offeredAt = 0;
   let isReady = false;
@@ -82,9 +85,16 @@ export function createNoticeView(
     const width = Math.max(1, Math.min(wide, space.width - 2 * EDGE));
     // One line for the measuring, as nothing is laid out in no space at all.
     const tall = Math.max(1, Math.min(height, space.height - 2 * EDGE));
+    // Beside the button that asked for it, or in the corner.
+    const right = space.width - width - EDGE;
+    const bottom = space.height - tall - EDGE;
     view.setBounds({
-      x: space.width - width - EDGE,
-      y: space.height - tall - EDGE,
+      x: anchor
+        ? Math.min(right, Math.round(anchor.x + anchor.width + EDGE / 2))
+        : right,
+      y: anchor
+        ? Math.max(EDGE, Math.round(anchor.y + anchor.height - tall))
+        : bottom,
       ...{ width, height: tall },
     });
   };
@@ -148,7 +158,8 @@ export function createNoticeView(
     get isShown() {
       return !isClosed && height > 0;
     },
-    show(next) {
+    show(next, at) {
+      anchor = at;
       const act = next.main?.act ?? null;
       if (act !== offered) offeredAt = now();
       offered = act;
