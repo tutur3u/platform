@@ -73,6 +73,7 @@ revoke all on table private.homework_submissions, private.homework_submission_fi
 grant select on table private.homework_submissions to service_role;
 grant select, insert, update, delete on table private.homework_submission_files to service_role;
 
+-- tuturuuu: no-grant (internal)
 create function private.homework_has_hand_in(p_details jsonb)
 returns boolean language sql immutable set search_path to 'pg_catalog', 'pg_temp'
 as $$ select coalesce(jsonb_typeof(p_details -> 'hand_in') = 'object'
@@ -80,6 +81,7 @@ as $$ select coalesce(jsonb_typeof(p_details -> 'hand_in') = 'object'
 
 -- A post, and a question of it, stays while there is handed in work for it. A
 -- class that is deleted as a whole takes its posts along.
+-- tuturuuu: no-grant (internal)
 create function private.keep_handed_in_homework()
 returns trigger language plpgsql security definer set search_path to 'pg_catalog', 'pg_temp'
 as $$
@@ -115,6 +117,7 @@ create trigger keep_handed_in_homework_delete
 
 -- The same lesson as before, except that homework to hand in is not reported
 -- as undone before every question was checked.
+-- tuturuuu: no-grant (internal)
 create or replace function private.parent_portal_daily(p_post_id uuid, p_contact_id uuid)
 returns jsonb language sql stable security definer set search_path to 'pg_catalog', 'pg_temp'
 as $$
@@ -147,6 +150,7 @@ as $$
 $$;
 
 -- The class days a parent can read now, one or all, with what they belong to.
+-- tuturuuu: no-grant (internal)
 create function private.partner_parent_class_days(
   p_partner text, p_parent_id uuid, p_child_id uuid, p_release_id uuid default null)
 returns table (release_id uuid, ws_id uuid, post_id uuid, contact_id uuid)
@@ -300,3 +304,5 @@ grant execute on function private.read_partner_parent_hand_ins(text, uuid, uuid)
   private.save_partner_parent_homework(text, uuid, uuid, uuid, integer, jsonb, boolean),
   private.claim_unused_homework_files(uuid)
   to service_role;
+revoke all on function private.parent_portal_daily(uuid, uuid)
+  from public, anon, authenticated, service_role;

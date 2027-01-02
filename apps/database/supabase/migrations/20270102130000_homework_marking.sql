@@ -30,6 +30,7 @@ revoke all on table private.homework_returns from public, anon, authenticated, s
 grant select on table private.homework_returns to service_role;
 
 -- Whether a question to hand in has not passed yet.
+-- tuturuuu: no-grant (internal)
 create function private.homework_has_open_question(p_items jsonb, p_details jsonb, p_review jsonb)
 returns boolean language sql immutable set search_path to 'pg_catalog', 'pg_temp'
 as $$
@@ -39,6 +40,7 @@ as $$
 $$;
 
 -- New answers for the open questions, with the handed in ones for the closed.
+-- tuturuuu: no-grant (internal)
 create function private.homework_open_answers(p_answers jsonb, p_handed_in jsonb, p_review jsonb)
 returns jsonb language sql immutable set search_path to 'pg_catalog', 'pg_temp'
 as $$
@@ -49,6 +51,7 @@ $$;
 
 -- The result's one tick counts a question that passed as done, whoever writes
 -- the result. A question staff ticked themselves keeps their answer.
+-- tuturuuu: no-grant (internal)
 create function private.count_passed_homework()
 returns trigger language plpgsql security definer set search_path to 'pg_catalog', 'pg_temp'
 as $$
@@ -80,6 +83,7 @@ alter table private.parent_portal_notices
     check (kind in ('report', 'daily', 'homework', 'grade', 'invoice', 'announcement'));
 
 -- A notice about returned homework stays when its daily report is sent again.
+-- tuturuuu: no-grant (internal)
 CREATE OR REPLACE FUNCTION private.parent_portal_note_release()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -116,6 +120,7 @@ begin
 end;
 $function$;
 
+-- tuturuuu: no-grant (internal)
 create or replace function private.parent_portal_visible_notices(p_partner text, p_parent_id uuid)
 returns table (id uuid, created_at timestamptz, is_read boolean, body jsonb)
 language sql stable security definer
@@ -392,4 +397,20 @@ revoke all on function private.homework_has_open_question(jsonb, jsonb, jsonb),
   private.return_homework(uuid, uuid, uuid, uuid, timestamptz, jsonb)
   from public, anon, authenticated, service_role;
 grant execute on function private.return_homework(uuid, uuid, uuid, uuid, timestamptz, jsonb)
+  to service_role;
+revoke all on function private.parent_portal_note_release()
+  from public, anon, authenticated, service_role;
+revoke all on function private.parent_portal_visible_notices(text, uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function private.read_partner_parent_hand_ins(text, uuid, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function private.read_partner_parent_hand_ins(text, uuid, uuid)
+  to service_role;
+revoke all on function private.read_partner_parent_class_day(text, uuid, uuid, uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function private.read_partner_parent_class_day(text, uuid, uuid, uuid)
+  to service_role;
+revoke all on function private.save_partner_parent_homework(text, uuid, uuid, uuid, integer, jsonb, boolean)
+  from public, anon, authenticated, service_role;
+grant execute on function private.save_partner_parent_homework(text, uuid, uuid, uuid, integer, jsonb, boolean)
   to service_role;
