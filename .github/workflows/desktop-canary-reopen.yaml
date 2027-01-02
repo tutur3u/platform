@@ -1,0 +1,52 @@
+name: Reopen Canary
+# The next release reads the commit from this name.
+run-name: Reopen Canary for a repair in ${{ inputs.repaired_in }}
+
+# Opens the private Canary feed after a withdrawal. It offers nothing by itself.
+# Afterwards only a Canary that contains the repair can be offered.
+on:
+  workflow_dispatch:
+    inputs:
+      withdrawal_run:
+        description: ID of the withdrawal run that has shut the feed
+        required: true
+        type: string
+      repaired_in:
+        description: Full SHA of the commit on main with the repair, newer than the withdrawal
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-canary-reopen
+  cancel-in-progress: false
+
+jobs:
+  canary-reopen:
+    environment: desktop-owner-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            apps/desktop/app/src
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Open the feed for a repaired Canary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANARY_WITHDRAWAL_RUN: ${{ inputs.withdrawal_run }}
+          CANARY_REPAIRED_IN: ${{ inputs.repaired_in }}
+          CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
+          CANARY_FEED_HOST_KEY: ${{ secrets.CANARY_FEED_HOST_KEY }}
+          CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
+          CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
+          CANARY_FEED_WRITE_KEY: ${{ secrets.CANARY_FEED_WRITE_KEY }}
+        run: node scripts/desktop-canary/taken-back.mjs reopen

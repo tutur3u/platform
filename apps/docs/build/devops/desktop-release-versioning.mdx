@@ -631,9 +631,48 @@ the scope of each deploy key at provisioning and after any access change.
 The sender pins the repository name and SSH host and refuses anonymously
 visible repositories. An anonymous 404 cannot establish repository identity
 or distinguish private from internal visibility. Disable publishing and revoke
-feed access if the scope changes. Withdrawal targets one verified tip and
-leaves a marker that blocks publication. Exercise selection and replacement
-with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
+feed access if the scope changes. Exercise selection, replacement and withdrawal
+with the ci-green, ci-approval, ci-snapshot and taken-back tests before a signed trial.
+
+### Withdraw a Canary and open the feed again
+
+```bash
+gh workflow run desktop-canary-withdraw.yaml -R tutur3u/platform --ref main
+```
+
+Start it at any moment, also while a Canary is being built, signed or offered. It has no
+input, no switch and no queue. It replaces the feed with one file named `withdrawn`.
+
+- **It wins against a release.** Both replace the same branch under a lease on the commit
+  that they have read. A release that comes second fails and offers nothing. A withdrawal
+  that comes second reads again and takes that newer offer back too.
+- **Green means taken back.** The job is green only after the feed was read again and
+  holds exactly this mark. Any other end means that the offer may still be there: start
+  a new withdrawal. A rerun of the old one is refused. A second one, or two at once, do no harm.
+- An installed Canary asks for the same commit of the feed right before it replaces
+  itself, so a copy that was already downloaded isn't installed after a withdrawal. One
+  that is past this last look still gets installed. A Canary that is already installed stays.
+
+The mark names the newest commit of main and the newest build number at that moment.
+Nothing that was offered or was being built is newer. Every release refuses while the
+mark is there.
+
+To offer again, land the repair on main first, newer than the withdrawal. Name the commit
+with the repair itself, not a merge. Whoever may start workflows on main can then start the
+reopening. No second person has to approve it:
+
+```bash
+gh workflow run desktop-canary-reopen.yaml -R tutur3u/platform --ref main \
+  -f withdrawal_run=<run that shut the feed> -f repaired_in=<full SHA of the repair>
+```
+
+This offers nothing by itself. Afterwards a release needs a commit that contains the
+repair and a build number above the one in the mark, so a withdrawn commit can't return
+under a higher number. Another withdrawal in between ends the reopening. If the mark is
+incomplete because GitHub didn't answer, withdraw once more. Never delete the branch and
+never set `CANARY_FEED_BOOTSTRAP` for this: that would lose the memory. The feed repository
+may have no second branch and no tag, because every release refuses then. A withdrawal
+still works.
 
 ### Private Canary clock
 
@@ -655,7 +694,7 @@ Scheduled admission caps GitHub API requests at 120 and numbering at 102 after
 selection, with one Vietnam-day page. Register reads use up to 13 requests per
 check when older active runs must be checked separately. Comparing different commits
 can require a Git fetch. For two ticks and one build, budget 476 requests with delivery
-and receiver off, 570 with receiver only, or 814 with delivery on. Delayed or external
+and receiver off, 570 with receiver only, or 818 with delivery on. Delayed or external
 arrivals can raise hourly use. Workflows share the repository's 1,000-request hourly quota.
 An older green source requires matching release inputs. List computed paths in
 `ci-green.mjs`. Deployments locate earlier signing and approval jobs. Assisted builds
@@ -667,7 +706,7 @@ attempt per slot. Resumed GitHub ticks check clock reservations from two hours b
 Before enabling owner delivery, deliver manually and verify installation. The approval
 environment has a branch rule and no required reviewers, with a 30-minute execution
 timeout. Added reviewers can hold the queue until about two days of ticks fill it.
-Give withdrawals a route past waiting ticks. If a manual Canary was cancelled before
+If a manual Canary was cancelled before
 runner assignment, ticks can refuse for two hours. For an approval cancelled before starting,
 verify it never wrote, reconcile the feed and device receipt, and use a fresh manual Canary.
 To stop, delete the delivery tag, disable and read back `CANARY_OWNER_ENABLED`, pause the
@@ -677,7 +716,7 @@ A run keeps the values that the repository variables had when it started, so
 `CANARY_OWNER_ENABLED` stops only later runs. The tag `switch/canary-owner-on` also stops
 a run in progress. The approval job reads it right before the signing step, right before
 the publishing step and again right before it replaces the feed. A missing tag or an
-unclear answer stops delivery. Withdrawals do not need the tag. Both switches must be on
+unclear answer stops delivery. A withdrawal needs neither switch. Both switches must be on
 for a delivery. Only administrators can create or delete this tag.
 
 ```bash
@@ -691,7 +730,8 @@ gh api repos/tutur3u/platform/git/ref/tags/switch/canary-owner-on --jq .ref
 ```
 
 A stop before the publishing step needs no reconciliation. One inside that step counts
-as an uncertain delivery, so reconcile the feed before the next run.
+as an uncertain delivery, so reconcile the feed before the next run. After a withdrawal
+the reopening is that reconciliation.
 
 ### Isolated signing trial
 
@@ -711,7 +751,7 @@ or tool output. A disposable signer can bind the item to a single code hash.
 Only a successful read by the second Developer ID build proves continuity.
 
 Require a successful cleanup step even on failure. The trial publishes no
-artifact. Its own concurrency group keeps pending withdrawals and builds intact.
+artifact. Its own concurrency group keeps pending builds intact.
 Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.

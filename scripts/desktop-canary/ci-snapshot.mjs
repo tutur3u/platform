@@ -20,6 +20,10 @@ import {
 } from './ci-approval.mjs';
 
 const ref = 'refs/heads/main';
+/** The feed is shut: this is its only file. */
+export const WITHDRAWN = 'withdrawn';
+/** It is open again and has offered nothing since: this is its only file. */
+export const REOPENED = 'reopened';
 const sha = /^[a-f0-9]{40}$/;
 const part = (record, i) => record.cipher.sha256 + '/' + i;
 
@@ -100,6 +104,14 @@ export function readHead(text) {
   return head;
 }
 
+/** The tip of main alone. No other branch or tag can hold up a withdrawal. */
+export function readTip(text) {
+  if (text === '') return '';
+  const [, tip] = /^([a-f0-9]{40})\trefs\/heads\/main\n$/.exec(text) ?? [];
+  requireOwner(tip);
+  return tip;
+}
+
 // Historical metadata is used exclusively to retain the previous blobs and
 // enforce increasing builds. An expired record can never become the new offer.
 function historical(store, publicKey, now) {
@@ -141,15 +153,28 @@ function retain(store, publicKey, next, now) {
   store.add('previous/offer.sig', signature);
 }
 
+/**
+ * The commit that the first offer after a withdrawal has to follow. The job
+ * compares it on GitHub like the source of an earlier offer. Its number has to be
+ * above all that existed when the feed was shut.
+ */
+function reopenedAfter(store, number) {
+  requireOwner(store.names().join() === REOPENED);
+  const opened = JSON.parse(store.read(REOPENED, 4096).toString('utf8'));
+  const { v, after, build } = opened;
+  requireOwner(
+    v === 1 &&
+      typeof after === 'string' &&
+      sha.test(after) &&
+      Number.isSafeInteger(build) &&
+      Number(number) > build
+  );
+  return after;
+}
+
 // Each store starts with a blank index. No tree entry is copied by name
 // from the remote, and no remote checkout or hook is executed.
 export function prepareSnapshot(env, store, incoming, now) {
-  if (!incoming) {
-    authorize(env, 'canary-withdraw');
-    requireOwner(store.head === env.CANARY_EXPECTED_HEAD);
-    store.add('withdrawn', Buffer.from('disabled\n'));
-    return;
-  }
   authorize(env, 'canary-approval');
   const { bytes, signature, file } = incoming;
   const record = approved(
@@ -161,7 +186,9 @@ export function prepareSnapshot(env, store, incoming, now) {
   );
   if (store.head) {
     requireOwner(!store.withdrawn && env.CANARY_FEED_BOOTSTRAP !== 'true');
-    retain(store, env.CANARY_APPROVAL_PUBLIC, record, now);
+    // What was withdrawn is gone. Nothing of it stands beside the next offer.
+    if (store.reopened) reopenedAfter(store, record.pin.build);
+    else retain(store, env.CANARY_APPROVAL_PUBLIC, record, now);
   } else {
     requireOwner(env.CANARY_FEED_BOOTSTRAP === 'true');
   }
@@ -190,12 +217,10 @@ export async function replaceSnapshot(
   requireOwner(sha.test(next));
   await recheck();
   requireOwner(store.current() === store.head);
-  if (incoming) {
-    // A withdrawal stays possible while delivery is off.
-    await requireDelivery(read);
-    requireOwner(expiry > clock());
-  }
-  store.replace(next);
+  await requireDelivery(read);
+  requireOwner(expiry > clock());
+  // GitHub refuses this if the feed has moved, so a withdrawal always wins.
+  store.replace(next, store.head);
   requireOwner(store.current() === next);
 }
 
@@ -219,7 +244,14 @@ const runGit = [
   'exec /usr/bin/git "$@" </dev/null',
 ].join('\n');
 
-export function remoteGit(dir, config, key, args, execute = execFileSync) {
+export function remoteGit(
+  dir,
+  config,
+  key,
+  args,
+  execute = execFileSync,
+  timeout = 240000
+) {
   requireOwner(
     isAbsolute(dir) &&
       /^\/[A-Za-z0-9_./-]+$/.test(dir) &&
@@ -236,7 +268,7 @@ export function remoteGit(dir, config, key, args, execute = execFileSync) {
       ['-t', '300', '/bin/sh', '-c', runGit, 'owner-git', ...args],
       {
         cwd: dir,
-        timeout: 240000,
+        timeout,
         maxBuffer: 4096,
         stdio: ['pipe', 'pipe', 'pipe'],
         input,
@@ -264,8 +296,11 @@ export function remoteGit(dir, config, key, args, execute = execFileSync) {
   }
 }
 
-function bareStore(dir, target, mode, env) {
+/** `send` runs one Git command against the feed. Tests use a local one. */
+export function bareStore(dir, target, mode, env, send = remoteGit) {
   const { url, knownHosts } = target;
+  // A withdrawal moves a few hundred bytes. It asks again instead of waiting.
+  const patience = mode === 'withdraw' ? 30000 : 240000;
   const writer = mode !== 'check';
   const identity = writer ? join(dir, 'publisher.gitconfig') : '/dev/null';
   writeFileSync(join(dir, 'known_hosts'), knownHosts, {
@@ -296,7 +331,14 @@ function bareStore(dir, target, mode, env) {
     requireOwner(
       ['ls-remote', 'fetch'].includes(args[0]) || (writer && args[0] === 'push')
     );
-    return remoteGit(dir, config, env.CANARY_FEED_WRITE_KEY, args);
+    return send(
+      dir,
+      config,
+      env.CANARY_FEED_WRITE_KEY,
+      args,
+      undefined,
+      patience
+    );
   };
   const text = (args, options) => git(args, options).toString('utf8').trim();
   if (writer) {
@@ -324,9 +366,12 @@ function bareStore(dir, target, mode, env) {
   git(['init', '--bare', '--quiet', '--template=']);
   requireOwner(text(['ls-remote', '--get-url', url]) === url);
   const current = () =>
-    readHead(remote(['ls-remote', '--symref', url]).toString('utf8'));
-  const head = current();
-  if (head && mode !== 'withdraw') {
+    mode === 'withdraw'
+      ? readTip(remote(['ls-remote', url, ref]).toString('utf8'))
+      : readHead(remote(['ls-remote', '--symref', url]).toString('utf8'));
+  // A withdrawal reads the head itself, again before each try.
+  const head = mode === 'withdraw' ? null : current();
+  if (head) {
     remote([
       'fetch',
       '--quiet',
@@ -338,13 +383,13 @@ function bareStore(dir, target, mode, env) {
     ]);
     requireOwner(text(['rev-parse', 'FETCH_HEAD']) === head);
   }
+  const holds = (path) => Boolean(head) && text(['ls-tree', head, path]) !== '';
   const reader = {
     head,
     current,
-    withdrawn:
-      mode !== 'withdraw' &&
-      head !== '' &&
-      text(['ls-tree', head, 'withdrawn']) !== '',
+    withdrawn: holds(WITHDRAWN),
+    reopened: holds(REOPENED),
+    names: () => text(['ls-tree', '--name-only', head]).split('\n'),
     read: (path, maxBuffer) =>
       git(['cat-file', 'blob', head + ':' + path], { maxBuffer }),
   };
@@ -371,11 +416,11 @@ function bareStore(dir, target, mode, env) {
         'chore: refresh private Canary snapshot',
       ]);
     },
-    replace(next) {
+    replace(next, expected) {
       remote([
         'push',
         '--quiet',
-        '--force-with-lease=' + ref + ':' + head,
+        '--force-with-lease=' + ref + ':' + expected,
         url,
         next + ':' + ref,
       ]);
@@ -398,6 +443,11 @@ export function currentHead(env, store, now) {
       !store.withdrawn &&
       env.CANARY_FEED_BOOTSTRAP !== 'true'
   );
+  if (store.reopened) {
+    const number = buildNumber(env.GITHUB_RUN_NUMBER);
+    // verifyProgression demands a source that is strictly newer than this one.
+    return { head: store.head, source: reopenedAfter(store, number) };
+  }
   const { prior } = historical(store, env.CANARY_APPROVAL_PUBLIC, now);
   requireOwner(
     prior.source !== env.CANARY_SOURCE &&
@@ -415,16 +465,14 @@ export function requireCheckedHead(env, head) {
 }
 
 async function withFeed(env, mode, use) {
-  authorize(env, mode === 'withdraw' ? 'canary-withdraw' : 'canary-approval');
+  authorize(env, 'canary-approval');
   requireOwner(
     env.CANARY_FEED_REPLACE === 'true' &&
       !env.CANARY_APPROVAL_KEY &&
       !env.CANARY_SIGNING_AGE_KEY &&
       isAbsolute(env.RUNNER_TEMP)
   );
-  // Emergency withdrawal remains possible if a later build disables the
-  // receiver. It is bound to the protected target and exact authorized tip.
-  const target = mode === 'withdraw' ? feedTarget(env) : pinnedTarget(env);
+  const target = pinnedTarget(env);
   await checkVisibility(target);
   const dir = mkdtempSync(join(env.RUNNER_TEMP, 'owner-feed-'));
   try {
@@ -445,8 +493,8 @@ export async function checkCurrent(env) {
 }
 
 export async function publish(env, incoming) {
-  return withFeed(env, incoming ? 'publish' : 'withdraw', (store, recheck) => {
-    if (incoming) requireCheckedHead(env, store.head);
+  return withFeed(env, 'publish', (store, recheck) => {
+    requireCheckedHead(env, store.head);
     return replaceSnapshot(env, store, incoming, recheck);
   });
 }

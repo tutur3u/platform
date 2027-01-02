@@ -349,44 +349,10 @@ test('snapshot keeps only two verified releases even when prior has expired', (t
   );
 });
 
-test('withdrawal is explicit, tip-bound and sticky', (t) => {
+test('a feed that is shut takes no offer', (t) => {
   const { env, incoming } = release(t);
-  const store = memory(new Map());
-  const withdraw = {
-    GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
-    GITHUB_REF: env.GITHUB_REF,
-    GITHUB_REF_PROTECTED: env.GITHUB_REF_PROTECTED,
-    GITHUB_WORKFLOW_REF: env.GITHUB_WORKFLOW_REF,
-    GITHUB_RUN_ATTEMPT: env.GITHUB_RUN_ATTEMPT,
-    GITHUB_RUN_ID: env.GITHUB_RUN_ID,
-    GITHUB_RUN_NUMBER: env.GITHUB_RUN_NUMBER,
-    GITHUB_SHA: env.GITHUB_SHA,
-    CANARY_FEED_REPLACE: 'true',
-    GITHUB_JOB: 'canary-withdraw',
-    GITHUB_EVENT_NAME: 'workflow_dispatch',
-    CANARY_WITHDRAW: 'true',
-    CANARY_OWNER_WITHDRAW_ENABLED: 'true',
-    CANARY_EXPECTED_HEAD: store.head,
-  };
-  assert.throws(() => prepareSnapshot(env, store, undefined, time));
-  assert.throws(() =>
-    prepareSnapshot(
-      { ...withdraw, CANARY_EXPECTED_HEAD: 'd'.repeat(40) },
-      store,
-      undefined,
-      time
-    )
-  );
-  for (const key of ['CANARY_OWNER_WITHDRAW_ENABLED', 'CANARY_FEED_REPLACE'])
-    for (const value of [undefined, '', 'false', 'True'])
-      assert.throws(() =>
-        authorize({ ...withdraw, [key]: value }, 'canary-withdraw')
-      );
-  prepareSnapshot(withdraw, store, undefined, time);
-  assert.deepEqual([...store.files.keys()], ['withdrawn']);
-  assert.throws(() =>
-    prepareSnapshot(env, memory(store.files), incoming, time)
-  );
+  const store = memory(new Map([['withdrawn', Buffer.from('{}')]]));
+  assert.throws(() => prepareSnapshot(env, store, incoming, time));
   assert.throws(() => prepareSnapshot(env, memory(), incoming, time));
 });
 
@@ -504,6 +470,8 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       return { name: 'main', protected: true, commit: { sha: current } };
     last = path;
     if (path.startsWith('git/ref/')) return on(path);
+    if (path.startsWith('actions/workflows/desktop-canary-reopen.yaml/'))
+      return { workflow_runs: [] };
     if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
       return {
         workflow_runs: [{ id: Number(env.GITHUB_RUN_ID) }],
@@ -626,25 +594,4 @@ test('a switch that is off, missing or unreadable stops the feed write', async (
     /Owner delivery is off/u
   );
   assert.equal(store.current(), '');
-});
-
-test('a withdrawal does not need the delivery switch', async (t) => {
-  const { env } = release(t);
-  const store = memory(new Map());
-  await replaceSnapshot(
-    {
-      ...env,
-      GITHUB_JOB: 'canary-withdraw',
-      GITHUB_EVENT_NAME: 'workflow_dispatch',
-      CANARY_WITHDRAW: 'true',
-      CANARY_OWNER_WITHDRAW_ENABLED: 'true',
-      CANARY_EXPECTED_HEAD: store.head,
-    },
-    store,
-    undefined,
-    async () => {},
-    () => time,
-    () => assert.fail('read')
-  );
-  assert.equal(store.current(), store.commit());
 });
