@@ -69,6 +69,7 @@ const KNOWN: Record<string, Partial<Record<Way, [number, string]>>> = {
   'main/private-update/receive.ts': { module: [1, TOOL] },
   'main/private-update/recover.ts': { module: [1, TOOL] },
   'main/private-update/stage.ts': { module: [1, TOOL] },
+  'main/key-window/default-keychain.ts': { module: [1, TOOL] },
   'main/labs/computer-use.ts': { module: [1, TOOL] },
   'main/out-of-backups.ts': { module: [1, TOOL] },
   'main/plain-start.ts': { module: [1, TOOL] },
