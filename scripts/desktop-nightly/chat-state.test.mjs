@@ -8,6 +8,7 @@ import {
   CHAT,
   fitsNote,
   hasContract,
+  isInstallingIn,
   noteIn,
   stateOf,
   titleWords,
@@ -76,6 +77,24 @@ test('a chat that could not start is never ready', () => {
 test('the check presses the name that the menu of this app has', () => {
   assert.equal(stringsFor('en').lumen, CHAT);
   assert.equal(APPS.nightly.chat, CHAT);
+});
+
+test('an update is being installed only while its own installer runs', () => {
+  const { id } = APPS.nightly;
+  const list = (...lines) => ['PID\tStatus\tLabel', ...lines, ''].join('\n');
+  const runs = `12\t0\t${id}.ShipIt`;
+  assert.ok(isInstallingIn(list(runs), id));
+  assert.ok(isInstallingIn(list(`-\t0\t${APPS.stable.id}.ShipIt`, runs), id));
+  for (const line of [
+    `-\t0\t${id}.ShipIt`,
+    `12\t0\t${id}`,
+    `12\t0\t${APPS.stable.id}.ShipIt`,
+    `12\t0\tother.${id}.ShipIt`,
+  ])
+    assert.ok(!isInstallingIn(list(line), id), line);
+  assert.ok(!isInstallingIn('', id));
+  // Stable doesn't take the installer of Nightly for its own.
+  assert.ok(!isInstallingIn(list(runs), APPS.stable.id));
 });
 
 test('a title is taken letter by letter', () => {

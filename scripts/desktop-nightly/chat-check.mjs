@@ -39,12 +39,12 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { EMPTY_DAY } from '../desktop-canary/signed-use/steps.mjs';
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
-import { isInstallingIn } from '../desktop-stable/proof.mjs';
 import { addRecord, answersFromIt, call } from './lumen-use.mjs';
 import {
   APPS,
   fitsNote,
   hasContract,
+  isInstallingIn,
   noteIn,
   OLDER_CHAT,
   stateOf,

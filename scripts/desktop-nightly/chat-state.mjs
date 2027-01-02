@@ -58,6 +58,15 @@ export const fitsNote = (note, said, needsContract = true) =>
       admitsNativeService(said, false)
     : said.version === note.engine);
 
+/**
+ * Whether macOS is still putting an update of this app in place. `launchctl list`
+ * keeps the line after the work, with a dash instead of its process.
+ */
+export const isInstallingIn = (list, id) =>
+  list
+    .split('\n')
+    .some((line) => /^\d/u.test(line) && line.endsWith(`\t${id}.ShipIt`));
+
 /** Finds a chat in the list by the beginning of its line. */
 export const titleWords = (title) =>
   `^${title.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&')}`;
