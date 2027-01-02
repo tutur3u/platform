@@ -118,6 +118,8 @@ async function releaseInputs(read, commit, trees) {
       ...workflowInputs,
       ...scriptInputs,
       ['apps/desktop/app/src/main/private-update', 'tree'],
+      // The rules of a private update read its records from here.
+      ['apps/desktop/app/src/main/update-core', 'tree'],
     ].map(async ([path, type]) => [path, await identity(path, type)])
   );
 }

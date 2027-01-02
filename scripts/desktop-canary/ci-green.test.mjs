@@ -293,6 +293,7 @@ test('an older candidate cannot inherit newer release code', async () => {
   for (const path of [
     ...[...workflowInputs, ...scriptInputs].map(fileOf),
     'apps/desktop/app/src/main/private-update/owner.ts',
+    'apps/desktop/app/src/main/update-core/journal.ts',
   ]) {
     await assert.rejects(
       compare({ [path]: 'second' }),
@@ -308,6 +309,7 @@ test('an older candidate cannot inherit newer release code', async () => {
   for (const path of [
     '.github/actions/setup-bun-with-retry/added.sh',
     'apps/desktop/app/src/main/private-update/added.ts',
+    'apps/desktop/app/src/main/update-core/added.ts',
     'scripts/desktop-nightly/added.mjs',
   ])
     await assert.rejects(
