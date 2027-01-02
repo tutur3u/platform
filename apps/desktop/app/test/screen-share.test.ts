@@ -321,9 +321,10 @@ test('without the permission of macOS the panel says so', async (t) => {
 });
 
 /** A share that is on, with the toolbar as the person's hand. */
-async function sharing(t: test.TestContext) {
+async function sharing(t: test.TestContext, id = 'window:7:0') {
   const all = await meet(t);
   const { contents, newWay, page, share, start, toolbar } = all;
+  all.choose({ id });
   await newWay();
   start();
   const press = (act: string) =>
@@ -415,6 +416,119 @@ test('something else can be shared without a stop in between', async (t) => {
   share.ended(contents);
   // The choice was for that one share.
   assert.equal(await newWay(), false);
+});
+
+test('a shared screen is hidden before the panel opens, and comes back', async (t) => {
+  const all = await sharing(t, 'screen:1:0');
+  const { choose, contents, inPanel, page, press, share, window } = all;
+  const small = window();
+  choose(null);
+  press('change');
+  await tick();
+  const request = page.last.get('share:hide')?.[0];
+  assert.equal(window(), small);
+  // An answer to something else is none.
+  share.hidden(contents, 0);
+  await tick();
+  assert.equal(window(), small);
+  share.hidden(contents, request);
+  await tick();
+  assert.notEqual(window(), small);
+  assert.equal(page.last.has('share:show'), false);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await inPanel();
+  await tick();
+  assert.equal(window(), small);
+  // Not while the panel may still be on the screen.
+  assert.equal(page.last.has('share:show'), false);
+  t.mock.timers.tick(300);
+  await tick();
+  assert.ok(page.last.has('share:show'));
+  assert.equal(page.last.has('share:again'), false);
+});
+
+test('a page that does not hide the screen gets no panel', async (t) => {
+  const all = await sharing(t, 'screen:1:0');
+  const { contents, page, press, share, window } = all;
+  const small = window();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  press('change');
+  const request = page.last.get('share:hide')?.[0];
+  t.mock.timers.tick(1_000);
+  await tick();
+  assert.equal(window(), small);
+  assert.ok(page.last.has('share:show'));
+  // Too late, also for the next time.
+  share.hidden(contents, request);
+  press('change');
+  assert.notEqual(page.last.get('share:hide')?.[0], request);
+  share.hidden(contents, request);
+  await tick();
+  assert.equal(window(), small);
+  // The app locks in the meantime.
+  setLocked(true);
+  setLocked(false);
+  share.hidden(contents, page.last.get('share:hide')?.[0]);
+  await tick();
+  assert.equal(window(), undefined);
+});
+
+test('a screen stays hidden until something else is shared', async (t) => {
+  const all = await sharing(t, 'screen:1:0');
+  const { choose, contents, inPanel, page, press, share } = all;
+  choose({ id: 'window:7:0' });
+  press('change');
+  share.hidden(contents, page.last.get('share:hide')?.[0]);
+  await tick();
+  await inPanel();
+  await tick();
+  assert.ok(page.last.has('share:again'));
+  assert.equal(page.last.has('share:show'), false);
+});
+
+test('a shared window stays in view while the panel is open', async (t) => {
+  const { page, press, window } = await sharing(t);
+  const small = window();
+  press('change');
+  await tick();
+  assert.notEqual(window(), small);
+  assert.equal(page.last.has('share:hide'), false);
+  window()?.close();
+  await tick();
+});
+
+test('sound off wins over a capture that is on its way', async (t) => {
+  const { contents, press, share, switches, takeSound } = await sharing(t);
+  press('sound');
+  press('sound');
+  assert.deepEqual(switches(), { sound: false, motion: false });
+  assert.equal(takeSound(), undefined);
+  share.sound(contents, false);
+  assert.deepEqual(switches(), { sound: false, motion: false });
+  // Electron has given the sound already when the person changes their mind.
+  press('sound');
+  assert.ok(takeSound());
+  press('sound');
+  share.sound(contents, true);
+  assert.deepEqual(switches(), { sound: false, motion: false });
+  // Off and on again: the capture on its way is the one that counts.
+  press('sound');
+  press('sound');
+  press('sound');
+  assert.ok(takeSound());
+  assert.equal(takeSound(), undefined);
+  share.sound(contents, true);
+  assert.deepEqual(switches(), { sound: true, motion: false });
+});
+
+test('another switch leaves the sound that is on its way', async (t) => {
+  const { contents, press, share, switches, takeSound } = await sharing(t);
+  press('sound');
+  press('motion');
+  assert.deepEqual(switches(), { sound: true, motion: true });
+  assert.ok(takeSound());
+  share.sound(contents, true);
+  assert.deepEqual(switches(), { sound: true, motion: true });
 });
 
 test('changing one’s mind keeps what is shared', async (t) => {

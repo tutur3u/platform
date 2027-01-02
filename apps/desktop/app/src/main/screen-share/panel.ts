@@ -97,7 +97,8 @@ export function openSharePanel(
       spellcheck: false,
     },
   });
-  // The pictures of the screens are without the panel itself.
+  // The pictures of the screens are without the panel itself. macOS may not keep
+  // to this, so a shared screen is hidden first: see `#change` in share.ts.
   window.setContentProtection(true);
   if (!parent) {
     window.setAlwaysOnTop(true, 'screen-saver');

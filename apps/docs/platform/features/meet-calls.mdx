@@ -4980,7 +4980,11 @@ from 14.2. Elsewhere it refuses and offers to open the call in the browser.
 - **Changing a share.** A toolbar comes when the pointer is at the upper edge of
   a screen, and for four seconds at the start. It turns sound and "Optimize for
   video" on and off, opens the panel for something else to share, and stops. The
-  others see the old picture until the new one is chosen. No page draws it.
+  others see a shared window until the new one is chosen. A shared screen turns
+  black for them before the panel opens, because macOS may show the panel in a
+  capture of the screen. If the page doesn't confirm that within a second, the
+  panel stays closed. Cancelling brings the picture back. No page draws the
+  toolbar.
 - **Cancelling** is not an error, so Meet shows no message
   (`isScreenShareCancelled`).
 
@@ -4996,6 +5000,7 @@ Electron lists only the windows of the desktop in front, so
 
 Meet gets one sound track for the whole share. What the Mac plays goes into it
 only while sound is on; otherwise nothing is captured and the track is muted.
+Turning it off always wins, also over a capture that is still on its way.
 Turning sound on is a second capture that the app itself asks the page for,
 and the only one it allows during a share; any other request then is refused and
 changes nothing. To share something else, the page
@@ -5015,7 +5020,10 @@ beside Meet's own scripts: this guards against other pages, frames and mistakes,
 not against a Meet page that works around the preload.
 
 Check this behavior and the name of the sound source with each new Electron
-version. The rules live in `apps/desktop/app/src/main/screen-share`, with
+version. Check also that `getDisplayMedia` works without a fresh click: sharing
+something else and turning sound on later depend on it. Chromium has a feature
+that requires one, `GetDisplayMediaRequiresUserActivation`. If it is on, sharing
+something else ends the old share and starts no new one. The rules live in `apps/desktop/app/src/main/screen-share`, with
 regression tests in `test/screen-share.test.ts` and `test/permissions.test.ts`.
 
 ### Screen audio: echo regression plan

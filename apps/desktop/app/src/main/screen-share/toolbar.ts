@@ -27,8 +27,8 @@ export type ShareToolbar = {
 
 /**
  * What the person can change while sharing. It comes when the pointer is at
- * the upper edge of a screen, over every app, and is left out of captures. The
- * page has no part in it, so it can always stop the share.
+ * the upper edge of a screen, over every app, and asks macOS to leave it out of
+ * captures. The page has no part in it, so it can always stop the share.
  */
 export function openShareToolbar(
   text: Strings,

@@ -37,6 +37,7 @@ function listen(): void {
     'failed'
   );
   on('share:ended', (share, page) => share.ended(page));
+  on('share:hidden', (share, page, [request]) => share.hidden(page, request));
   on('share:height', (share, page, [value]) => share.fit(page, value));
   on('share:sound', (share, page, [isOn]) => share.sound(page, isOn));
   on('share:press-sound', (share, page) => share.pressSound(page));

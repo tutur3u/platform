@@ -14,6 +14,8 @@ type Tell = {
   failed(id: number, name: string, message: string): string;
   ended(): void;
   height(height: number): void;
+  /** The others get black pictures from now on. */
+  hidden(request: number): void;
   /** Whether the page has the sound that the app told it to take. */
   sound(isOn: boolean): void;
   pressSound(): void;
@@ -22,6 +24,8 @@ type Tell = {
   onSwitch(change: (now: ShareSwitches) => void): void;
   onPress(press: (name: 'microphone' | 'camera') => void): void;
   onAgain(again: () => void): void;
+  onHide(hide: (request: number) => void): void;
+  onShow(show: () => void): void;
 };
 
 /**
@@ -66,6 +70,33 @@ function watchShares(tell: Tell): void {
   };
   let applyHint = () => {};
 
+  /** Each picture that goes out, copies included, and how to turn it on or off. */
+  const pictures = new Map<MediaStreamTrack, () => void>();
+  let isHidden = false;
+  const light = Object.getOwnPropertyDescriptor(
+    MediaStreamTrack.prototype,
+    'enabled'
+  );
+  /** Meet keeps its say about a picture, but can't show one that is hidden. */
+  const steerPicture = (track: MediaStreamTrack, isOn: boolean) => {
+    let own = isOn;
+    const apply = () => light?.set?.call(track, own && !isHidden);
+    Object.defineProperty(track, 'enabled', {
+      configurable: true,
+      get: () => own,
+      set(value: unknown) {
+        own = Boolean(value);
+        apply();
+      },
+    });
+    pictures.set(track, apply);
+    apply();
+  };
+  const hide = (next: boolean) => {
+    isHidden = next;
+    for (const apply of pictures.values()) apply();
+  };
+
   /**
    * Meet gets one sound track for the whole share, and what the Mac plays goes
    * into it only while the person wants that. Meanwhile nothing is captured,
@@ -85,6 +116,8 @@ function watchShares(tell: Tell): void {
     };
     return {
       track,
+      /** A capture is on its way, and there is never a second one. */
+      isComing: false,
       isOn: () => Boolean(captured),
       take(next: MediaStreamTrack) {
         drop();
@@ -116,6 +149,9 @@ function watchShares(tell: Tell): void {
   const addSound = async () => {
     const into = sound;
     if (!into) return tell.sound(false);
+    // It looks at what the person wants once it is there.
+    if (into.isComing) return;
+    into.isComing = true;
     let stream: MediaStream | undefined;
     try {
       stream = await native.call(navigator.mediaDevices, {
@@ -127,13 +163,15 @@ function watchShares(tell: Tell): void {
         },
       });
     } catch {
-      return tell.sound(false);
+      // Refused, or there is none.
     }
-    for (const track of stream.getVideoTracks()) track.stop();
-    const [track] = stream.getAudioTracks();
+    into.isComing = false;
+    for (const track of stream?.getVideoTracks() ?? []) track.stop();
+    const track = stream?.getAudioTracks()[0];
     if (track && sound === into && now.sound) into.take(track);
     else track?.stop();
-    tell.sound(into.isOn());
+    // Another share may be on by now, which this says nothing about.
+    if (sound === into) tell.sound(into.isOn());
   };
 
   /** Without a live picture the share is over, whatever still sounds. */
@@ -147,14 +185,17 @@ function watchShares(tell: Tell): void {
     timer = undefined;
     const rest = tracks;
     tracks = [];
+    pictures.clear();
+    isHidden = false;
     for (const track of rest) track.stop();
     sound?.close();
     sound = undefined;
     closeWindow();
     tell.ended();
   };
-  const watch = (track: MediaStreamTrack): MediaStreamTrack => {
+  const watch = (track: MediaStreamTrack, isOn = true): MediaStreamTrack => {
     tracks.push(track);
+    if (track.kind === 'video') steerPicture(track, isOn);
     track.addEventListener('ended', check);
     return track;
   };
@@ -167,7 +208,7 @@ function watchShares(tell: Tell): void {
   };
   trackWays.clone = function (this: MediaStreamTrack) {
     const copy = clone.call(this);
-    return tracks.includes(this) ? watch(copy) : copy;
+    return tracks.includes(this) ? watch(copy, this.enabled) : copy;
   };
   const streamWays = MediaStream.prototype;
   const cloneStream = streamWays.clone;
@@ -186,6 +227,15 @@ function watchShares(tell: Tell): void {
     }
   };
   tell.onStop(end);
+  tell.onHide((request) => {
+    if (!pictures.size) return;
+    hide(true);
+    const isDark = [...pictures.keys()].every(
+      (track) => light?.get?.call(track) === false
+    );
+    if (isDark) tell.hidden(request);
+  });
+  tell.onShow(() => hide(false));
   tell.onSwitch((next) => {
     const adds = next.sound && !sound?.isOn();
     Object.assign(now, next);
@@ -541,6 +591,7 @@ if (location.protocol === 'https:') {
       String(ipcRenderer.sendSync('share:failed', id, name, message)),
     ended: () => ipcRenderer.send('share:ended'),
     height: (height) => ipcRenderer.send('share:height', height),
+    hidden: (request) => ipcRenderer.send('share:hidden', request),
     sound: (isOn) => ipcRenderer.send('share:sound', isOn),
     pressSound: () => ipcRenderer.send('share:press-sound'),
     meet: (state) => ipcRenderer.send('share:meet', state),
@@ -550,6 +601,9 @@ if (location.protocol === 'https:') {
     onPress: (press) =>
       void ipcRenderer.on('share:press', (_event, name) => press(name)),
     onAgain: (again) => void ipcRenderer.on('share:again', () => again()),
+    onHide: (hide) =>
+      void ipcRenderer.on('share:hide', (_event, request) => hide(request)),
+    onShow: (show) => void ipcRenderer.on('share:show', () => show()),
   };
   contextBridge.executeInMainWorld({ func: watchShares, args: [tell] });
 }

@@ -29,6 +29,10 @@ const SILENCE_MS = 15_000;
 const STOP_MS = 1_500;
 /** The page goes on with a new choice, or with the sound, this soon. */
 const NEXT_MS = 10_000;
+/** A page that has not hidden its picture by then gets no panel. */
+const HIDE_MS = 1_000;
+/** The panel has left the screen, and every picture with it, this long after. */
+const SHOW_MS = 300;
 /**
  * The sound of the Mac without that of this app, so nobody in the call hears
  * themselves. Chromium knows it by this name; Electron's types leave it out.
@@ -69,6 +73,8 @@ type Share = {
   toolbar: ShareToolbar | null;
   /** The panel is open for something else to share. */
   isChanging: boolean;
+  /** Called once the page says that the others see nothing any more. */
+  hidden: ((request: unknown) => void) | null;
   /** Closes the panel, if it is open. */
   readonly panel: AbortController;
   forget(): void;
@@ -183,6 +189,7 @@ export class ScreenShare {
       window: null,
       toolbar: null,
       isChanging: false,
+      hidden: null,
       panel: new AbortController(),
       forget() {
         contents.removeListener('did-start-navigation', left);
@@ -227,7 +234,10 @@ export class ScreenShare {
     callback: (allowed: boolean) => void
   ): void {
     const share = this.#share;
-    const adds = share?.step === 'live' && share.adding === 'wanted';
+    const adds =
+      share?.step === 'live' &&
+      share.adding === 'wanted' &&
+      share.choice?.sound === true;
     if (
       share?.contents !== contents ||
       (share.step !== 'asked' && !adds) ||
@@ -426,17 +436,15 @@ export class ScreenShare {
   }
 
   #switchSound(share: Share): void {
-    if (!share.choice || !share.offersSound || share.adding) return;
-    if (share.choice.sound) {
-      share.choice.sound = false;
-      return this.#tell(share);
+    if (!share.choice || !share.offersSound) return;
+    // What the person wants counts at once. Off also holds for a capture that
+    // is still on its way: it is refused, or the page stops it as it comes.
+    share.choice.sound = !share.choice.sound;
+    if (share.choice.sound && !share.adding) {
+      share.adding = 'wanted';
+      share.addTimer = setTimeout(() => this.#added(share, false), NEXT_MS);
     }
-    share.adding = 'wanted';
-    share.addTimer = setTimeout(() => this.#added(share, false), NEXT_MS);
-    share.contents.send('share:switch', {
-      sound: true,
-      motion: share.choice.motion,
-    });
+    this.#tell(share);
   }
 
   #added(share: Share, isOn: boolean): void {
@@ -445,7 +453,7 @@ export class ScreenShare {
     const isTaken = share.adding === 'taken';
     share.adding = null;
     if (!share.choice || !this.#is(share, 'live')) return;
-    share.choice.sound = isOn && isTaken;
+    share.choice.sound &&= isOn && isTaken;
     this.#tell(share);
   }
 
@@ -478,13 +486,57 @@ export class ScreenShare {
     share.toolbar?.draw(this.#stateOf(share));
   }
 
-  /** The others see what is shared now until something else is chosen. */
+  /** It is on, and nobody has asked it to stop. */
+  #goesOn(share: Share): boolean {
+    return this.#is(share, 'live') && !share.timer;
+  }
+
+  /**
+   * Asks the page to send black pictures. False: it has not said that it does.
+   * macOS may show the app's own windows in a capture of a whole screen, and
+   * the panel has pictures of windows that nobody has chosen.
+   */
+  #hide(share: Share): Promise<boolean> {
+    this.#lastId += 1;
+    const request = this.#lastId;
+    return new Promise((resolve) => {
+      const answer = (isHidden: boolean) => {
+        clearTimeout(timer);
+        share.hidden = null;
+        resolve(isHidden);
+      };
+      const timer = setTimeout(() => answer(false), HIDE_MS);
+      share.hidden = (given) => {
+        if (given === request) answer(true);
+      };
+      share.contents.send('share:hide', request);
+    });
+  }
+
+  /** The page sends black pictures now. */
+  hidden(contents: WebContents, request: unknown): void {
+    if (this.#share?.contents === contents) this.#share.hidden?.(request);
+  }
+
+  /**
+   * The others see a shared window until something else is chosen, and nothing
+   * of a shared screen, because the panel is on it.
+   */
   async #change(share: Share): Promise<void> {
-    if (share.isChanging) return;
+    if (share.isChanging || !this.#goesOn(share)) return;
     share.isChanging = true;
-    const choice = await this.#askForChoice(null, share);
+    const hides = share.choice?.id.startsWith('screen:') === true;
+    const mayAsk = !hides || (await this.#hide(share));
+    const choice =
+      mayAsk && this.#goesOn(share)
+        ? await this.#askForChoice(null, share)
+        : null;
+    if (!choice && hides) {
+      if (mayAsk) await new Promise((resolve) => setTimeout(resolve, SHOW_MS));
+      if (this.#goesOn(share)) share.contents.send('share:show');
+    }
     share.isChanging = false;
-    if (!choice || !this.#is(share, 'live') || share.timer) return;
+    if (!choice || !this.#goesOn(share)) return;
     const { contents } = share;
     this.#setNext({ contents, choice, until: Date.now() + NEXT_MS });
     contents.send('share:again');
