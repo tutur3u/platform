@@ -26,6 +26,11 @@ const ENGINES: Readonly<Record<string, Libraries>> = {
     webkit: 'd6375c72affe0f70222cdcb45012b10f0bf3a9d5',
     tinycc: '05f0fafaa3be31e31d7b4b5c17dc60f62c991171',
   },
+  'b44d42da65de590f9a5959cd870bb6dcaf2e4685068e2705295555dcf63a9a10': {
+    bun: '1.4.4',
+    webkit: 'd6375c72affe0f70222cdcb45012b10f0bf3a9d5',
+    tinycc: '05f0fafaa3be31e31d7b4b5c17dc60f62c991171',
+  },
 };
 
 export const librariesOf = (engine: string | null): Libraries | null =>

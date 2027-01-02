@@ -37,6 +37,15 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'update-password-again',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'If you cancel when macOS asks for a password during an update, you can now choose Try again. Before, the app said that the new version hadn’t passed the safety check.',
+      vi: 'Nếu bạn hủy khi macOS hỏi mật khẩu trong lúc cập nhật, giờ bạn có thể chọn Thử lại. Trước đây, ứng dụng báo rằng phiên bản mới không qua được bước kiểm tra an toàn.',
+    },
+  },
+  {
     id: 'says-it-was-updated',
     about: 'tuturuuu',
     kind: 'better',

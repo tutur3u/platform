@@ -52,7 +52,7 @@ async function start(t: TestContext) {
   });
   t.mock.method(console, 'warn', () => {});
   t.mock.method(autoUpdater, 'setFeedURL', () => {});
-  t.mock.method(autoUpdater, 'checkForUpdates', () => {});
+  const checks = t.mock.method(autoUpdater, 'checkForUpdates', () => {}).mock;
   const version = '999.0.0';
   const updateTo = { version, pub_date: '2001-01-01T00:00:00.000Z' };
   const file = { currentRelease: version, releases: [{ version, updateTo }] };
@@ -83,23 +83,72 @@ async function start(t: TestContext) {
       return true;
     },
   } as unknown as AppWindow;
-  const drivers: UpdateDriver[] = [];
-  startPublic(
-    { window: () => window, blocked: () => false, engine: () => null },
-    {
-      attach(driver) {
-        drivers.push(driver);
-        return () => {};
+  /** The app opens. Nothing of an earlier run is left in it. */
+  const open = async () => {
+    autoUpdater.removeAllListeners();
+    const drivers: UpdateDriver[] = [];
+    startPublic(
+      { window: () => window, blocked: () => false, engine: () => null },
+      {
+        attach(driver) {
+          drivers.push(driver);
+          return () => {};
+        },
       },
-    },
-    'stable',
-    `${UPDATE_RELEASES_URL}latest/releases.json`
-  );
-  await turn();
-  const [driver] = drivers;
-  assert.ok(driver);
-  return { driver, boxes, told };
+      'stable',
+      `${UPDATE_RELEASES_URL}latest/releases.json`
+    );
+    await turn();
+    const [driver] = drivers;
+    assert.ok(driver);
+    return driver;
+  };
+  return { driver: await open(), boxes, told, checks, open };
 }
+
+// macOS asks for the password before it says that the new version is ready. Only
+// -60006 and -60005 mean that nobody gave the OK.
+for (const [domain, code] of [
+  ['NSOSStatusErrorDomain', -60007],
+  ['NSOSStatusErrorDomain', -60008],
+  ['CFErrorDomainLaunchd', 2],
+  ['CFErrorDomainLaunchd', -60006],
+] as const)
+  test(`any other error at the password (${domain} ${code}) is an ordinary one, and opening the app again helps`, async (t) => {
+    const { driver, boxes, checks, open } = await start(t);
+    const fails = async () => {
+      autoUpdater.emit('checking-for-update');
+      autoUpdater.emit('update-available');
+      autoUpdater.emit('error', Object.assign(new Error(), { domain, code }));
+      await turn();
+      const { is, failed, why, canRetry } = driver.read();
+      assert.deepEqual(
+        [is, failed, why, canRetry],
+        ['failed', 'download', 'unknown', true]
+      );
+      assert.equal(await driver.install(), false);
+    };
+    await fails();
+    assert.equal(boxes.length, 0);
+    assert.equal(checks.callCount(), 1);
+    driver.retry();
+    await turn();
+    assert.equal(checks.callCount(), 2);
+    await fails();
+    // Twice in a row: the download page is offered, too.
+    assert.equal(boxes.length, 1);
+
+    // The app quits, and its question goes with it.
+    boxes[0]?.dispatchEvent(new Event('abort'));
+    await turn();
+    const next = await open();
+    assert.equal(checks.callCount(), 3);
+    assert.notEqual(next.read().is, 'failed');
+    autoUpdater.emit('update-downloaded');
+    await turn();
+    assert.equal(next.read().is, 'ready');
+    assert.equal(await next.install(), true);
+  });
 
 test('an old version that macOS is loading is no reason for the download page', async (t) => {
   const { driver, boxes } = await start(t);
