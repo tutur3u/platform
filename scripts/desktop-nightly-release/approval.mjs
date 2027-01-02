@@ -20,6 +20,7 @@ import {
   titleOf,
 } from './contract.mjs';
 import { requirePolicy } from './engine-pin.mjs';
+import { FindingsStop } from './findings.mjs';
 import { checksumOf, earlierBuilds } from './news.mjs';
 import { offersIn, readOffers, saveOffers } from './offers.mjs';
 import { changesBetween, fetchHistory } from './shipped.mjs';
@@ -383,9 +384,12 @@ export async function decide(env, readers = github) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     await decide(process.env);
-  } catch {
+  } catch (error) {
+    // Another error could hold an address.
     console.error(
-      'Nightly approval, policy, history or required checks did not pass'
+      error instanceof FindingsStop
+        ? error.message
+        : 'Nightly approval, policy, history or required checks did not pass'
     );
     process.exitCode = 1;
   }

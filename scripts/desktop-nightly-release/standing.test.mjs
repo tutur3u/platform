@@ -108,8 +108,23 @@ function prove(change = () => {}) {
       head_branch: 'main',
       event: 'schedule',
       created_at: ago(5),
+      head_sha: dispatch,
     },
-    found: [{ name: 'Findings register', conclusion: 'success' }],
+    found: [
+      { name: 'Findings register', status: 'completed', conclusion: 'success' },
+    ],
+    findings: {
+      format: 'tuturuuu-security-register/v1',
+      sha: dispatch,
+      blockers: [],
+      coverage: [
+        'bun-audit',
+        'gitleaks',
+        'dependabot',
+        'code-scanning',
+        'risk-acceptances',
+      ].map((name) => ({ source: name, status: 'scanned' })),
+    },
     changes: [{ commit: source, needsSecurity: true }],
     mark: markOf,
     asked: [],
@@ -125,6 +140,7 @@ function prove(change = () => {}) {
         return state.changes;
       },
       mark: state.mark,
+      register: async () => state.findings,
       now,
     }
   ).then(() => state.asked);
@@ -190,11 +206,29 @@ test('a build with every proof is let in, and any missing one stops it', async (
       'No verified main source',
       (s) => (s.red = file),
     ]),
-    ['findings are old', (s) => (s.register.created_at = ago(31))],
-    ['', (s) => (s.register.head_branch = 'other')],
-    ['Open security', (s) => (s.found[0].conclusion = 'failure')],
-    ['Open security', (s) => (s.found[0].conclusion = 'skipped')],
-    ['No look', (s) => (s.found[0].name = 'Other')],
+    ['too old', (s) => (s.register.created_at = ago(31))],
+    ['no daily look', (s) => (s.register.head_branch = 'other')],
+    ['is missing', (s) => (s.found[0].name = 'Other')],
+    ['not finished', (s) => (s.found[0].status = 'in_progress')],
+    ['did not end well', (s) => (s.found[0].conclusion = 'skipped')],
+    ['did not end well', (s) => (s.found[0].conclusion = 'failure')],
+    ['did not end well', (s) => (s.findings.blockers = ['one'])],
+    [
+      'findings are open: 2',
+      (s) => {
+        s.findings.blockers = ['one', 'two'];
+        s.found[0].conclusion = 'failure';
+      },
+    ],
+    [
+      'not readable: dependabot was not read',
+      (s) => (s.findings.coverage[2].status = 'unavailable'),
+    ],
+    ['not readable: another form', (s) => (s.findings.sha = old)],
+    [
+      'not readable: no answer',
+      (s) => (s.findings = { ...s.findings, coverage: null }),
+    ],
     ['Not newer', (s) => (s.notNewerThan = old)],
     [
       'Not newer',

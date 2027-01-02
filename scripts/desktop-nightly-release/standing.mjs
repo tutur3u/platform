@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { greenSource } from '../desktop-canary/ci-green.mjs';
 import { canaryOffers, wasLiveFor } from '../desktop-line/canary.mjs';
 import { IDENTIFIER, timeOf } from './contract.mjs';
+import { assertFindings } from './findings.mjs';
 import { requireMarks } from './marks.mjs';
 
 export const STANDING = 'scripts/desktop-nightly-release/standing.json';
@@ -14,7 +15,6 @@ const LONGEST = 14 * DAY;
 /** A build first shows itself to the people who have Canary. */
 export const IN_CANARY = 6 * HOUR;
 export const TRIES_A_DAY = 3;
-const REGISTER = 'Findings register';
 
 /** Whether builds may be signed without a file of their own right now. */
 export function assertStanding(text, now = Date.now()) {
@@ -70,33 +70,13 @@ async function assertCanary(read, source, now) {
   throw new Error('Canary did not have this commit for long enough');
 }
 
-/** The last daily look at known security findings. An open high one is red. */
-async function assertRegister(read, now) {
-  const { workflow_runs: runs } = await read(
-    'actions/workflows/security-checks.yaml/runs?branch=main&event=schedule&per_page=1'
-  );
-  const [run] = runs;
-  assert.equal(run?.path, '.github/workflows/security-checks.yaml');
-  assert.equal(run.head_branch, 'main');
-  assert.equal(run.event, 'schedule');
-  const age = now - Date.parse(run.created_at);
-  assert.ok(age >= 0 && age <= 30 * HOUR, 'The security findings are old');
-  const { jobs, total_count: count } = await read(
-    `actions/runs/${run.id}/jobs?per_page=100`
-  );
-  assert.equal(jobs.length, count, 'Incomplete security checks');
-  const found = jobs.filter(({ name }) => name === REGISTER);
-  assert.equal(found.length, 1, 'No look at the security findings');
-  assert.equal(found[0].conclusion, 'success', 'Open security findings');
-}
-
 /**
  * Everything that two readers of an approval file would have looked at. Any
  * answer that is missing or unclear ends it.
  */
 export async function proveStanding(
   { request, dispatch, runs, offers },
-  { read, changesSince, mark, now = Date.now() }
+  { read, changesSince, mark, register, now = Date.now() }
 ) {
   const { source, build } = request;
   assert.ok(offers, 'Unknown which Nightlies were offered');
@@ -104,7 +84,7 @@ export async function proveStanding(
   const { before, newest } = offerBefore(request, offers, runs);
   await assertCanary(read, source, now);
   assert.equal(await greenSource(read, source, true), source);
-  await assertRegister(read, now);
+  await assertFindings(read, now, register);
   const changes = changesSince(before, { source, dispatch });
   // One that was taken back has to be older too.
   if (newest !== before) changesSince(newest, { source, dispatch });

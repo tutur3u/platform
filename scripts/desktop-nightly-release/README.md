@@ -96,7 +96,7 @@ another job. Anything missing or unclear refuses the build.
 | On main's own line, newer than every Nightly that was offered, also one that was taken back | `shipped.mjs` |
 | An independent reader's mark on every change since the Nightly that people have: in what the app takes in, up to its commit, and in what releases it, up to the commit that runs | `marks.mjs` |
 | The same mark with a yes for security, if a change touches the release itself, the packaging, an update, a key or the start of the engine | `SENSITIVE` in `shipped.mjs` |
-| The required checks and Main Fast Checks are green on exactly this commit, and the last daily look at the security findings is green and at most 30 hours old | `standing.mjs` |
+| The required checks and Main Fast Checks are green on exactly this commit, and the last daily look at the security findings is green and at most 30 hours old | `findings.mjs`, `standing.mjs` |
 | Canary offered this commit, for at least 6 hours as its newest, and did not take it back. This says the same commit, not the same files | `../desktop-line/canary.mjs` |
 | A higher number than all before, one signed build a day, at most three tries | `approval.mjs`, `standing.mjs` |
 | The same signing files in the commit, on main and in the run | `approval.mjs` |
