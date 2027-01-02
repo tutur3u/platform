@@ -9,6 +9,8 @@ import { join, resolve } from 'node:path';
 export const inputs = [
   '.github/workflows/desktop-native-beta.yaml',
   'scripts/desktop-targets/beta',
+  'scripts/desktop-targets/store',
+  'scripts/desktop-targets/source.mjs',
   'scripts/desktop-targets/linux/beta',
   'scripts/desktop-targets/linux/apparmor.profile',
   'scripts/desktop-targets/linux/policy.sh',

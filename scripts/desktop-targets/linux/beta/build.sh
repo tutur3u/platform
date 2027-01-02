@@ -18,6 +18,10 @@ else
 fi
 bun install --frozen-lockfile --ignore-scripts
 bun run build
+test ! -e staged-store.test.mjs
+cp "$tools/../../store/staged-check.mjs" staged-store.test.mjs
+bun test ./staged-store.test.mjs
+rm staged-store.test.mjs
 bun run build:pages
 node - "$digest" <<'NODE'
 const builder = require('./packaging/electron-builder.json');

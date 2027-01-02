@@ -19,6 +19,7 @@ function fake(platform = 'linux') {
     locked: false,
     loseAfterEncrypt: false,
     sealed: 0,
+    tag: platform === 'linux' ? 'v11' : '',
   };
   const guard = guardStore(
     {
@@ -30,11 +31,11 @@ function fake(platform = 'linux') {
         if (state.locked) throw new Error('Locked');
         state.sealed += 1;
         if (state.loseAfterEncrypt) state.asyncAvailable = false;
-        return Buffer.from(text);
+        return Buffer.from(text && state.tag + text);
       },
       async decrypt(sealed) {
         if (state.locked) throw new Error('Locked');
-        return { result: sealed.toString() };
+        return { result: sealed.toString().replace(/^v1[01]/u, '') };
       },
     },
     () => 'probe'
@@ -66,6 +67,32 @@ test('without a store nothing is admitted and nothing is sealed', async (t) => {
   }
   const { guard } = fake('freebsd');
   assert.equal(await guard.admit(folder(t)), false);
+});
+
+test('a sealing key that everybody has is no store', async (t) => {
+  const { state, guard } = fake();
+  state.tag = 'v10';
+  const data = folder(t);
+  assert.equal(await guard.admit(data), false);
+  assert.equal(existsSync(join(data, 'kept-by-system-store')), false);
+  assert.throws(() => guard.require(), NoSystemStore);
+  await assert.rejects(
+    guard.keychain.encryptStringAsync('secret'),
+    NoSystemStore
+  );
+  await assert.rejects(
+    guard.keychain.decryptStringAsync(Buffer.from('v10secret')),
+    NoSystemStore
+  );
+  state.tag = 'v11';
+  assert.equal(await guard.admit(data), true);
+  const sealed = await guard.keychain.encryptStringAsync('secret');
+  assert.equal(
+    (await guard.keychain.decryptStringAsync(sealed)).result,
+    'secret'
+  );
+  const empty = await guard.keychain.encryptStringAsync('');
+  assert.equal((await guard.keychain.decryptStringAsync(empty)).result, '');
 });
 
 test('a locked store is not admitted', async (t) => {

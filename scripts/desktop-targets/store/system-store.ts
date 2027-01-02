@@ -15,6 +15,12 @@ export type SystemStore = {
 
 /** Anything else, such as "basic_text", seals with a key that everybody has. */
 const LINUX = new Set(['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6']);
+/**
+ * Linux tags what it seals: "v11" is a key held by the system's store, anything
+ * else a key that everybody has. The store asked above can be there while the
+ * one that seals, and that cookies use, has fallen back without saying so.
+ */
+const HELD = Buffer.from('v11');
 const MARK = 'kept-by-system-store';
 const COOKIES = /^Cookies(?:-journal|-wal|-shm)?$/u;
 
@@ -71,10 +77,25 @@ export function guardStore(store: SystemStore, probe: () => string) {
     return result;
   }
 
+  /** Nothing at all is what an empty text seals to: it holds no secret. */
+  function held(sealed: Buffer, empty: boolean): void {
+    if (store.platform !== 'linux' || (empty && sealed.length === 0)) return;
+    if (!sealed.subarray(0, HELD.length).equals(HELD))
+      throw new NoSystemStore();
+  }
+
   const keychain = {
-    encryptStringAsync: (text: string) => through(() => store.encrypt(text)),
+    encryptStringAsync: (text: string) =>
+      through(async () => {
+        const sealed = await store.encrypt(text);
+        held(sealed, text === '');
+        return sealed;
+      }),
     decryptStringAsync: (sealed: Buffer) =>
-      through(() => store.decrypt(sealed)),
+      through(async () => {
+        held(sealed, true);
+        return store.decrypt(sealed);
+      }),
   };
 
   return {
