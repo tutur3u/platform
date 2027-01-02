@@ -1,11 +1,12 @@
 // "What's new" is written for the Mac app. These notes are about its way back
-// to 1.0, and about sharing a screen and App Lock, which the app starts on a Mac
-// only. Choose by id: words alone would also take harmless notes.
+// to 1.0, and about sharing a screen, App Lock and updating by itself, which the
+// app does on a Mac only. Choose by id: words alone would also take harmless notes.
 export const MAC_ONLY = [
   'v110-go-back',
   'meet-share-screen',
   'lock-after-a-day',
   'app-lock-page',
+  'says-it-was-updated',
 ];
 
 const MAC_STEPS =

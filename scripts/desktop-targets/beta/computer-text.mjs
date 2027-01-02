@@ -2,6 +2,18 @@ import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+function dropNote(file, id, { read, write }) {
+  const parts = read(file).split(/(?=\n  \{\n    id: ')/u);
+  const found = parts.findIndex((part) =>
+    part.startsWith(`\n  {\n    id: '${id}',`)
+  );
+  assert.ok(found > 0, 'Missing note ' + id);
+  const end = parts[found].indexOf('\n  },');
+  assert.ok(end > 0, 'Unknown form of the note ' + id);
+  parts[found] = parts[found].slice(end + '\n  },'.length);
+  write(file, parts.join(''));
+}
+
 // Limit substitutions to display text. The on-disk folder, key header,
 // protocol names and validation of OS metadata must keep their spelling.
 export function computerText(root, system, { read, write, edit }) {
@@ -44,6 +56,10 @@ export function computerText(root, system, { read, write, edit }) {
       'Biểu tượng ứng dụng hiển thị đúng.',
     ]
   );
+  // Earlier notes about the Dock and about converting HEIC photos, which only
+  // macOS does.
+  for (const id of ['dock-icon-after-update', 'vision-board-heic'])
+    dropNote('src/shared/news/earlier.ts', id, { read, write });
   for (const file of [
     'src/shared/news/earlier.ts',
     'src/shared/news/changes.ts',

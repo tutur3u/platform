@@ -85,15 +85,16 @@ write(curtain, lines.join('\n'));
 const main = 'src/main/main.ts';
 const before = read(main);
 const oldGate = before.slice(
-  before.indexOf('const refused = async'),
-  before.indexOf('/** The links of our own pages')
+  before.indexOf('const refusedBy = async'),
+  before.indexOf('/** One alarm for the timers of Track')
 );
-assert.ok(oldGate.includes('refusal({'));
+assert.match(oldGate, /\brefusal\(\s*\{/u);
+assert.match(oldGate, /^const refused = \(\) => refusedBy\(\);$/mu);
 edit(
   main,
   [
-    "import { type Refusal, refusal } from './this-mac/gate.ts';",
-    "import { betaRefusal, engineRefusal, allowStart } from './beta-start.ts';",
+    "import { type Refusal, refusal, type run } from './this-mac/gate.ts';",
+    "import type { Refusal } from './this-mac/gate.ts';\nimport { betaRefusal, engineRefusal, allowStart } from './beta-start.ts';",
   ],
   [
     '  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);',
@@ -106,7 +107,10 @@ edit(
         ? "PROTOCOL_SCHEME, process.execPath, ['--']);"
         : 'PROTOCOL_SCHEME);'),
   ],
-  [oldGate, 'const refused = betaRefusal;\n\n'],
+  [
+    oldGate,
+    'const refusedBy = async (_ask?: unknown) => betaRefusal();\nconst refused = () => refusedBy();\n',
+  ],
   [
     "    process.platform === 'darwin',\n    lumenFolder()",
     '    true,\n    lumenFolder()',
