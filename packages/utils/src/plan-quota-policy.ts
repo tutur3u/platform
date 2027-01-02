@@ -1,14 +1,13 @@
-export const PLAN_QUOTA_VERSION = '2026-11-26';
+import { PLAN_LIMITS } from './plan-limits';
+
+export const PLAN_QUOTA_VERSION = '2027-01-03';
 
 export type VersionedPlanTier = 'FREE' | 'PLUS' | 'PRO' | 'MAX' | 'ULTRA';
 
-type MonthlyAiCredits =
-  | { readonly kind: 'actor'; readonly credits: number }
-  | {
-      readonly kind: 'per-seat';
-      readonly credits: number;
-      readonly baseCredits: number | null;
-    };
+type MonthlyAiCredits = {
+  readonly kind: 'actor' | 'per-seat';
+  readonly credits: number;
+};
 
 type PlanQuota = {
   readonly monthlyAiCredits: MonthlyAiCredits;
@@ -21,63 +20,33 @@ type PlanQuota = {
   readonly monthlyStandardAutomationRuns: number;
 };
 
-// Drive is per workspace on Free and per pooled paid seat otherwise.
-// AI is actor-wide on Free and allocated per paid seat otherwise.
+// AI credits, Drive and Meet minutes come from PLAN_LIMITS and count per
+// person: the actor on Free, a paid seat otherwise.
 export const PLAN_QUOTAS = {
-  FREE: quota({ kind: 'actor', credits: 10_000 }, 10, 15, 2, 120, 15, 100),
-  PLUS: quota(
-    { kind: 'per-seat', credits: 40_000, baseCredits: 50_000 },
-    35,
-    60,
-    30,
-    450,
-    90,
-    500
-  ),
-  PRO: quota(
-    { kind: 'per-seat', credits: 120_000, baseCredits: 150_000 },
-    75,
-    120,
-    120,
-    1_200,
-    240,
-    2_000
-  ),
-  MAX: quota(
-    { kind: 'per-seat', credits: 750_000, baseCredits: null },
-    240,
-    300,
-    500,
-    3_600,
-    900,
-    8_000
-  ),
-  ULTRA: quota(
-    { kind: 'per-seat', credits: 1_600_000, baseCredits: null },
-    480,
-    600,
-    1_000,
-    7_500,
-    1_800,
-    20_000
-  ),
+  FREE: quota('FREE', 10, 15, 15, 100),
+  PLUS: quota('PLUS', 35, 60, 90, 500),
+  PRO: quota('PRO', 75, 120, 240, 2_000),
+  MAX: quota('MAX', 240, 300, 900, 8_000),
+  ULTRA: quota('ULTRA', 480, 600, 1_800, 20_000),
 } satisfies Record<VersionedPlanTier, PlanQuota>;
 
 function quota(
-  monthlyAiCredits: MonthlyAiCredits,
+  tier: VersionedPlanTier,
   privateVoiceMonthlyMinutes: number,
   taskBoardsPerWorkspace: number,
-  driveGiB: number,
-  meetMonthlyParticipantMinutes: number,
   meetMonthlyTranscribedAudioMinutes: number,
   monthlyRunsPerMeter: number
 ): PlanQuota {
+  const { aiCredits, driveGiB, meetPersonMinutes } = PLAN_LIMITS[tier];
   return {
-    monthlyAiCredits,
+    monthlyAiCredits: {
+      kind: tier === 'FREE' ? 'actor' : 'per-seat',
+      credits: aiCredits,
+    },
     privateVoiceMonthlySeconds: privateVoiceMonthlyMinutes * 60,
     taskBoardsPerWorkspace,
     driveGiB,
-    meetMonthlyParticipantMinutes,
+    meetMonthlyParticipantMinutes: meetPersonMinutes,
     meetMonthlyTranscribedAudioMinutes,
     monthlyFormSubmissions: monthlyRunsPerMeter,
     monthlyStandardAutomationRuns: monthlyRunsPerMeter,

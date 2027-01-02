@@ -4,15 +4,22 @@ import {
   type ApprovedModelRate,
   creditsForReferenceRate,
 } from '@tuturuuu/utils/plan-ai-reference-policy';
+import { PLAN_LIMITS } from '@tuturuuu/utils/plan-limits';
 
 export const WORKSPACE_CATALOG_VERSION = '20261126-v2';
 
+// USD cents per seat. A year costs ten months.
+const usdPrices = (tier: 'PLUS' | 'PRO' | 'MAX' | 'ULTRA') => ({
+  month: PLAN_LIMITS[tier].monthlyUsd * 100,
+  year: PLAN_LIMITS[tier].monthlyUsd * 1_000,
+});
+
 const catalogPrices = {
-  plus: { month: 1000, year: 10000 },
-  pro: { month: 2000, year: 20000 },
-  max: { month: 10000, year: 100000 },
-  ultra: { month: 20000, year: 200000 },
-} as const;
+  plus: usdPrices('PLUS'),
+  pro: usdPrices('PRO'),
+  max: usdPrices('MAX'),
+  ultra: usdPrices('ULTRA'),
+};
 
 const catalogVndPrices = {
   plus: { month: 249000, year: 2490000 },
