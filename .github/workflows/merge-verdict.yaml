@@ -1,0 +1,58 @@
+name: Merge Verdict
+
+# Keeps one commit status, "Merge verdict", on every open pull request to main
+# and every merge queue entry. It is green only when every check that applies
+# to the commit has passed (scripts/ci/merge-verdict-rules.mjs).
+#
+# One run looks at all of them every 40 seconds for up to five hours. The timer
+# keeps the next run waiting in the concurrency group, so it starts as soon as
+# this one ends. Without a run nothing turns green, so nothing can land.
+#
+# It runs only main's own code, and never checks out, installs or executes pull
+# request content. Its only write is a commit status.
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: merge-verdict
+  cancel-in-progress: false
+
+jobs:
+  verdict:
+    name: Keep merge verdicts current
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      # A waiting run may be hours old, so it takes main's newest code.
+      - name: Check out the verdict program
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/ci/merge-verdict.mjs
+            scripts/ci/merge-verdict-github.mjs
+            scripts/ci/merge-verdict-rules.mjs
+          sparse-checkout-cone-mode: false
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Post verdicts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_MINUTES: "300"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/ci/merge-verdict.mjs
