@@ -21,6 +21,31 @@ export function microphonePress(
   return [press, 'microphone', on] as const;
 }
 
+/** What the microphone, camera and share buttons do, wherever they are. */
+export function callDevicePresses(
+  room: MeetRoomController,
+  sharedAudio: {
+    microphonePaused: boolean;
+    useOwnMicrophone: () => Promise<void>;
+  },
+  run: (
+    action: () => Promise<void>,
+    device: CallDevice,
+    turnsOff?: boolean
+  ) => void
+) {
+  const { media } = room;
+  return {
+    micOn: !sharedAudio.microphonePaused && media.audioEnabled,
+    onMicrophone: () =>
+      sharedAudio.microphonePaused
+        ? run(sharedAudio.useOwnMicrophone, 'microphone')
+        : run(...microphonePress(room)),
+    onCamera: () => run(room.toggleCamera, 'camera', media.videoEnabled),
+    onStop: () => run(room.toggleScreenShare, 'screen', true),
+  };
+}
+
 /**
  * Runs one device action at a time per device, marks it busy for the
  * controls, and turns a failure into one replaceable toast (with a phone

@@ -128,5 +128,9 @@ export function lockRoomMediaControls(
       if (!localMediaLocks(stateRef.current).screen)
         await localControls.toggleScreenShare();
     },
+    switchScreenShare: async () => {
+      if (!localMediaLocks(stateRef.current).screen)
+        await localControls.switchScreenShare();
+    },
   };
 }

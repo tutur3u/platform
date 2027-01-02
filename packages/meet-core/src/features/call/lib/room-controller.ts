@@ -72,4 +72,6 @@ export interface MeetRoomController extends ReturnType<
   muteMicrophone: () => Promise<void>;
   unmuteMicrophone: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
+  /** Shares something else; the current share stays until it is chosen. */
+  switchScreenShare: () => Promise<void>;
 }
