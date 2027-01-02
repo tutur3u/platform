@@ -329,7 +329,6 @@ export function windowContext(options: AppWindowOptions) {
   const toOwnPage = alive((place: string) => {
     if (/^\/chat\b/.test(place) && isStopped('lumen')) return;
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
-    if (!desk.isFirst && place === '/chat') bar.showList('chat');
     if (
       !desk.isFirst &&
       state.signedIn &&

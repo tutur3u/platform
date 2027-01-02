@@ -22,13 +22,11 @@ type Options = {
 
 /**
  * The part of the sidebar that shows the list of the open app, below "Back" and
- * the way to all apps. "Back" brings the usual sidebar to the front, and the app
- * stays open beside it.
+ * the way to all apps. "Back" goes to Home, page and sidebar together: the list
+ * goes once the app is left, and stays if the person stays.
  */
 export class SideFrame {
   readonly #options: Options;
-  /** The person has gone back to the usual sidebar while this app is open. */
-  #leftAt: string | null = null;
   #menu: { number: number; close(): void } | null = null;
 
   constructor(options: Options) {
@@ -56,28 +54,12 @@ export class SideFrame {
   }
 
   get #isShown(): boolean {
-    const now = this.#options.lists.now;
-    return now !== null && now.app !== this.#leftAt;
-  }
-
-  /** The usual sidebar is back, as it was left. */
-  back(): void {
-    this.#leftAt = this.#options.lists.now?.app ?? null;
-    this.#menu?.close();
-    this.#send();
-  }
-
-  /** Somebody opens this app in the usual sidebar. */
-  opening(item: string): void {
-    if (item !== this.#leftAt) return;
-    this.#leftAt = null;
-    this.#send();
+    return this.#options.lists.now !== null;
   }
 
   #changed(): void {
     const now = this.#options.lists.now;
     if (this.#menu && this.#menu.number !== now?.number) this.#menu.close();
-    if (now?.app !== this.#leftAt) this.#leftAt = null;
     this.#send();
   }
 
@@ -98,7 +80,6 @@ export class SideFrame {
   #focus(where: SideFocus): void {
     const { bar, unfold } = this.#options;
     if (bar.isDestroyed()) return;
-    this.#leftAt = null;
     unfold();
     this.#send();
     bar.focus();

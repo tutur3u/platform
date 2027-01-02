@@ -145,10 +145,6 @@ export class Sidebar {
       ...options,
       rows: chosenRows,
       hasSearch: () => options.search?.isOn() === true,
-      open: (item) => {
-        if (item !== 'chat') this.#side?.opening(item);
-        options.open(item);
-      },
       profile: (at, byKey) => this.#profile.open(at, byKey),
       hint: (text, at, byKey) => {
         if (!at || this.#slide.share !== 1) return this.#hint.hide();
@@ -165,7 +161,7 @@ export class Sidebar {
           this.#fold.toggleHover(this.#size.width);
           this.#peek = false;
           moved();
-        } else if (button === 'back') this.#side?.back();
+        } else if (button === 'back') options.open('platform');
         else if (button === 'library')
           this.#showLibraries(
             at && { x: at.x, y: at.y + at.height + MENU_GAP }
@@ -438,10 +434,6 @@ export class Sidebar {
     // Something in Chat may not be sent yet, so this one asks first.
     if (page === 'signOut') this.#profile.signOut();
     else this.#options.openPage(PROFILE_PAGES[page]);
-  }
-
-  showList(page: string): void {
-    this.#side?.opening(page);
   }
 
   setWaiting(waiting: boolean): void {
