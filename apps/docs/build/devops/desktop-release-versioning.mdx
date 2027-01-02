@@ -660,9 +660,10 @@ arrivals can raise hourly use. Workflows share the repository's 1,000-request ho
 An older green source requires matching release inputs. List computed paths in
 `ci-green.mjs`. Deployments locate earlier signing and approval jobs. Assisted builds
 can proceed without a baseline. Owner admission uses the slot with `manual-required`
-and requires a manual Canary. The external clock requires owner delivery, sets
-`canary_clock` and `canary`, pins `expected_sha`, and leaves public version blank. Reserve
-one attempt per slot. Resumed GitHub ticks check clock reservations from two hours before creation.
+and requires a manual Canary. The external clock sets `canary_clock` and `canary`, pins
+`expected_sha`, and leaves public version blank. With owner delivery off it only builds and
+signs. Before changing `CANARY_OWNER_ENABLED`, pause it and let open runs end. Reserve one
+attempt per slot. Resumed GitHub ticks check clock reservations from two hours before creation.
 Before enabling owner delivery, deliver manually and verify installation. The approval
 environment has a branch rule and no required reviewers, with a 30-minute execution
 timeout. Added reviewers can hold the queue until about two days of ticks fill it.

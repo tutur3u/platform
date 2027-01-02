@@ -352,7 +352,6 @@ export async function admit(
   if (
     clock &&
     (env.CANARY_CLOCK_ENABLED !== 'true' ||
-      env.CANARY_OWNER_ENABLED !== 'true' ||
       env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
       env.GITHUB_RUN_ATTEMPT !== '1' ||
       env.CANARY_EXPECTED_SHA !== env.GITHUB_SHA ||
