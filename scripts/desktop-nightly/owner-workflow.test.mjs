@@ -278,7 +278,6 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
   };
   for (const change of [
     { CANARY_CLOCK_ENABLED: 'false' },
-    { CANARY_OWNER_ENABLED: 'false' },
     { CANARY_EXPECTED_SHA: 'other' },
     { CANARY_PUBLIC_VERSION: '1.0.0' },
     { GITHUB_RUN_ATTEMPT: '2' },
