@@ -212,10 +212,10 @@ button never sends an email, and an email never shares a report in the app.
 - **In the parent app:** the **Report** tab switches between **Monthly** and
   **Daily**. Daily lists the newest 60 class days. If only the daily reports
   cannot be read, the monthly ones stay available.
-- **Release order:** Apply and verify the migrations before enabling the new
-  requests. Check the existing website against the upgraded database. Then
-  release the website, `cron-control`, Contacts and the app. Keep
-  `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied.
+- **Release order:** Apply and verify the migrations first. Check the existing
+  website against the upgraded database. Then release the website and
+  `cron-control`, then Contacts, then the app. Turn `CONTACTS_EDUCATION_EXTRAS`
+  on last.
   Daily delivery also requires the partner's separate `daily_enabled` setting.
   Leave it off until the website, push worker and phone can read daily notices.
   Older readers can reject the entire feed if it contains a daily notice.
@@ -299,14 +299,16 @@ selected child and opens each one with its class records.
 - **Staff preview:** Contacts shows the parts of a report in the order, words and
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
-- **Approval:** a class post appears once it is approved. Approving one student's
-  result also approves the pending post it belongs to, because the approver
-  decides on both together; **Approve all** does the same for every post it
-  covers. A rejected post stays rejected, and rejecting or unapproving a result
-  leaves the post as it is. When expanded editing and post
-  approval are on and the editor lacks `approve_posts`, changing a post puts it and
-  its results back to pending; changing one student's comment or homework puts
-  back that result only. Reports the family already has keep their copy.
+- **Approval:** a class post appears once it is approved. With expanded editing
+  on, approving one student's result also approves the pending post it belongs to,
+  because the approver decides on both together; **Approve all** does the same for
+  every post it covers. The page says so beside the buttons. With expanded editing
+  off, approving a result leaves its post as it is. A rejected post stays rejected,
+  and rejecting or unapproving a result leaves the post as it is. When expanded
+  editing and post approval are on and the editor lacks `approve_posts`, changing a
+  post puts it and its results back to pending; changing one student's comment or
+  homework puts back that result only. Reports the family already has keep their
+  copy.
 - **What an approver decides on:** the approvals page shows each homework item
   with this student's result: done, not done or not checked, and the mark. A
   decision applies to the content that was open. If the post, homework, comment
@@ -425,12 +427,8 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
 - **Files:** kept in the workspace's private storage without an end date. Only
   parents linked to that child get links to them, which last an hour. A file no
   saved answer names is deleted after two days, also when newer work replaced it
-  before it was returned. Every returned attempt keeps its files.
-- **Open condition:** handed-in work has no end date and no way to delete it, also
-  after a student or a class is removed. Decide this before the portal opens to
-  families. Proposal: keep work until one year after the class ends; let managers
-  of the parent portal delete one student's work on request; delete a student's
-  work and files 90 days after the student leaves.
+  before it was returned. Every returned attempt keeps its files. There is no way
+  to delete handed-in work, also after a student or a class is removed.
 - **Permissions:** the app asks for the camera or microphone when a parent taps
   that button. Choosing a file needs no permission.
 - **Exceptions:** only the React Native app hands work in. Versions without it
@@ -439,10 +437,11 @@ and `packages/users-ui/src/components/approval-post-text.test.tsx`.
   allows three minutes and to 540 lines when it allows less, and removes the
   place from photos and videos. Android does not shrink videos, so a long one in
   high quality can pass 100 MB and is refused.
-- **Release order:** the website and the `cron-control` worker, then the
-  migrations, then Contacts and the app. A worker that does not know notices about
-  returned homework rejects every alert claimed with one. The website and older
-  apps work with and without the migrations; older apps skip these notices.
+- **Release order:** the migrations, then the website and the `cron-control`
+  worker, then Contacts, then the app, and the education switch last. A worker
+  that does not know notices about returned homework rejects every alert claimed
+  with one. The website and older apps work with and without the migrations; older
+  apps skip these notices.
 - **Default:** off with the other expanded education features. The API then
   refuses homework to hand in.
 
