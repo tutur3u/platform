@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { parseHTML } from 'linkedom';
 import type { ReactNode } from 'react';
-import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 // Loaded before there is a made-up document: some of its parts look for a real one while they load.
 import '../src/ui/components/markdown-renderer';
 import { I18nProvider } from '../src/ui/i18n';
 import { citesOf, withoutMarks } from '../src/ui/routes/chat/cites';
 import { Message, Unfinished } from '../src/ui/routes/chat/messages';
+import { lateMarkup } from './late-markup';
 
 /** What an answer can hold when a model was told to do harm, or read a page that did. */
 const BAD = [
@@ -91,12 +91,7 @@ function harm(html: string): string[] {
 }
 
 async function shown(part: ReactNode): Promise<string> {
-  const page = <I18nProvider>{part}</I18nProvider>;
-  // The part that knows Markdown comes late. The second time it is there, and React adds no scripts of its own.
-  await (
-    await renderToReadableStream(page)
-  ).allReady;
-  return renderToStaticMarkup(page);
+  return lateMarkup(<I18nProvider>{part}</I18nProvider>);
 }
 
 const before = {
