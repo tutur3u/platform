@@ -68,6 +68,11 @@ export const enConnected = {
   taskFull: 'There is no room for another task here.',
   taskRefused: 'The server did not accept this. Check what you entered.',
   taskNoOpenList: 'This board has no list for open tasks.',
+  taskNoDoneList: 'This board has no list for finished tasks.',
+  taskDoneForMeBody:
+    'You can mark it as done for yourself. Everyone else still sees it as open.',
+  taskDoneForMe: 'Mark as done only for me',
+  taskDoneForYou: 'Done for you',
   taskNotAssigned:
     'The task was created, but it could not be assigned to you, so it is not in this list.',
   taskMaybeCreated:

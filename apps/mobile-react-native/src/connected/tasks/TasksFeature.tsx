@@ -6,7 +6,7 @@ import { UnsavedNoteNotice } from '../notes/UnsavedNoteNotice';
 import type { FeatureProps } from '../shell/features';
 import { useHoldSignIn } from '../shell/signInHold';
 import { useReload } from '../shell/useReload';
-import { IconButton } from '../../ui';
+import { Dialog, IconButton } from '../../ui';
 import { getMessages } from '../../l10n';
 import { TaskFormPage } from '../TaskFormPage';
 import { toTaskItems } from '../taskItems';
@@ -84,12 +84,15 @@ export function TasksFeature({ api, locale, onBack }: FeatureProps) {
   }
   if (page) return page;
 
+  const m = getMessages(locale);
+  const offersMark = state.problem === 'noDoneList';
+
   return (
     <MyTasksScreen
       status={screenStatus(state.tasksLoad, failure, loadedAt !== null)}
       offline={failure === 'offline'}
       errorBanner={
-        state.problem
+        state.problem && !offersMark
           ? taskProblem(state.problem, locale)
           : loadedAt && failure !== 'offline'
             ? failureLine(failure, locale)
@@ -102,7 +105,7 @@ export function TasksFeature({ api, locale, onBack }: FeatureProps) {
         <IconButton
           testID="my-tasks-boards"
           icon="albums-outline"
-          accessibilityLabel={getMessages(locale).taskBoardsTitle}
+          accessibilityLabel={m.taskBoardsTitle}
           onPress={controller.openBoards}
         />
       }
@@ -114,6 +117,17 @@ export function TasksFeature({ api, locale, onBack }: FeatureProps) {
             locale={locale}
           />
           <TaskNotices notice={state.notice} locale={locale} />
+          <Dialog
+            testID="task-done-for-me"
+            visible={offersMark}
+            title={m.taskNoDoneList}
+            description={m.taskDoneForMeBody}
+            confirmLabel={m.taskDoneForMe}
+            cancelLabel={m.commonCancel}
+            confirmTestID="task-done-for-me-confirm"
+            onCancel={controller.dismissProblem}
+            onConfirm={() => void controller.markForMe()}
+          />
         </>
       }
       tasks={items}

@@ -97,10 +97,7 @@ export function parseDetail(row: unknown, taskId: string): TaskDetail {
     boardName: asNonEmptyTrimmedString(row.board_name),
     assigneeIds: asUniqueIdList(row.assignee_ids),
     ...parsePeopleAndLabels(row),
-    completed:
-      listStatus === 'review' ||
-      listStatus === 'done' ||
-      listStatus === 'closed',
+    completed: listStatus === 'done' || listStatus === 'closed',
     deleted: Boolean(row.deleted_at),
   };
 }

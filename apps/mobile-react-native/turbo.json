@@ -6,13 +6,15 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/apps/desktop/app/src/shared/apps/logos.ts",
-        "$TURBO_ROOT$/packages/ui/src/sorbet-tokens.json"
+        "$TURBO_ROOT$/packages/ui/src/sorbet-tokens.json",
+        "$TURBO_ROOT$/packages/utils/src/task-finished-lists.ts"
       ]
     },
     "type-check": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/ui/src/sorbet-tokens.json"
+        "$TURBO_ROOT$/packages/ui/src/sorbet-tokens.json",
+        "$TURBO_ROOT$/packages/utils/src/task-finished-lists.ts"
       ]
     }
   }

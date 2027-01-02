@@ -1,3 +1,4 @@
+import { isTaskBoardOpenStatus } from '../../../../packages/utils/src/task-finished-lists';
 import {
   asNonEmptyTrimmedString,
   isRecord,
@@ -36,6 +37,10 @@ export interface MyTask {
   readonly priority: TaskPriority;
   readonly endDate: Date | null;
   readonly completed: boolean;
+  /** Open, but somebody else's turn, so it is never late. */
+  readonly inReview: boolean;
+  /** Done for this person alone. Everybody else sees it as open. */
+  readonly doneForMe: boolean;
   readonly boardId: string | null;
   readonly boardName: string | null;
   readonly listId: string | null;
@@ -157,12 +162,21 @@ function parseTask(row: unknown, completed: boolean): MyTask {
   if (!id) throw new ApiError('malformed');
   const list = nested(row, 'list');
   const board = nested(list, 'board');
+  const own = nested(row, 'overrides');
+  const inReview = list.status === 'review';
+  const isHidden = Boolean(own.completed_at ?? own.personally_unassigned);
   return {
     id,
     title: asNonEmptyTrimmedString(row.name) ?? '',
     priority: readPriority(row.priority),
     endDate: readDate(row.end_date),
-    completed,
+    // The server puts tasks in review beside the done ones. They are open.
+    completed: completed && (!inReview || isHidden),
+    inReview,
+    doneForMe:
+      completed &&
+      Boolean(own.completed_at) &&
+      isTaskBoardOpenStatus(asNonEmptyTrimmedString(list.status)),
     boardId: asNonEmptyTrimmedString(board.id),
     boardName: asNonEmptyTrimmedString(board.name),
     listId: asNonEmptyTrimmedString(list.id),
