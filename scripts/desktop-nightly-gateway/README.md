@@ -13,9 +13,9 @@ first try. The name of the workflow says what the job may do:
 
 | Workflow | Started by | May |
 | --- | --- | --- |
-| `desktop-preview-release.yaml` | vhpx | record what it has signed |
-| `desktop-nightly-promotion.yaml` | vhpx | upload and offer |
-| `desktop-nightly-withdraw.yaml` | vhpx, or another run | withdraw |
+| `desktop-preview-release.yaml` | vhpx, or another run | record what it has signed |
+| `desktop-nightly-promotion.yaml` | vhpx | upload, offer and confirm |
+| `desktop-nightly-withdraw.yaml` | vhpx, or another run | withdraw and stop |
 
 The clock of the daily run uses the same account as a person. So `clock` is only
 what the run says about itself. It can forbid a hotfix and allows nothing.
@@ -29,7 +29,13 @@ what the run says about itself. It can forbid a hotfix and allows nothing.
 | `POST /ask/VERSION` | says whether the build may be offered now. Writes nothing |
 | `POST /files/VERSION/zip` or `dmg`, `PUT …/PART`, `POST …/complete` | creates `fixed/VERSION/…` from parts of 32 MiB |
 | `POST /offer/VERSION` | reads both stored files again and offers them |
+| `POST /confirm/VERSION` | says that an installed app has updated itself, so the offer stays |
 | `POST /withdraw/VERSION` | ends the offer, or blocks a version that was never offered |
+| `POST /stop` | ends publishing until a person lifts it by hand |
+| `GET /copy` | gives the whole state, for a copy outside the bucket. Writes nothing |
+
+Every five minutes its timer withdraws an offer that nobody has confirmed for three
+hours. It needs no run of GitHub.
 
 It has no delete, no list and no free name. It builds the lists, the history and the
 time itself from the record. A caller names the version, the run that signed it
@@ -38,18 +44,29 @@ and, for a hotfix, the whole commit.
 - **Only signed files.** Size and SHA-256 have to be those of the record, at the
   start, when the parts are joined and before the offer. The record belongs to
   one run and never changes.
+- **Only tools that were read.** `approved.mjs` has the checksums of the signing
+  workflow and of every script it runs. The gateway compares them with the commit that
+  GitHub's token named, when a build is recorded and before it is offered. Without
+  that list nothing goes out.
+- **The yes comes first.** What `ask` decides is decided again before a file is taken,
+  before its parts are joined, and before the offer.
 - **Parts.** They are joined below `incoming/RUN/`. Then the file appears under its
   real name in one write, which carries the SHA-256 and replaces nothing.
 - **One object.** All that is offered stands in `current/publication.json`, which is
   replaced only if nobody changed it meanwhile. Without it, nothing is offered or
   withdrawn. Never delete it: it knows every number that people had.
 - **Numbers.** A build is of today or the two days before in Vietnam, and higher
-  than every one before. A day has one offer. A second one needs the whole commit.
+  than every one that was offered or blocked. A day has one offer. A second one needs
+  the whole commit. A commit that was taken back never comes again.
+- **Withdrawn files stay.** Only the offer ends. The files keep their public address.
 - **Repeating.** A repeated request changes nothing, so a lost answer is asked again.
-- **Stopping.** `stop.json` on `main` ends publishing at every step, and an unreadable
+- **Stopping.** `desktop-nightly-withdraw.yaml` with `stop` ends publishing within a
+  minute, also for an offer that runs at this moment. Only `by-hand.mjs … start` lifts
+  it. `stop.json` on `main` ends publishing at every step, and an unreadable
   one does too. Withdrawing always works. GitHub may hand the gateway a text that is
   five minutes old, so the jobs also ask the API of GitHub, right before the upload
-  and right before the offer.
+  and right before the offer. At both moments they also ask whether Canary took the
+  commit back and whether its approval still holds.
 
 ## Places
 
@@ -71,6 +88,14 @@ no lock, or nothing could be withdrawn.
 
 Each step needs the release authority. Do all of it for the test place first.
 `BUCKET` and `PLACE` are of the table above, and `PLACE` is `test` or `nightly`.
+
+0. Read the release tools at the commit that signs, and put what this prints into
+   `approved.mjs`. Every later change of those files needs a reading and a deploy.
+   The test place needs no list.
+
+   ```sh
+   node scripts/desktop-nightly-gateway/approve.mjs nightly COMMIT
+   ```
 
 1. Create the environment `desktop-nightly-publish` for `main` alone, without a
    secret or a reviewer, before a workflow that names it is on `main`.
@@ -105,18 +130,28 @@ Each step needs the release authority. Do all of it for the test place first.
    then with `proof: write`. It sends files as large as the app and tries all that
    the gateway has to refuse.
 
+The Worker for downloads has to know the longer history before `MOST` in
+`publication.mjs` is raised above 50.
+
 ## By hand
 
 `by-hand.mjs` publishes and withdraws through the same rules with a key for the one
 bucket that lasts for hours. It keeps the same history, so the gateway and a person
 can take turns. Without a record it first reads both files as the signing run does,
 which needs macOS. `--github-is-down` counts only while the stop switch is unreadable.
+Say `confirm` after an installed app has updated itself.
+
+Runs that change an offer keep a copy of the state for 90 days as
+`nightly-state-…`. If `current/publication.json` is ever lost, take the newest one:
+`by-hand.mjs nightly restore COPY`. It replaces nothing and leaves publishing stopped.
+Withdraw by hand what was taken back after that copy, also by the timer, and block what
+was offered after it. Then say `start`.
 
 ## The way back
 
 `desktop-nightly-withdraw.yaml` takes one version back. To end the access:
 
-- **No new offers:** `stop` in `stop.json`, or disable `desktop-nightly-promotion.yaml`
+- **No new offers:** `stop` in the workflow, `stop` in `stop.json`, or disable `desktop-nightly-promotion.yaml`
   and cancel its runs. Withdrawing goes on.
 - **No writing at all:** delete the Worker. Downloads go on.
 

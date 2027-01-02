@@ -2,7 +2,7 @@
 // request, the stop switch as main has it now, and files sent in parts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { open, stat } from 'node:fs/promises';
+import { open, stat, writeFile } from 'node:fs/promises';
 
 const API = 'https://api.github.com/repos/tutur3u/platform/contents/';
 const TRIES = 3;
@@ -64,12 +64,14 @@ export const switchFrom =
 
 /**
  * Asks again only if the answer got lost or the gateway was not ready. What the
- * gateway refuses stays refused. Errors name the step, never an address.
+ * gateway refuses stays refused. `again` is asked before every new try and may end
+ * it. Errors name the step, never an address.
  */
 export const connect =
   ({ origin, token, send = fetch, wait = 2000 }) =>
-  async (step, method, path, { headers, body } = {}) => {
+  async (step, method, path, { headers, body, again } = {}) => {
     for (let attempt = 1; ; attempt++) {
+      if (attempt > 1) await again?.();
       let response;
       try {
         response = await send(origin + path, {
@@ -96,6 +98,20 @@ export const json = (value) => ({
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(value),
 });
+
+/** Every step about a file says for which offer it is, so a no comes before it. */
+export const callFor =
+  (call, { signing_run, hotfix, clock }) =>
+  (step, method, path, { headers, body } = {}) =>
+    call(step, method, path, {
+      headers: {
+        ...headers,
+        'x-signing-run': signing_run,
+        'x-clock': String(clock),
+        ...(hotfix && { 'x-hotfix': hotfix }),
+      },
+      body,
+    });
 
 /** Sends the parts and returns what joins them. */
 export async function sendParts(call, place, begun, size, read) {
@@ -183,4 +199,18 @@ export async function readList(address, send = fetch) {
   });
   assert.equal(response.status, 200, 'A published list is not there');
   return response.json();
+}
+
+/**
+ * Saves the state outside the bucket, for the day it is lost. It must not make a
+ * withdrawal look as if it had failed, so an error is only said.
+ */
+export async function keepCopy(call, { COPY }) {
+  if (!COPY) return;
+  try {
+    const { copy } = await call('copy', 'GET', '/copy');
+    await writeFile(COPY, `${JSON.stringify(copy)}\n`);
+  } catch (error) {
+    console.error(`no copy of the state: ${error.message}`);
+  }
 }

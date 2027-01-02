@@ -6,9 +6,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { WORKER, state, withdraw } from './client.mjs';
+import { confirmOffer, WORKER, state, withdraw } from './client.mjs';
 import {
   audienceOf,
+  callFor,
   connect,
   json,
   sendParts,
@@ -91,22 +92,23 @@ export async function write(
   const { version } = made;
   const place = (kind, of = version) => `/files/${of}/${kind}`;
   const wanted = { signing_run: run, clock: false };
+  const carry = callFor(call, { ...wanted, hotfix: made.source });
   const keep = (value) =>
     call('record', 'POST', `/record/${value.version}`, json(value));
   const begin = (kind, file = made[kind]) =>
-    call('start', 'POST', place(kind), json(file));
+    carry('start', 'POST', place(kind), json(file));
   const offer = (of = version, how = wanted) =>
     call('offer', 'POST', `/offer/${of}`, json(how));
   const send = (kind, begun, read) =>
     sendParts(
-      call,
+      carry,
       place(kind),
       begun,
       files[kind].length,
       read ?? (async (at, length) => files[kind].subarray(at, at + length))
     );
   const end = (kind, parts) =>
-    call('complete', 'POST', `${place(kind)}/complete`, json(parts));
+    carry('complete', 'POST', `${place(kind)}/complete`, json(parts));
   /** Nothing stands where people would get it from. */
   const isAbsent = async (kind) => {
     const begun = await begin(kind);
@@ -129,7 +131,7 @@ export async function write(
   // A part whose bytes are not what its checksum says.
   await refuses(
     'checksum',
-    call('part', 'PUT', `${place('zip')}/1`, {
+    carry('part', 'PUT', `${place('zip')}/1`, {
       headers: {
         'x-upload': begun.upload,
         'x-part-sha256': sha256('another part'),
@@ -163,6 +165,8 @@ export async function write(
     'hotfix',
     offer(version, { ...wanted, hotfix: 'a'.repeat(40) })
   );
+  await keep(recordFor(second));
+  const late = { ...wanted, hotfix: recordFor(second).source };
   // Another proof may have offered one today already.
   const how = { ...wanted, hotfix: made.source };
   const [one, two] = await Promise.allSettled([
@@ -174,11 +178,13 @@ export async function write(
   assert.equal((await offer(version, how)).repeated, true);
   assert.equal((await state(call)).latest.version, version);
   log('offered once');
+  await refuses('unproven', offer(`1.1.${second}`, late));
+  await confirmOffer(call, version);
 
-  await keep(recordFor(second));
   await refuses('already-today', offer(`1.1.${second}`));
   await withdraw(call, version);
   assert.equal((await withdraw(call, version)).repeated, true);
+  await refuses('withdrawn', begin('zip'));
   await refuses('withdrawn', offer(version, how));
   const after = await state(call);
   assert.equal(after.latest, null);

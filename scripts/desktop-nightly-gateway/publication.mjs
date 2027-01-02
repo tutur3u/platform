@@ -33,6 +33,8 @@ const DAY = 86_400_000;
 /** A Nightly may wait this many days for its checks before it is offered. */
 const WAIT = 2;
 const ID = /^[a-z0-9-]+$/u;
+/** An offer that no installed app could update to in this time is withdrawn. */
+export const PROOF = 3 * 3_600_000;
 
 const vietnamDay = (time) =>
   new Date(time + 7 * 3_600_000).toISOString().slice(2, 10).replaceAll('-', '');
@@ -106,7 +108,8 @@ export const assertDay = (version, now) =>
  * Keeps what the signing run has made. No file is taken without it, and nothing
  * can change it: a second signing of a number is refused.
  */
-export async function record({ bucket, now, run, tools }, version, made) {
+export async function record(context, version, made) {
+  const { bucket, now, run, tools, assertTools } = context;
   assertDay(version, now());
   need(made.app === APP, 409, 'channel');
   need(
@@ -121,6 +124,7 @@ export async function record({ bucket, now, run, tools }, version, made) {
     400,
     'record'
   );
+  await assertTools({ tools });
   const only = ({ size, sha256 }) => ({ size, sha256 });
   const text = JSON.stringify({
     schema: 1,
@@ -222,7 +226,7 @@ async function keepReceipt(bucket, { latest, receipt }) {
  * a caller about itself proves nothing.
  */
 async function decide(
-  { bucket, now },
+  { bucket, now, assertTools },
   version,
   { signing_run, hotfix, clock }
 ) {
@@ -233,6 +237,7 @@ async function decide(
   need(signing_run === signed.run, 409, 'other-run');
   need(hotfix === undefined || hotfix === signed.source, 409, 'hotfix');
   const { state, onlyIf } = await snapshot(bucket);
+  need(!state.stopped, 423, 'stopped');
   const { releases, blocked } = state.history;
   const known = releases.find((entry) => entry.version === version);
   need(!known?.withdrawn && !blocked.includes(version), 409, 'withdrawn');
@@ -246,7 +251,20 @@ async function decide(
     );
     return { signed, state, onlyIf, known };
   }
-  need(!releases[0] || signed.build > releases[0].build, 409, 'overtaken');
+  const used = [...releases.map(({ build }) => build), ...blocked.map(buildOf)];
+  need(
+    used.every((build) => signed.build > build),
+    409,
+    'overtaken'
+  );
+  // What was taken back does not come again under a higher number.
+  need(
+    !releases.some(
+      ({ source, withdrawn }) => withdrawn && source === signed.source
+    ),
+    409,
+    'taken-back'
+  );
   need(releases.length < MOST, 409, 'history-full');
   const today = vietnamDay(now());
   need(
@@ -258,13 +276,17 @@ async function decide(
     409,
     'already-today'
   );
+  // The one before has to be shown to work, or go back, before a next one.
+  need(!state.unproven, 409, 'unproven');
+  await assertTools(signed);
   return { signed, state, onlyIf };
 }
 
 /** Writes nothing. The job that opens the files waits for this answer. */
 export async function ask(context, version, wanted) {
-  const { known } = await decide(context, version, wanted);
-  return { fine: version, repeated: Boolean(known) };
+  const { known, signed } = await decide(context, version, wanted);
+  const { source, zip, dmg } = signed;
+  return { fine: version, repeated: Boolean(known), source, zip, dmg };
 }
 
 /** Offers a recorded build whose files are stored, once. */
@@ -296,6 +318,10 @@ export async function offer(context, version, wanted) {
     latest,
     feed,
     receipt: { signed: signed.run, published: run },
+    unproven: {
+      ...{ version, run },
+      until: new Date(Date.parse(published) + PROOF).toISOString(),
+    },
     history: { ...state.history, releases: [entry, ...releases] },
   };
   need(await write(bucket, onlyIf, next), 412, 'changed-meanwhile');
@@ -304,19 +330,83 @@ export async function offer(context, version, wanted) {
   return { published, repeated: false };
 }
 
-/**
- * Ends the offer. The files and installed copies stay, and the next Nightly is a
- * higher one. A version that was never offered is blocked from then on.
- */
-export async function withdraw(bucket, version) {
+/** Changes the one object, and looks again if somebody was faster. */
+async function change(bucket, edit) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const { state, onlyIf } = await snapshot(bucket);
+    const isNew = edit(state);
+    if (!isNew || (await write(bucket, onlyIf, state))) return !isNew;
+  }
+  need(false, 412, 'changed-meanwhile');
+}
+
+/** An installed app has updated itself to it. Only the workflow that offers says so. */
+export async function confirm({ bucket }, version) {
+  const repeated = await change(bucket, (state) => {
+    need(state.latest?.version === version, 409, 'not-offered');
+    if (!state.unproven) return false;
+    delete state.unproven;
+    return true;
+  });
+  return { confirmed: version, repeated };
+}
+
+/**
+ * Ends publishing in the same object as the offers, so an offer that runs at this
+ * moment fails as well. Only `resume` of by-hand.mjs lifts it.
+ */
+export async function stop({ bucket, run, now }) {
+  const repeated = await change(bucket, (state) => {
+    if (state.stopped) return false;
+    state.stopped = { at: new Date(now()).toISOString(), run };
+    return true;
+  });
+  return { stopped: true, repeated };
+}
+export async function resume(bucket) {
+  const repeated = await change(bucket, (state) => {
+    const wasStopped = Boolean(state.stopped);
+    delete state.stopped;
+    return wasStopped;
+  });
+  return { stopped: false, repeated };
+}
+
+/** The timer of the Worker. It needs no run of GitHub that may have died. */
+export async function endUnproven({ bucket, now }) {
+  if (!(await bucket.head(PUBLICATION_KEY))) return { withdrawn: null };
+  const { unproven } = await stateOf(bucket);
+  if (!unproven || now() < Date.parse(unproven.until))
+    return { withdrawn: null };
+  return withdraw(bucket, unproven.version, now, (state) =>
+    Boolean(state.unproven)
+  );
+}
+
+/**
+ * Ends the offer. The files and installed copies stay, and the next Nightly is a
+ * higher one. A version that was never offered is blocked from then on, but not
+ * one of a later day, which would end every offer before it.
+ */
+export async function withdraw(
+  bucket,
+  version,
+  now = Date.now,
+  isWanted = () => true
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { state, onlyIf } = await snapshot(bucket);
+    if (!isWanted(state)) return { withdrawn: null };
     const { releases, blocked } = state.history;
     const entry = releases.find((it) => it.version === version);
     if (entry?.withdrawn || blocked.includes(version))
       return { withdrawn: version, repeated: true };
     if (entry) entry.withdrawn = true;
-    else blocked.push(version);
+    else {
+      need(version.slice(4, 10) <= vietnamDay(now()), 403, 'day');
+      blocked.push(version);
+    }
+    if (state.unproven?.version === version) delete state.unproven;
     const ended = { latest: state.latest, receipt: state.receipt };
     const isOffered = state.latest?.version === version;
     if (isOffered) {
@@ -330,6 +420,21 @@ export async function withdraw(bucket, version) {
     return { withdrawn: version, repeated: false };
   }
   need(false, 412, 'changed-meanwhile');
+}
+
+/** The whole object, for a copy outside the bucket. It has nothing secret. */
+export const copyOf = async ({ bucket }) => ({ copy: await stateOf(bucket) });
+
+/**
+ * Brings back a lost object from such a copy, and replaces none. What happened after
+ * the copy is missing in it. So nothing is offered until a person has looked.
+ */
+export async function restore({ bucket, run, now }, copy) {
+  const state = decode(JSON.stringify(copy));
+  state.stopped = { at: new Date(now()).toISOString(), run };
+  const ifNone = new Headers({ 'If-None-Match': '*' });
+  need(await write(bucket, ifNone, state), 409, 'still-there');
+  return { restored: true, stopped: true };
 }
 
 /** What is offered by the older way, in two lists, or null. */

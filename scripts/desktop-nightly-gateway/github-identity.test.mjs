@@ -94,6 +94,8 @@ test('GitHub claims are accepted only after verifying a real signature', async (
   // The daily run starts a withdrawal with a token of GitHub.
   const byGitHub = { actor_id: '41898282' };
   assert.equal(await actionOf({ ...withdrawal, ...byGitHub }), 'withdraw');
+  // So does the schedule with a signing run, which looks at that itself.
+  assert.equal(await actionOf({ ...signing, ...byGitHub }), 'record');
   assert.equal(downloads, 1);
   for (const claims of [
     { run_attempt: '2' },
@@ -118,7 +120,7 @@ test('GitHub claims are accepted only after verifying a real signature', async (
     { actor_id: '10' },
     { event_name: 'schedule' },
     byGitHub,
-    { ...signing, ...byGitHub },
+    { ...signing, actor_id: '10' },
     { ...signing, event_name: 'schedule' },
     { ...withdrawal, actor_id: '10' },
     { ...withdrawal, event_name: 'schedule' },

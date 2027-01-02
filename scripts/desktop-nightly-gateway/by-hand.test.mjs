@@ -10,7 +10,7 @@ import {
   source,
 } from './gateway.fixture.mjs';
 import { handBucket } from './hand-bucket.mjs';
-import { withdraw } from './publication.mjs';
+import { confirm, withdraw } from './publication.mjs';
 
 const first = signedBuild('27020201');
 const next = signedBuild('27020301');
@@ -62,6 +62,7 @@ test('the gateway and a person take turns on one history', async () => {
   world.now += DAY;
   assert.match((await byHand(world, next)).at(-1), /^offered 1\.1\.27020301/u);
   assert.equal((await world.state()).latest.version, next.version);
+  await confirm({ bucket: handBucket(s3(world)) }, next.version);
   world.now += DAY;
   await world.release(third);
   const { releases } = world.publication().history;

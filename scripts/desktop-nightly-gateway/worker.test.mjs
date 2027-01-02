@@ -11,7 +11,7 @@ import {
   signedBuild,
   source,
 } from './gateway.fixture.mjs';
-import { json, sendParts } from './connect.mjs';
+import { callFor, json, sendParts } from './connect.mjs';
 import { importOnce } from './publication.mjs';
 
 const first = signedBuild('27020201');
@@ -59,23 +59,19 @@ test('only a file of the signing run is taken', async () => {
   const other = { ...first, files: { ...first.files, zip: second.files.zip } };
   await assert.rejects(world.publish(other), /start: other-than-signed/u);
   // The right sum is announced, and other bytes of the same size are sent.
+  const call = callFor(world.call, { signing_run: '10', clock: false });
   const begin = () =>
-    world.call(
-      'start',
-      'POST',
-      `/files/${first.version}/zip`,
-      json(first.made.zip)
-    );
+    call('start', 'POST', `/files/${first.version}/zip`, json(first.made.zip));
   const send = async (read) => {
     const begun = await begin();
     const parts = await sendParts(
-      world.call,
+      call,
       `/files/${first.version}/zip`,
       begun,
       first.made.zip.size,
       read
     );
-    return world.call(
+    return call(
       'complete',
       'POST',
       `/files/${first.version}/zip/complete`,
@@ -142,16 +138,17 @@ test('an offer belongs to the run that signed it', async () => {
   await world.record(first);
   await assert.rejects(
     world.publish(first, { signing_run: '11' }),
-    /offer: other-run/u
+    /start: other-run/u
   );
   await assert.rejects(
     world.askFor(first, { signing_run: '11' }),
     /other-run/u
   );
   assert.equal((await world.state()).latest, null);
+  const { source: commit, zip, dmg } = first.made;
   assert.deepEqual(await world.askFor(first), {
-    fine: first.version,
-    repeated: false,
+    ...{ fine: first.version, repeated: false },
+    ...{ source: commit, zip, dmg },
   });
   assert.equal(world.writes.filter((key) => key === CURRENT).length, 1);
 });
@@ -163,6 +160,7 @@ test('a lost answer ends in one offer and the same files', async () => {
     '/zip/complete',
     '/dmg/complete',
     '/offer/',
+    '/confirm/',
   ]) {
     const world = await setup();
     const { send } = world;
@@ -180,8 +178,8 @@ test('a lost answer ends in one offer and the same files', async () => {
     assert.ok(isLost, lost);
     assert.deepEqual(world.fixed(), [DMG, ZIP].sort());
     assert.equal(world.publication().history.releases.length, 1);
-    // The import and one offer.
-    assert.equal(world.writes.filter((key) => key === CURRENT).length, 2, lost);
+    // The import, one offer and that it works.
+    assert.equal(world.writes.filter((key) => key === CURRENT).length, 3, lost);
   }
 });
 
@@ -355,7 +353,7 @@ test('a withdrawn version never comes back', async () => {
   await world.record(second);
   await assert.rejects(world.askFor(second), /withdrawn/u);
   // The repair of the same day.
-  const third = signedBuild('27020203');
+  const third = signedBuild('27020203', { source: 'b'.repeat(40) });
   await world.release(third);
   const history = await (await world.shown('history.json')).json();
   assert.deepEqual(
@@ -387,7 +385,7 @@ test('a withdrawal wins against an offer that runs beside it', async () => {
 test('without the whole history nothing is offered or withdrawn', async () => {
   const world = await setup({ imported: false });
   await world.record(first);
-  await assert.rejects(world.publish(first), /offer: import-first/u);
+  await assert.rejects(world.publish(first), /start: import-first/u);
   await assert.rejects(world.withdraw(first.version), /import-first/u);
   await assert.rejects(world.state(), /import-first/u);
 

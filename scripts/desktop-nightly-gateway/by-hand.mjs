@@ -1,12 +1,16 @@
 // Usage: by-hand.mjs nightly|test state
 //        by-hand.mjs nightly|test import FILE
 //        by-hand.mjs nightly|test publish FOLDER VERSION COMMIT [--github-is-down]
-//        by-hand.mjs nightly|test withdraw VERSION
+//        by-hand.mjs nightly|test confirm VERSION | withdraw VERSION
+//        by-hand.mjs nightly|test stop | start | restore COPY
 // For the release authority, if the gateway or GitHub can't do it. It needs
 // CLOUDFLARE_ACCOUNT_ID, and as JSON on standard input a key for this one bucket
 // that lasts for hours. It goes through the same rules as the gateway, and reads
 // both files as the signing run did, if that run has recorded none. FOLDER holds
-// Nightly.zip and Nightly.dmg, and publishing needs macOS.
+// Nightly.zip and Nightly.dmg, and publishing needs macOS. Say `confirm` once an
+// installed app has updated itself, or the gateway withdraws the version after three
+// hours. `start` lifts the stop that the gateway itself can only set. `restore` brings
+// back a lost state from a copy that a run has kept, and leaves publishing stopped.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -22,13 +26,17 @@ import { digestInNode, handBucket, putFile } from './hand-bucket.mjs';
 import {
   ask,
   buildOf,
+  confirm as confirmOffer,
   fileOf,
   importOnce,
   isVersion,
   offer,
   record,
+  restore,
+  resume,
   signedOf,
   stateOf,
+  stop,
   withdraw,
 } from './publication.mjs';
 import { appIn, recordOf } from './record.mjs';
@@ -85,6 +93,8 @@ export async function publishByHand(
   const context = {
     ...{ bucket, stopped, now },
     digestOf: digestInNode,
+    // A person reads the signed files themselves, and answers for the tools.
+    assertTools: async () => {},
     run: RUN,
     tools: RUN,
   };
@@ -115,7 +125,11 @@ export async function publishByHand(
 }
 
 async function main([place, step, ...given], env) {
-  const sizes = { state: 0, import: 1, publish: 3, withdraw: 1 };
+  const sizes = {
+    ...{ state: 0, import: 1, publish: 3 },
+    ...{ confirm: 1, withdraw: 1, stop: 0, start: 0, restore: 1 },
+  };
+  const context = { run: RUN, now: Date.now };
   const isDown = given.at(-1) === '--github-is-down' && step === 'publish';
   if (isDown) given.pop();
   if (!Object.hasOwn(BUCKETS, place ?? '') || sizes[step] !== given.length)
@@ -128,8 +142,17 @@ async function main([place, step, ...given], env) {
     })
   );
   if (step === 'state') {
-    const { latest, history } = await stateOf(bucket);
-    console.log(JSON.stringify({ latest, history }, null, 2));
+    const { feed: _, ...all } = await stateOf(bucket);
+    console.log(JSON.stringify(all, null, 2));
+  } else if (step === 'stop') {
+    console.log(await stop({ bucket, ...context }));
+  } else if (step === 'start') {
+    console.log(await resume(bucket));
+  } else if (step === 'confirm') {
+    console.log(await confirmOffer({ bucket, ...context }, given[0]));
+  } else if (step === 'restore') {
+    const copy = JSON.parse(await readFile(given[0], 'utf8'));
+    console.log(await restore({ bucket, ...context }, copy));
   } else if (step === 'import') {
     const before = JSON.parse(await readFile(given[0], 'utf8'));
     console.log(await importOnce(bucket, before));

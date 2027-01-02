@@ -2,17 +2,23 @@
 // repository. Nobody has a key: GitHub signs who calls, github-identity.mjs reads
 // it, and this Worker alone writes to the bucket. README.md has the whole list of
 // what it can do. It builds the lists itself, so a caller names only a version.
+// Its timer withdraws an offer that nobody has confirmed.
+import { APPROVED } from './approved.mjs';
 import { identityFor } from './github-identity.mjs';
 import { complete, PART, part, start } from './parts.mjs';
 import {
   ask,
   assertDay,
+  confirm,
+  copyOf,
+  endUnproven,
   fileOf,
   isVersion,
   offer,
   record,
   signedOf,
   stateOf,
+  stop,
   withdraw,
 } from './publication.mjs';
 import {
@@ -21,7 +27,9 @@ import {
   need,
   readJson,
   stopSwitch,
+  wantedIn,
 } from './requests.mjs';
+import { toolsCheck } from './tools.mjs';
 
 const STOP = 'scripts/desktop-nightly-release/stop.json';
 /** The accounts vhpx and, for a run that another run has started, GitHub's own. */
@@ -30,7 +38,9 @@ const GITHUB = '41898282';
 
 /** One workflow, one thing. A timer of GitHub starts none of them. */
 export const WORKFLOWS = {
-  'desktop-preview-release.yaml': { action: 'record', actors: [VHPX] },
+  // The schedule starts the signing as GitHub. Whether such a start is valid is for
+  // the signing run itself to decide, and approved.mjs holds the checksum of that.
+  'desktop-preview-release.yaml': { action: 'record', actors: [VHPX, GITHUB] },
   'desktop-nightly-promotion.yaml': { action: 'publish', actors: [VHPX] },
   // Also started by the daily run itself, when a check after the offer is red.
   'desktop-nightly-withdraw.yaml': {
@@ -56,8 +66,11 @@ const ROUTES = [
   ['POST', new RegExp(`^${FILE}/complete$`, 'u'), 'publish', 'complete'],
   ['POST', /^\/ask\/(?<version>[\d.]+)$/u, 'publish', 'ask'],
   ['POST', /^\/offer\/(?<version>[\d.]+)$/u, 'publish', 'offer'],
+  ['POST', /^\/confirm\/(?<version>[\d.]+)$/u, 'publish', 'confirm'],
+  ['POST', /^\/stop$/u, 'withdraw', 'stop'],
   ['POST', /^\/withdraw\/(?<version>[\d.]+)$/u, 'withdraw', 'withdraw'],
   ['GET', /^\/state$/u, null, 'state'],
+  ['GET', /^\/copy$/u, null, 'copy'],
 ];
 
 /** The bucket and everything that is not in this folder come from outside. */
@@ -70,6 +83,7 @@ export function gateway({
     workflows: WORKFLOWS,
   }),
   stopped = stopSwitch(STOP),
+  assertTools = toolsCheck(APPROVED),
   digestOf = digestStream,
   partSize = PART,
   now = Date.now,
@@ -92,17 +106,24 @@ export function gateway({
       ...{ bucket, stopped, now, digestOf, partSize },
       run: identity.run,
       tools: identity.tools,
+      // A proof signs nothing, so there are no tools to compare.
+      assertTools: isTest ? async () => {} : assertTools,
     };
-    if (operation === 'withdraw') return withdraw(bucket, version);
+    if (operation === 'withdraw') return withdraw(bucket, version, now);
+    if (operation === 'stop') return stop(context);
+    // Also while publishing is stopped: it only says that the offer works.
+    if (operation === 'confirm') return confirm(context, version);
+    if (operation === 'copy') return copyOf(context);
     if (operation === 'state') {
-      const { latest, history } = await stateOf(bucket);
+      const { latest, history, unproven, ...state } = await stateOf(bucket);
       return {
         action: identity.action,
         place,
         claims: identity.claims,
-        stopped: await stopped(),
+        stopped: Boolean(state.stopped) || (await stopped()),
         latest,
         history,
+        unproven: unproven ?? null,
       };
     }
     if (operation === 'record')
@@ -123,6 +144,8 @@ export function gateway({
         await readJson(request, ['signing_run', 'hotfix', 'clock'])
       );
     const file = fileOf(await signedOf(bucket, version), kind);
+    // A file is public as soon as it is complete, so the same question comes first.
+    if (operation !== 'part') await ask(context, version, wantedIn(request));
     if (operation === 'start') return start(context, file, request);
     if (operation === 'part') return part(context, file, number, request);
     return complete(context, file, request);
@@ -136,6 +159,17 @@ export function gateway({
       run,
       log,
     }),
+    async scheduled() {
+      const { withdrawn } = await endUnproven({ bucket, now });
+      if (withdrawn)
+        log(
+          JSON.stringify({
+            event: 'nightly-publication',
+            operation: 'unproven',
+            version: withdrawn,
+          })
+        );
+    },
   };
 }
 
@@ -152,5 +186,10 @@ export default {
     return gateway({ bucket: env[PLACES[place].binding], place }).fetch(
       request
     );
+  },
+  async scheduled(_, env) {
+    const place = placeOf(env);
+    if (place)
+      await gateway({ bucket: env[PLACES[place].binding], place }).scheduled();
   },
 };

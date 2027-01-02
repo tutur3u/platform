@@ -7,7 +7,16 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import publicWorker from '../lumen-packs/nightly.worker.mjs';
 import { memoryBucket, sha256 } from './bucket.fixture.mjs';
-import { ask, publish, record, SIGNED, state, withdraw } from './client.mjs';
+import {
+  ask,
+  confirmOffer,
+  publish,
+  record,
+  SIGNED,
+  state,
+  stop,
+  withdraw,
+} from './client.mjs';
 import { connect } from './connect.mjs';
 import { APP, importOnce } from './publication.mjs';
 import { gateway } from './worker.mjs';
@@ -57,6 +66,8 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
     action: 'publish',
     run: '20',
     logs: [],
+    /** What the gateway says about the tools of a signing run. */
+    tools: async () => {},
   };
   if (imported) await importOnce(memory.bucket, { releases: [], blocked: [] });
   const worker = gateway({
@@ -68,6 +79,7 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
       return world.stop;
     },
     partSize: 8,
+    assertTools: (signed) => world.tools(signed),
     digestOf: async (stream) => sha256(await buffer(stream)),
     log: (line) => world.logs.push(line),
     async identify(authorization) {
@@ -94,7 +106,12 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
     world.send(ORIGIN + path, {
       method,
       body: body && !Buffer.isBuffer(body) ? JSON.stringify(body) : body,
-      headers: { authorization: 'Bearer token', ...headers },
+      headers: {
+        authorization: 'Bearer token',
+        'x-signing-run': '10',
+        'x-clock': 'false',
+        ...headers,
+      },
     });
   /** What people and installed apps get from the Worker for downloads. */
   world.shown = (path) =>
@@ -134,10 +151,17 @@ export async function setup({ place = 'nightly', imported = true } = {}) {
     );
   world.askFor = ({ version }, wanted = {}) =>
     ask(world.call, version, { signing_run: '10', clock: false, ...wanted });
+  world.confirm = ({ version }) => confirmOffer(world.call, version);
+  /** All that a good run does, until an installed app has updated itself. */
   world.release = async (build, wanted) => {
     await world.record(build);
-    return world.publish(build, wanted);
+    const done = await world.publish(build, wanted);
+    await world.confirm(build);
+    return done;
   };
+  world.endAll = () => world.as('withdraw', () => stop(world.call));
+  /** What the timer of the Worker does. */
+  world.timer = () => worker.scheduled();
   world.withdraw = (version) =>
     world.as('withdraw', () => withdraw(world.call, version));
   world.state = () => state(world.call);

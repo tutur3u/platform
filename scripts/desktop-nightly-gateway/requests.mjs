@@ -38,6 +38,16 @@ export const hex = (buffer) =>
     byte.toString(16).padStart(2, '0')
   ).join('');
 
+/** What `ask` and `offer` have in their body, for the steps that carry a file. */
+export function wantedIn({ headers }) {
+  const clock = { true: true, false: false }[headers.get('X-Clock')];
+  const hotfix = headers.get('X-Hotfix') ?? undefined;
+  return { signing_run: headers.get('X-Signing-Run') ?? '', hotfix, clock };
+}
+
+export const digestOfText = async (text) =>
+  hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+
 export async function readBody(request, limit) {
   const length = Number(request.headers.get('Content-Length'));
   need(
@@ -90,13 +100,15 @@ export async function digestStream(stream) {
  * five minutes old, so the job that publishes also asks the API of GitHub, which
  * needs a token.
  */
-export async function readPublic(address, request = fetch) {
+export const readPublic = async (address, request) =>
+  JSON.parse(await readText(address, request));
+export async function readText(address, request = fetch) {
   const response = await request(address, {
     redirect: 'manual',
     signal: AbortSignal.timeout(5000),
   });
   if (response.status !== 200) throw new Error('A public file is unreadable');
-  return JSON.parse(await response.text());
+  return response.text();
 }
 export const MAIN = 'https://raw.githubusercontent.com/tutur3u/platform/main/';
 export const stopSwitch =
@@ -148,6 +160,7 @@ export const answerWith =
     const route = routeIn(routes, request, isVersion);
     let status = 200;
     let result;
+    let failed;
     try {
       need(route, 403, 'route');
       result = await run(request, route);
@@ -156,6 +169,7 @@ export const answerWith =
       const refused = error instanceof Refusal;
       status = refused ? error.status : 503;
       result = { refused: refused ? error.message : 'unavailable' };
+      if (!refused) failed = /^\w{1,40}$/u.exec(error?.name)?.[0];
     }
     log(
       JSON.stringify({
@@ -165,6 +179,7 @@ export const answerWith =
         version: route?.version,
         status,
         refused: result.refused,
+        failed,
       })
     );
     return Response.json(result, {

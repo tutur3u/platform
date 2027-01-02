@@ -16,6 +16,8 @@ const MODULES = [
   'desktop-nightly-gateway/parts.mjs',
   'desktop-nightly-gateway/publication.mjs',
   'desktop-nightly-gateway/requests.mjs',
+  'desktop-nightly-gateway/tools.mjs',
+  'desktop-nightly-gateway/approved.mjs',
   'lumen-packs/publication-state.mjs',
 ];
 
@@ -44,6 +46,8 @@ export function settingsOf(place, { places, buckets, modules } = NIGHTLY) {
     },
     // Reading both files of up to 300 MB once takes seconds.
     limits: { cpuMs: 30_000 },
+    // One small read each time. It withdraws what nobody has confirmed.
+    triggers: [{ type: 'scheduled', schedule: '*/5 * * * *' }],
     env: { [binding]: { type: 'r2', name: buckets[place] } },
     manifest: {
       type: 'complete',

@@ -160,12 +160,13 @@ test('anything but a green update takes an offer back', () => {
   const states = ['success', 'failure', 'cancelled', 'skipped'];
   for (const publish of states)
     for (const update of states)
-      assert.equal(
-        takesBack({ publish, update }),
-        publish !== 'skipped' &&
-          !(publish === 'success' && update === 'success'),
-        `${publish}, ${update}`
-      );
+      for (const confirm of states)
+        assert.equal(
+          takesBack({ publish, update, confirm }),
+          publish !== 'skipped' &&
+            [publish, update, confirm].some((one) => one !== 'success'),
+          `${publish}, ${update}, ${confirm}`
+        );
   assert.equal(takesBack({ files: 'failure', publish: 'skipped' }), false);
 });
 
@@ -174,13 +175,14 @@ test('nothing is offered before every check is green', () => {
   assert.match(jobOf(daily, 'open'), /needs: \[files, ask\]\n/u);
   assert.match(
     jobOf(daily, 'publish'),
-    /name: Offer it\n {4}needs: \[files, chat, share, open\]\n/u
+    /name: Offer it\n {4}needs: \[files, chat, share, ask, open\]\n/u
   );
   assert.match(jobOf(daily, 'update'), /needs: \[files, publish\]\n/u);
+  assert.match(jobOf(daily, 'confirm'), /needs: \[files, update\]\n/u);
   for (const id of ['files', 'room', 'chat', 'share', 'update'])
     assert.doesNotMatch(jobOf(daily, id), /^ {4}if:/mu);
   // A second try of GitHub would skip the checks, so it does nothing here.
-  for (const id of ['ask', 'open', 'publish'])
+  for (const id of ['ask', 'open', 'publish', 'confirm'])
     assert.deepEqual(jobOf(daily, id).match(/^ {4}if: .+$/gmu), [
       '    if: github.run_attempt == 1',
     ]);
@@ -212,15 +214,23 @@ test('the daily run is started by one person on main and holds no key itself', (
     daily.match(/DESKTOP_DOWNLOADS_WRITER/gu).length,
     daily.match(/\$\{\{ secrets\.DESKTOP_DOWNLOADS_WRITER == '' \}\}/gu).length
   );
-  // One job may start a workflow, and it is the one that takes back. Two may
-  // sign in at the publication service, and neither of them has a key.
+  // One job may start a workflow, and it is the one that takes back. Another one
+  // deletes the opened files of this run. Three may
+  // sign in at the publication service, and none of them has a key.
   assert.deepEqual(daily.match(/[\w-]+: write\b/gu).sort(), [
+    'actions: write',
     'actions: write',
     'id-token: write',
     'id-token: write',
+    'id-token: write',
   ]);
-  assert.match(jobOf(daily, 'withdraw'), /actions: write/u);
-  for (const id of ['ask', 'publish']) {
+  for (const id of ['forget', 'withdraw'])
+    assert.match(jobOf(daily, id), /actions: write/u);
+  assert.match(
+    jobOf(daily, 'forget'),
+    /needs: \[open, publish\]\n {4}if: always\(\)/u
+  );
+  for (const id of ['ask', 'publish', 'confirm']) {
     const job = jobOf(daily, id);
     assert.match(job, /environment: desktop-nightly-publish\n/u);
     assert.match(job, /id-token: write\n/u);
@@ -285,44 +295,76 @@ test('the checks stop while Stable uses their environment', async () => {
   await assert.rejects(assertFree('true', silent), /no answer/u);
 });
 
-test('a withdrawal is asked for until the list offers the version no more', async () => {
+test('taken back means a green withdrawal and a public list that says so', async () => {
   const version = '1.1.27010701';
-  const list = (currentRelease) => Response.json({ currentRelease });
-  const back = async (answers, starts = [204]) => {
+  const title = `Withdraw Tuturuuu (Nightly) ${version}`;
+  const run = (display_title, conclusion = 'success') => ({
+    ...{ display_title, conclusion },
+    status: conclusion ? 'completed' : 'in_progress',
+  });
+  const green = [run(`${title} 77`)];
+  const list = (withdrawn, blocked = []) =>
+    Response.json({ releases: [{ version, withdrawn }], blocked });
+  const back = async (answer, { runs = green, starts = [204] } = {}) => {
     const asked = [];
     const send = async (url, { method, body } = {}) => {
-      if (method !== 'POST') {
+      if (url.includes('/history.json')) {
         asked.push('look');
-        const answer = answers.length > 1 ? answers.shift() : answers[0];
         if (answer instanceof Error) throw answer;
         return answer.clone();
       }
-      assert.ok(url.endsWith(`/workflows/${WITHDRAWAL}/dispatches`));
-      assert.deepEqual(JSON.parse(body), { ref: 'main', inputs: { version } });
+      assert.ok(url.includes(`/workflows/${WITHDRAWAL}/`));
+      if (method !== 'POST') return Response.json({ workflow_runs: runs });
+      assert.deepEqual(JSON.parse(body), {
+        ref: 'main',
+        inputs: { version, asked: '77' },
+      });
       asked.push('start');
       const status = starts.length > 1 ? starts.shift() : starts[0];
       return new Response(null, { status });
     };
     const quiet = { wait: async () => {}, log: () => {} };
-    await takeBack(version, { token: 'none', send, ...quiet }).catch((error) =>
-      asked.push(error.message)
-    );
+    const how = { token: 'none', asked: '77', send, ...quiet };
+    await takeBack(version, how).catch((error) => asked.push(error.message));
     return asked;
   };
-  const gone = new Response(null, { status: 404 });
-  assert.deepEqual(await back([gone]), ['start', 'look']);
-  assert.deepEqual(await back([list('1.1.27010601')]), ['start', 'look']);
-  assert.deepEqual(await back([gone], [500, 204]), ['start', 'start', 'look']);
-  const unclear = [
-    list(version),
+  assert.deepEqual(await back(list(true)), ['start', 'look']);
+  const never = Response.json({ releases: [], blocked: [version] });
+  assert.deepEqual(await back(never), ['start', 'look']);
+  assert.deepEqual(await back(list(true), { starts: [500, 204] }), [
+    ...['start', 'start', 'look'],
+  ]);
+  // No list, another version on top, or a list that says nothing is no proof.
+  for (const answer of [
+    list(),
+    Response.json({ releases: [], blocked: [] }),
+    new Response(null, { status: 404 }),
     new Response(null, { status: 503 }),
     new Response('<html>'),
     Response.json({}),
     new Error('no line'),
-  ];
-  assert.equal((await back([...unclear, gone])).length, 7);
-  for (const answer of unclear)
-    assert.match((await back([answer])).at(-1), /MAY STILL BE OFFERED/u);
-  assert.match((await back([gone], [403])).at(-1), /MAY STILL BE OFFERED/u);
+  ])
+    assert.match((await back(answer)).at(-1), /MAY STILL BE OFFERED/u);
+  // Neither is the list alone: the run has to be this one, and green.
+  for (const runs of [
+    [],
+    [run(`${title} 77`, null)],
+    [run(`${title} 77`, 'failure')],
+    [run(`${title} 76`)],
+    [run(`${title} `)],
+  ])
+    assert.match(
+      (await back(list(true), { runs })).at(-1),
+      /MAY STILL BE OFFERED/u
+    );
+  assert.match(
+    (await back(list(true), { starts: [403] })).at(-1),
+    /MAY STILL BE OFFERED/u
+  );
   await assert.rejects(takeBack('main', { token: 'none' }), /No version/u);
+  // The names that both workflows give their runs are the record.
+  assert.match(
+    workflow(WITHDRAWAL),
+    /^run-name: Withdraw Tuturuuu \(Nightly\) \$\{\{ inputs\.version \}\} \$\{\{ inputs\.asked \}\}$/mu
+  );
 });
