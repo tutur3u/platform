@@ -34,8 +34,9 @@ const reader = createRuntimeReader({
 
 /**
  * Whether a workspace may start or change a paid plan. Closed unless the stored
- * platform rule is `on`, so an unreadable store never takes money. Seats, credit
- * packs, cancellation, renewals and webhooks do not depend on it.
+ * platform rule is `on`. When the store fails, the reader keeps its last good
+ * copy for up to ten minutes and then counts as closed. Seats, credit packs,
+ * cancellation, renewals and webhooks do not depend on it.
  */
 export async function arePlanPurchasesOpen(): Promise<boolean> {
   try {

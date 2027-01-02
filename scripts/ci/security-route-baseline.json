@@ -2764,10 +2764,6 @@
     "digest": "bf7b43a7e2d9ec64b105b417cbf0f9ad7c774764d6b3a82b709e0b2c1a82bc8d"
   },
   {
-    "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/checkouts/route.ts",
-    "digest": "07c667fe556ea82025565e3891f8ecd9069acbe7e201f100683871b002fe2970"
-  },
-  {
     "file": "apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/preview/route.ts",
     "digest": "99e6d91717aac5fb47fbefe92b66bffe02379ca5b9d7a34278ffda1f3d321ac1"
   },
