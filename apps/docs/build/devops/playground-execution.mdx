@@ -146,8 +146,12 @@ class and no staging name. The deploy job runs in the
 permission.
 
 Before you dispatch it, confirm that the digest passed staging qualification. The
-admission gate is durable: it starts paused, and when the domain already
-serves the Worker the job pauses admission before rolling out containers.
+admission gate is durable: it starts paused, and the job pauses admission
+before rolling out containers. If the live Worker does not confirm the pause,
+the job stops and deploys nothing. Set `first_deploy` only while no Worker
+serves the custom domain. After a rollback removed the domain, first confirm
+that admission was paused, because the gate outlives the domain. The job
+refuses that input when `/run` answers 401, which only the Worker does.
 The smoke waits for the custom domain to
 serve the Worker, then requires an unauthenticated `/run` to answer 401 and
 `/qualify` and `/` to answer 404, and pauses admission again through
