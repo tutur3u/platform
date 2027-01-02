@@ -168,6 +168,7 @@
   "public-schema-guard.yaml": ["path-filters"],
   "npm-hourly.yaml": ["always"],
   "npm-source.yaml": ["always"],
+  "queue-workflow-proof.yaml": ["always"],
   "release-ai-package.yaml": ["always"],
   "release-apis-package.yaml": ["always"],
   "release-bot-signoff.yaml": ["always"],

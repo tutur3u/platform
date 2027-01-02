@@ -1,0 +1,66 @@
+name: Queue workflow proof
+
+# Checks a pull request that changes a file which decides about a queue verdict.
+# A green run shows one thing: under the rules in queue-workflow-rules.mjs, the
+# changed definitions of the verdicts are at least as strict as those of main.
+# The rules do not judge the rest. Therefore someone reads the complete list of
+# changes first, and the run is green only for the fingerprint of that list. The
+# definition and the checker come from main. Files of the pull request are read as
+# data and never run.
+run-name: 'Queue workflow proof: #${{ inputs.pull_request }} ${{ inputs.head }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Number of the pull request
+        required: true
+        type: string
+      head:
+        description: Full head commit of the pull request
+        required: true
+        type: string
+      reader:
+        description: Name of the independent reader who said YES
+        required: true
+        type: string
+      reading:
+        description: Fingerprint that the reader confirmed, printed by queue-workflow-proof.mjs
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: queue-workflow-proof-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  proof:
+    name: Check the changed queue files
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the checker of main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          # One download instead of one per file that the checker reads.
+          sparse-checkout: |
+            /scripts/
+            /.github/
+          sparse-checkout-cone-mode: false
+      - name: Compare the pull request with main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD: ${{ inputs.head }}
+          PULL_REQUEST: ${{ inputs.pull_request }}
+          READER: ${{ inputs.reader }}
+          READING: ${{ inputs.reading }}
+        run: node scripts/ci/queue-workflow-proof.mjs
