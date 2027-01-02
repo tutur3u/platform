@@ -286,6 +286,9 @@ jobs:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
         run: node scripts/desktop-nightly-release/transport.mjs recover
       - run: node scripts/desktop-nightly-release/sign.mjs verify
+      # The daily run reads this name, because GitHub shows no output of a job.
+      - name: Record Nightly files ${{ needs.sign.outputs.zip_sha256 }} ${{ needs.sign.outputs.dmg_sha256 }} ${{ needs.sign.outputs.cipher_sha256 }}
+        run: 'true'
       - name: Say which files these are
         env:
           ZIP_SHA256: ${{ needs.sign.outputs.zip_sha256 }}

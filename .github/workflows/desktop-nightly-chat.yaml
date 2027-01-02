@@ -23,6 +23,29 @@ on:
         description: SHA-256 of the encrypted file, from the summary of that run
         required: true
         type: string
+  workflow_call:
+    inputs:
+      signing_run:
+        description: Number of the run that signed the app
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the zip, from the summary of that run
+        required: true
+        type: string
+      dmg_sha256:
+        description: SHA-256 of the disk image, from the summary of that run
+        required: false
+        type: string
+      cipher_sha256:
+        description: SHA-256 of the encrypted file, from the summary of that run
+        required: true
+        type: string
+    # The job has the environment that holds it.
+    secrets:
+      STABLE_CHECK_AGE_KEY:
+        description: Opens a signed app for a check
+        required: true
 
 permissions: {}
 

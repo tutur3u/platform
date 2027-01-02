@@ -112,7 +112,10 @@ test('the chat of a signed Nightly is checked by hand, on main alone', async () 
     'utf8'
   );
   const on = check.split('\non:\n')[1].split('\npermissions:')[0];
-  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), [
+    '  workflow_dispatch',
+    '  workflow_call',
+  ]);
   assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
   assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
   assert.match(check, /github\.ref_protected/u);

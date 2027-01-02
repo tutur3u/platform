@@ -11,7 +11,10 @@ test('a signed Nightly shares its screen by hand, on main alone', async () => {
     'utf8'
   );
   const on = check.split('\non:\n')[1].split('\npermissions:')[0];
-  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), [
+    '  workflow_dispatch',
+    '  workflow_call',
+  ]);
   for (const rule of [
     "github.repository == 'tutur3u/platform'",
     "github.ref == 'refs/heads/main'",

@@ -116,6 +116,30 @@ Once the offers are public, a finished build that is not among them counts as
 used and never offered. It then needs no file in `history/` and no entry in
 `KEPT_BACK`, and the next build tells its news. Until then both stay as below.
 
+## The daily run
+
+`.github/workflows/desktop-nightly-promotion.yaml` takes the number of a finished
+signing run, at most a day old, and does steps 5 and 8 in one run:
+
+1. It reads the build, the commit and the three checksums from that run on GitHub,
+   so nobody types them. It refuses a build that is not green, whose commit Canary
+   took back, or while `stop.json` says stop.
+2. The chat and the sharing are used on fresh Macs, at the same time.
+3. Only if both are green, the version is offered. **This step is not connected:
+   it always fails, so the run offers nothing.**
+4. The version that people had before updates itself to it on two Macs.
+5. Unless that update is green, the run starts `desktop-nightly-withdraw.yaml` and
+   waits until the public list offers the version no more. This also happens after
+   a cancelled run, and if it is unclear whether the offer went out. If the last
+   step is red, the version may still be offered: withdraw it by hand at once.
+
+`hotfix` offers a second Nightly on one day. It has to be the signed commit, and
+together with `clock` it is refused. A finished run is never started again. Start
+a new one.
+
+The checks are the same workflows that can be started by hand. Called from here,
+each job still gets its key from its own environment.
+
 ## The version
 
 A Nightly is `1.1.BUILD`, whatever the source calls itself. So each one is newer

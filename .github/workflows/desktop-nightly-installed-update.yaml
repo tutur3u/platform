@@ -27,6 +27,24 @@ on:
         description: SHA-256 of its disk image, from the run that signed it
         required: true
         type: string
+  workflow_call:
+    inputs:
+      app:
+        description: Which app
+        required: true
+        type: string
+      version:
+        description: The version that the public list offers
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of its zip, from the run that signed it
+        required: true
+        type: string
+      dmg_sha256:
+        description: SHA-256 of its disk image, from the run that signed it
+        required: true
+        type: string
 
 permissions: {}
 

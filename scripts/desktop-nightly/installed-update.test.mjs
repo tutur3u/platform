@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { isNewer, offerIn, UPDATES } from './installed-update.mjs';
+import { isNewer, offerIn, olderIn, UPDATES } from './installed-update.mjs';
 
 const zip = 'a'.repeat(64);
 const version = '1.1.27010202';
@@ -51,11 +51,51 @@ test('an update goes to a newer version only', () => {
   assert.throws(() => offerIn(listOf(), 'nightly', { version: same, zip }));
 });
 
+test('the update starts from the version that people had before this one', () => {
+  const one = (build, more = {}) => ({
+    version: `1.1.${build}`,
+    build,
+    zip: { sha256: 'c'.repeat(64), size: 7 },
+    ...more,
+  });
+  const from = (...releases) =>
+    olderIn(
+      JSON.stringify({
+        schema: 1,
+        app: 'com.tuturuuu.desktop.nightly',
+        releases,
+      }),
+      version
+    );
+  const offered = one(27010202);
+  const older = { version: '1.1.27010201', sha256: 'c'.repeat(64), size: 7 };
+  assert.deepEqual(from(offered, one(27010201), one(27010101)), older);
+  const back = { withdrawn: true };
+  assert.equal(
+    from(offered, one(27010201, back), one(27010101)).version,
+    '1.1.27010101'
+  );
+  assert.deepEqual(from(offered, one(27010201, back)), older);
+  assert.deepEqual(from(offered), UPDATES.nightly.older);
+  for (const zip of [null, {}, { sha256: 'x', size: 7 }])
+    assert.throws(() => from(offered, one(27010201, { zip })), /unclear/u);
+  for (const text of ['{}', '{"schema":1,"app":"other","releases":[]}'])
+    assert.throws(() => olderIn(text, version), /unclear/u);
+  // The offered version has to be newer than the one it starts from.
+  assert.throws(
+    () => offerIn(listOf(), 'nightly', { ...named, older: { version } }),
+    /not newer/u
+  );
+});
+
 test('the check is started by hand on main and has no secret', async () => {
   const file = '../../.github/workflows/desktop-nightly-installed-update.yaml';
   const check = await readFile(new URL(file, import.meta.url), 'utf8');
   const on = check.split('\non:\n')[1].split('\npermissions:')[0];
-  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), [
+    '  workflow_dispatch',
+    '  workflow_call',
+  ]);
   assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
   assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
   assert.match(check, /github\.ref_protected/u);
