@@ -45,6 +45,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useApprovals } from '../hooks/use-approvals';
 import { ApprovalDetailDialog } from './approval-detail-dialog';
 import { ApprovalsListLoading } from './approvals-list-loading';
+import { ClassPostApprovalNotice } from './class-post-approval-notice';
 
 interface ApprovalsViewProps {
   wsId: string;
@@ -449,6 +450,9 @@ export function ApprovalsView({
               })}
             </p>
           )}
+          {canApprove && kind === 'posts' && totalPendingCount > 0 && (
+            <ClassPostApprovalNotice />
+          )}
         </div>
 
         <div className="flex items-center gap-4">
@@ -464,21 +468,13 @@ export function ApprovalsView({
                 className="h-9 gap-2 bg-dynamic-green hover:bg-dynamic-green/90"
               >
                 {isApprovingAll ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {approveAllProgress
-                      ? t('actions.approveAllProgress', {
-                          current: approveAllProgress.current,
-                          total: approveAllProgress.total,
-                        })
-                      : t('actions.approveAll', { count: totalPendingCount })}
-                  </>
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <>
-                    <CheckCheckIcon className="h-4 w-4" />
-                    {t('actions.approveAll', { count: totalPendingCount })}
-                  </>
+                  <CheckCheckIcon className="h-4 w-4" />
                 )}
+                {isApprovingAll && approveAllProgress
+                  ? t('actions.approveAllProgress', approveAllProgress)
+                  : t('actions.approveAll', { count: totalPendingCount })}
               </Button>
             )}
 

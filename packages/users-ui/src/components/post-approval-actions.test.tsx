@@ -13,6 +13,13 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
 }));
 
+const extras = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
 }));
@@ -38,6 +45,31 @@ function renderActions(
     ),
   };
 }
+
+describe('the notice that the class post goes out too', () => {
+  const notice = 'actions.approvesClassPost';
+  const show = (approvalStatus: 'PENDING' | 'APPROVED') =>
+    renderActions(
+      <PostApprovalActions
+        approvalStatus={approvalStatus}
+        itemId="post-1:user-1"
+        wsId="ws-1"
+      />
+    );
+
+  it.each([
+    ['PENDING', true, 1],
+    ['APPROVED', true, 0],
+    ['PENDING', false, 0],
+  ] as const)(
+    'for a %s result with the education features %s',
+    (status, enabled, shown) => {
+      extras.enabled = enabled;
+      show(status);
+      expect(screen.queryAllByText(notice)).toHaveLength(shown);
+    }
+  );
+});
 
 describe('PostApprovalActions marker state', () => {
   beforeEach(() => {

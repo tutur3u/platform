@@ -77,6 +77,7 @@
       "approveAll": "Approve All ({count})",
       "approveAllProgress": "Approving {current}/{total}",
       "approved": "Approval recorded.",
+      "approvesClassPost": "Approving a result also approves its class post if that is still pending.",
       "cancel": "Cancel",
       "confirmReject": "Confirm Rejection",
       "feedbackRequired": "Report has no feedback.",

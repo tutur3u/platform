@@ -17,6 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { contactsApiPath } from '../lib/contacts-api';
+import { ClassPostApprovalNotice } from './class-post-approval-notice';
 
 type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED';
 
@@ -192,6 +193,7 @@ export function PostApprovalActions({
             {t('actions.unapprove')}
           </Button>
         )}
+        {displayStatus !== 'APPROVED' && <ClassPostApprovalNotice />}
       </div>
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>

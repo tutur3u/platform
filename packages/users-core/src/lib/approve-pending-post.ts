@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { CONTACTS_EDUCATION_EXTRAS } from './education-extras';
 
 export type PendingPost = {
   post_approval_status: string;
@@ -8,7 +9,9 @@ export type PendingPost = {
 /**
  * Approves the class post whose result is being approved, because the approver
  * decides on the two together. Call it before approving the result, so that a
- * result is never approved while its post stays pending.
+ * result is never approved while its post stays pending. This belongs to the
+ * expanded education features: without them, approving a result leaves its post
+ * as it is.
  *
  * Only a pending post changes: a rejected one needs its own decision. Returns
  * false when the post changed after it was read, and nothing may be approved.
@@ -19,7 +22,9 @@ export async function approvePendingPost(
   post: PendingPost,
   actorWorkspaceUserId: string
 ): Promise<boolean> {
-  if (post.post_approval_status !== 'PENDING') return true;
+  if (!CONTACTS_EDUCATION_EXTRAS || post.post_approval_status !== 'PENDING') {
+    return true;
+  }
   const posts = () => sbAdmin.schema('private').from('user_group_posts');
   const { data, error } = await posts()
     .update({

@@ -77,6 +77,7 @@
       "approveAll": "Duyệt tất cả ({count})",
       "approveAllProgress": "Đang duyệt {current}/{total}",
       "approved": "Đã ghi nhận phê duyệt.",
+      "approvesClassPost": "Duyệt một kết quả cũng duyệt luôn bài đăng của lớp nếu bài đó còn chờ duyệt.",
       "cancel": "Hủy",
       "confirmReject": "Xác Nhận Từ Chối",
       "feedbackRequired": "Báo cáo chưa có nhận xét",

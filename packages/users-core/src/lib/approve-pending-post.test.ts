@@ -1,9 +1,16 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   approvePendingPost,
   approvePendingPosts,
 } from './approve-pending-post';
+
+const extras = vi.hoisted(() => ({ enabled: true }));
+vi.mock('./education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
 
 type Post = Record<string, unknown> & {
   post_approval_status: string;
@@ -57,6 +64,26 @@ function store(posts: Record<string, Post>) {
 const pending = { post_approval_status: 'PENDING', review_revision: 3 };
 
 describe('approving a result with its class post', () => {
+  beforeEach(() => {
+    extras.enabled = true;
+  });
+
+  it('leaves the post alone without the expanded education features', async () => {
+    extras.enabled = false;
+    // The saved post is newer than the one read, which must not matter either.
+    const posts = { a: { ...pending, review_revision: 9 } };
+    const { client, writes } = store(posts);
+    const results = [{ post_id: 'a', user_group_posts: pending }];
+    expect(await approvePendingPost(client, 'a', pending, 'approver')).toBe(
+      true
+    );
+    expect(await approvePendingPosts(client, results, 'approver')).toEqual(
+      results
+    );
+    expect(writes).toEqual([]);
+    expect(posts.a.post_approval_status).toBe('PENDING');
+  });
+
   it('approves a pending post for the approver', async () => {
     const posts = { a: { ...pending, rejected_by: 'someone' } };
     const { client } = store(posts);

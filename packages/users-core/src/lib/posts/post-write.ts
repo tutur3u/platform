@@ -22,7 +22,7 @@ import {
   HomeworkItemsSchema,
 } from '../post-homework';
 
-/** The database takes 64 KB of `jsonb`, which it writes with more spaces. */
+/** The largest formatted text that is saved, as JSON. */
 const MAX_BYTES = 56_000;
 
 const formatted = z.unknown().transform((value, ctx): MessageContent => {
