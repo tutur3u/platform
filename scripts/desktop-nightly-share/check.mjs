@@ -319,6 +319,17 @@ const isWindow = ({ teal, orange } = {}) => teal > DARK * 50 && orange < 100;
 const isScreen = ({ teal, orange } = {}) => orange > DARK && teal < DARK * 50;
 const showsWindow = async () => isWindow((await seen()).last);
 
+/** The check has failed. This tells a late picture from one that never comes. */
+async function describeMissing(kind, isIt) {
+  const from = Date.now();
+  await picture(`missing-${kind}`);
+  mac(`missing-${kind}`);
+  const came = await until('the picture', async () => isIt((await seen()).last))
+    .then(() => `came ${Date.now() - from} ms after the check`)
+    .catch(() => 'did not come within 20 seconds');
+  console.log(`NOTE Switch to a ${kind}: the right picture ${came}`);
+}
+
 async function startApp(spki) {
   const program = spawn(
     join(app, 'Contents/MacOS', info.CFBundleExecutable),
@@ -411,13 +422,14 @@ async function trial() {
   ]) {
     await take((await openPanel(() => act('change'))).page, kind, title);
     await pause(3_000);
-    const { last } = await seen();
-    const isRight = kind === 'window' ? isWindow(last) : isScreen(last);
+    const isIt = kind === 'window' ? isWindow : isScreen;
+    const { last, heard } = await seen();
     check(
       `Switch to a ${kind}: its picture is there`,
-      isRight,
-      `teal ${last?.teal}, orange ${last?.orange}`
+      isIt(last),
+      `teal ${last?.teal}, orange ${last?.orange}, heard of ${heard}`
     );
+    if (!isIt(last)) await describeMissing(kind, isIt);
   }
   await picture('2-screen');
 

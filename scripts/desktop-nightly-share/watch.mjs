@@ -5,6 +5,8 @@
 export function watchScreen() {
   const WIDTH = 480;
   const HEIGHT = 300;
+  /** `HTMLMediaElement.HAVE_CURRENT_DATA`. */
+  const HAS_PICTURE = 2;
   const canvas = new OffscreenCanvas(WIDTH, HEIGHT);
   const pen = canvas.getContext('2d', { willReadFrequently: true });
   const frames = [];
@@ -23,8 +25,7 @@ export function watchScreen() {
     for (const byte of bytes) all += String.fromCharCode(byte);
     return btoa(all);
   };
-  const look = (from) => {
-    const at = Date.now();
+  const measure = (from) => {
     pen.drawImage(from, 0, 0, WIDTH, HEIGHT);
     const { data } = pen.getImageData(0, 0, WIDTH, HEIGHT);
     let bright = 0;
@@ -36,26 +37,38 @@ export function watchScreen() {
       if (red < 120 && green > 140 && blue > 160) teal += 1;
       if (red > 200 && green > 90 && green < 190 && blue < 90) orange += 1;
     }
-    frames.push({ at, bright, teal, orange });
+    return { bright, teal, orange };
   };
-  // A new share has a new element.
+  /** Pictures that the element of this share has told of. */
+  let heard = 0;
+  // A new share has a new element. A window that stands still may send a single
+  // picture, and the element does not tell of one that came before this listens.
   setInterval(() => {
     const now = video();
     if (!now || now === watched) return;
     watched = now;
+    heard = 0;
     const again = () => {
       if (watched !== now) return;
-      look(now);
+      heard += 1;
+      const at = Date.now();
+      frames.push({ at, ...measure(now) });
       now.requestVideoFrameCallback(again);
     };
     now.requestVideoFrameCallback(again);
   }, 50);
   window.sentPicture = {
-    seen: () => ({
-      isThere: Boolean(video()),
-      last: video() ? frames.at(-1) : undefined,
-      frames,
-    }),
+    /** `last` is what this share shows now, whether or not it was heard of. */
+    seen: () => {
+      const now = video();
+      const hasPicture = now?.readyState >= HAS_PICTURE;
+      return {
+        isThere: Boolean(now),
+        last: hasPicture ? measure(now) : undefined,
+        heard: now === watched ? heard : 0,
+        frames,
+      };
+    },
     picture: async () => {
       const now = video();
       pen.fillStyle = 'gray';
