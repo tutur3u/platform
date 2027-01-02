@@ -145,7 +145,14 @@ export function SignInForm({ t }: { t: SignInWords }) {
         </section>
         {/* Only after a sign-in in the browser, before the app takes it over. */}
         <section id="account" hidden className="mt-4 grid gap-4 text-center">
-          <h1 className="text-balance font-bold text-xl">{t.accountTitle}</h1>
+          <h1
+            id="asked"
+            tabIndex={-1}
+            aria-describedby="who"
+            className="text-balance font-bold text-xl outline-none"
+          >
+            {t.accountTitle}
+          </h1>
           <p id="who" className="text-balance text-sm [overflow-wrap:anywhere]" />
           <div className="mt-2 grid gap-3">
             <Button

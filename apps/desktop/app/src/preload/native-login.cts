@@ -117,7 +117,9 @@ addEventListener('DOMContentLoaded', () => {
     }
     if (isSecond()) input('proof').focus();
     else if (step === 'waiting') element('reopen').focus();
-    else if (step === 'account') element('keep').focus();
+    // The app has just come to the front, so a key may still be down. Nothing
+    // is chosen for the person, and the next Tab leads to "Continue".
+    else if (step === 'account') element('asked').focus();
     else input(input('email').value ? 'secret' : 'email').focus();
   };
   const send = async (action: string, values?: unknown) => {
@@ -142,6 +144,9 @@ addEventListener('DOMContentLoaded', () => {
       input('secret').value = '';
       void send('browser', way.id);
     });
+  element('keep').addEventListener('keydown', (event) => {
+    if (event.repeat) event.preventDefault();
+  });
   element('keep').addEventListener('click', (event) => {
     if (event.isTrusted) void send('keep');
   });
