@@ -1,4 +1,5 @@
 import {
+  CURRENT_MONTHLY_SEAT_PRICES,
   WORKSPACE_CATALOG_VERSION,
   workspaceCatalogOffers,
 } from '@tuturuuu/payment-core/public-prices';
@@ -9,6 +10,8 @@ import {
 import { getPayBillingUrl } from '@/lib/pay-app-url';
 import { check, confetti } from './confetti';
 import type { Copy, Locale } from './copy';
+import { icon } from './icons';
+import { creditJar, serverJar, tray, usageJar } from './jar';
 
 const monthlyOffers = workspaceCatalogOffers().filter(
   (offer) => offer.term === 'month'
@@ -54,8 +57,37 @@ const offers: Record<VersionedPlanTier, Offer> = {
   },
 };
 const tiers = Object.keys(offers) as VersionedPlanTier[];
+
+/** What the plans on sale cost until the new prices start. */
+const todayUsd: Partial<Record<VersionedPlanTier, number>> = {
+  PLUS: CURRENT_MONTHLY_SEAT_PRICES.plus / 100,
+  PRO: CURRENT_MONTHLY_SEAT_PRICES.pro / 100,
+};
+
+/**
+ * The announced starting price of Business in US dollars. Business has no
+ * catalog offer, so its card leads to a conversation and never to checkout.
+ */
+const BUSINESS_FROM_USD = 25;
+
+/**
+ * Members a Free workspace can have, as published on its card. `null` leaves
+ * the line out.
+ */
+const FREE_MEMBERS: number | null = null;
+
+// Business tools that exist today. The plan's own contents are not published.
+const businessApps = [
+  'finance',
+  'contacts',
+  'inventory',
+  'storefront',
+  'forms',
+  'cms',
+] as const;
+
 function offerState(t: Copy, tier: VersionedPlanTier, preview: boolean) {
-  if (tier === 'FREE') return { availability: t.noCard, action: t.start };
+  if (tier === 'FREE') return { availability: t.freeReady, action: t.start };
   const { name } = offers[tier];
   if (!preview) {
     return {
@@ -70,29 +102,6 @@ function offerState(t: Copy, tier: VersionedPlanTier, preview: boolean) {
     };
   }
   return { availability: t.notAvailable, action: t.livePlans };
-}
-
-// Sample sizes for the estimate are independent of checkout quantities.
-const teamSizes = [1, 3, 5, 10];
-
-function estimator(
-  t: Copy,
-  preview: boolean,
-  format: (amount: number) => string
-) {
-  return `<fieldset class="estimate">
-    <legend>${t.teamSize}</legend>
-    <div>${teamSizes
-      .map(
-        (size) => `<label>
-      <input type="radio" name="seats" value="${size}"${size === 1 ? ' checked' : ''}>
-      <span>${size === 1 ? t.oneSeat : t.seats.replace('{size}', String(size))}</span>
-    </label>`
-      )
-      .join('')}</div>
-    <small>${preview ? t.previewEstimate : t.planEstimate}</small>
-    <output class="sr" aria-atomic="true">${teamSizes.map((size) => `<span data-size="${size}">${tiers.map((tier) => `${offers[tier].name} $${format(offers[tier].monthly * size)}`).join(', ')}</span>`).join('')}</output>
-  </fieldset>`;
 }
 
 export const signup = '/login?returnUrl=%2Fonboarding';
@@ -110,16 +119,57 @@ function plan(
   const q = PLAN_QUOTAS[tier];
   // The versioned allowances are prospective until catalog activation.
   const currentFree = preview && tier === 'FREE';
+  const today = preview ? todayUsd[tier] : undefined;
+  // Nobody has the new price and allowances yet, so they say so at the top.
+  const tag = preview ? tier !== 'FREE' && t.upcoming : featured && t.planFocus;
   return `<article class="plan${featured ? ' featured' : ''}" style="--bg:var(--${tone})">
-    <div class="plan-name"><h3>${name}</h3>${featured ? `<span>${t.planFocus}</span>` : ''}</div>
-    <div class="amt">${teamSizes.map((size) => `<strong data-size="${size}">$${format(monthly * size)}</strong>`).join('')}<small>${t.perMonth}</small></div>
+    <div class="plan-name"><h3>${name}</h3>${tag ? `<span>${tag}</span>` : ''}</div>
+    <p class="amt"><strong>$${format(monthly)}</strong><small>${monthly ? t.perPerson : t.perMonth}</small>${today ? `<small class="today">${t.todayPrice.replace('{price}', () => `$${format(today)}`)}</small>` : ''}</p>
     <ul><li>${check}${t[description]}</li>
-      ${preview && !currentFree ? `<li class="quota-caption">${t.previewPerSeat}</li>` : ''}
-      <li>${check}${currentFree ? t.freeDrive : `${format(q.driveGiB)} GiB · Drive`}</li>
-      <li>${check}${currentFree ? t.freeStarter : `${format(q.monthlyAiCredits.credits)} ${t.creditUnit}`}</li></ul>
+      <li>${check}${currentFree ? t.freeDrive : `${format(q.driveGiB)} GiB · Drive`}</li>${tier === 'FREE' && FREE_MEMBERS ? `<li>${check}${t.freeMembers.replace('{count}', format(FREE_MEMBERS))}</li>` : ''}</ul>
+    <div class="holds"><p><strong>${format(q.monthlyAiCredits.credits)}</strong> ${t.creditUnit}</p>${creditJar(q.monthlyAiCredits.credits)}</div>
     <small class="availability">${availability}</small>
     <a class="btn${featured ? ' pop' : ''}" href="${tier === 'FREE' ? signup : billing}">${action}${action.includes(name) ? '' : `<span class="sr"> · ${name}</span>`}${featured ? confetti(10) : ''}</a>
   </article>`;
+}
+
+/** Plans that start with a conversation. Nothing here can be bought. */
+function business(t: Copy, format: (amount: number) => string) {
+  const talk = (label: string, name: string) =>
+    `<a class="btn quiet" href="/contact">${label}<span class="sr"> · ${name}</span></a>`;
+  return `<article class="plan lead-plan" style="--bg:var(--teal)">
+    <div class="plan-name"><h3>${t.business}</h3><span>${t.upcoming}</span></div>
+    <p class="amt"><small>${t.from}</small><strong>$${format(BUSINESS_FROM_USD)}</strong><small>${t.perPerson}</small></p>
+    <ul><li>${t.businessCopy}</li></ul>
+    ${tray(businessApps.map((app, i) => `<i style="--i:${i}">${icon(app)}</i>`).join(''))}
+    <small class="availability">${t.businessSoon}</small>
+    ${talk(t.contactSales, t.business)}
+  </article>
+  <article class="plan" style="--bg:var(--yellow)">
+    <div class="plan-name"><h3>${t.payg}</h3></div>
+    <ul><li>${t.usageDetails}</li></ul>
+    ${usageJar}
+    <small class="availability">${t.ratesTbd}</small>
+    ${talk(t.seeRates, t.payg)}
+  </article>
+  <article class="plan" style="--bg:var(--purple)">
+    <div class="plan-name"><h3>Enterprise</h3></div>
+    <ul><li>${t.customDetails}</li></ul>
+    ${serverJar}
+    <small class="availability">${t.custom}</small>
+    ${talk(t.contactSales, 'Enterprise')}
+  </article>`;
+}
+
+const audiences = ['personal', 'professional', 'business'] as const;
+
+function switcher(t: Copy) {
+  return `<fieldset class="switch"><legend class="sr">${t.plansFor}</legend>${audiences
+    .map(
+      (audience, i) =>
+        `<label><input type="radio" name="plans" value="${audience}"${i === 0 ? ' checked' : ''}><span>${t[audience]}</span></label>`
+    )
+    .join('')}</fieldset>`;
 }
 
 function comparison(t: Copy, locale: Locale, preview: boolean) {
@@ -144,8 +194,9 @@ function comparison(t: Copy, locale: Locale, preview: boolean) {
       <table><caption class="sr">${t.compareHead}</caption>
       <thead><tr><th scope="col">${t.plan}</th>${columns.map((title) => `<th scope="col">${title}</th>`).join('')}</tr></thead>
       <tbody>${rows.join('')}
-      <tr><th scope="row">Enterprise</th><td colspan="6">${t.custom}</td></tr>
-      <tr><th scope="row">${t.payg}</th><td colspan="6">${t.metered} · ${t.ratesTbd}</td></tr></tbody></table>
+      <tr><th scope="row">${t.business}</th><td colspan="6">${t.businessSoon}</td></tr>
+      <tr><th scope="row">${t.payg}</th><td colspan="6">${t.metered} · ${t.ratesTbd}</td></tr>
+      <tr><th scope="row">Enterprise</th><td colspan="6">${t.custom}</td></tr></tbody></table>
     </div>
     <p>${t.limits}</p>
   </details>`;
@@ -160,13 +211,16 @@ export function pricing(
 ) {
   const preview = publishedVersion !== WORKSPACE_CATALOG_VERSION;
   const format = new Intl.NumberFormat(locale).format;
-  return `<section id="pricing" tabindex="-1" class="price"><div class="wrap">
+  const cards = (group: VersionedPlanTier[]) =>
+    group.map((tier) => plan(t, tier, preview, format)).join('');
+  const scale = preview ? `<p class="scale">${t.previewPerSeat}</p>` : '';
+  return `<section id="pricing" tabindex="-1" class="price" data-scene><div class="wrap">
     <div class="overline">${preview ? t.pricingPreview : t.pricingLive}</div>
-    <div class="head"><h2>${t.pricingTitle}</h2><p>${preview ? `${t.priceTerms}<br><a class="link" href="/pricing">${t.checkPrices}</a>` : t.liveTerms}</p></div>
-    ${estimator(t, preview, format)}<div class="plans">${tiers.map((tier) => plan(t, tier, preview, format)).join('')}</div>
-    <div class="extra">
-      <article style="--bg:var(--yellow)"><div><h3>Enterprise</h3><p>${t.customDetails}</p></div><a class="btn quiet" href="/contact">${t.contactSales}</a></article>
-      <article style="--bg:var(--teal)"><div><h3>${t.payg}</h3><p>${t.usageDetails} ${t.ratesTbd}.</p></div><a class="btn quiet" href="/contact">${t.seeRates}</a></article>
+    <div class="head"><h2>${t.pricingTitle}</h2>${switcher(t)}</div>${preview ? '' : `<p>${t.liveTerms}</p>`}
+    <div class="deck">
+      <div class="plans personal">${cards(['FREE', 'PLUS', 'PRO'])}${scale}</div>
+      <div class="plans professional">${cards(['MAX', 'ULTRA'])}${scale}</div>
+      <div class="plans business">${business(t, format)}</div>
     </div>${comparison(t, locale, preview)}
   </div></section>`;
 }

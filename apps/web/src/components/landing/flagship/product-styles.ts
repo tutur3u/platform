@@ -381,10 +381,9 @@ to{scale:1.35;translate:0 52px;opacity:0}}
 .td .d-cf::before{animation:td-burst .95s cubic-bezier(.1,.7,.3,1) both}
 .td .d-cf::after{animation:td-burst 1.15s cubic-bezier(.1,.7,.3,1) both}
 .us:has(.d-k-block:checked) .td-cal .d-slot .d-ev,.td .d-tc.d-star,.td-day .d-got,.td-home .d-clear span,.td-drive .d-f,.td-mira section,.td-fin .d-sum strong,.td-agenda li{animation:td-in .34s var(--ease,ease)}
-.us:has(.d-k-block:checked) :is(.hall .p>circle,.hall .p>rect,.td-cal .d-bean){animation:td-wave .7s var(--ease,ease) 2}
-.hall .p:nth-of-type(3n)>*{animation-delay:.12s!important}
-.hall .p:nth-of-type(3n+1)>*{animation-delay:.24s!important}
-@keyframes td-wave{35%{translate:0 -1.7px}
+.us:has(.d-k-block:checked) .crowd i{animation-name:stroll,td-wave}
+.us:has(.d-k-block:checked) .td-cal .d-bean{animation:td-wave .7s var(--ease,ease) 2}
+@keyframes td-wave{35%{translate:0 -60%}
 70%{translate:0 0}}
 .td .d-tc.d-star .d-bean,.td-meet .d-best:has(:checked) .d-bean,.td-meet .d-sl label:has(:checked) em .d-bean,.td-mira:has(.d-k-send:checked) .d-dr .d-bean,.td-home .d-clear .d-bean,.td-day .d-got .d-bean,.td-hp:not(:has(input:not(:checked))) .d-bean{animation:td-hop .7s var(--ease,ease) .1s 2}
 .td-meet .d-talk .d-bean{animation:td-hop 1.1s ease-in-out 3}

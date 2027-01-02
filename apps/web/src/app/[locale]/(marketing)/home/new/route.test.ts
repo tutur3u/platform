@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import {
+  CURRENT_MONTHLY_SEAT_PRICES,
   WORKSPACE_CATALOG_VERSION,
   workspaceCatalogOffers,
 } from '@tuturuuu/payment-core/public-prices';
@@ -15,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { handleLocale } from '@/lib/locale-proxy';
 import { pricing } from '@/components/landing/flagship/pricing';
 import { escapeCopy } from '@/components/landing/flagship/copy';
+import { render } from '@/components/landing/flagship/document';
 import en from '../../../../../../messages/en.json';
 import vi from '../../../../../../messages/vi.json';
 import { GET } from './route';
@@ -45,15 +47,38 @@ describe('flagship landing document', () => {
     expect(bodies.size).toBe(2);
   });
 
-  it.each(['en', 'vi'])(
-    'renders %s with working links and no client dependencies',
-    async (locale) => {
+  it('leaves the plans out until their prices and limits are final', async () => {
+    for (const locale of ['en', 'vi']) {
       const html = await (await visit(locale)).text();
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      expect(document.querySelector('#pricing,.plan,.compare')).toBeNull();
+      expect(document.querySelector('a[href="#pricing"]')).toBeNull();
+      expect(
+        document.querySelectorAll('header a[href="/pricing"]')
+      ).toHaveLength(2);
+    }
+  });
+
+  it.each([
+    ['en', false],
+    ['en', true],
+    ['vi', false],
+    ['vi', true],
+  ] as const)(
+    'renders %s with plans %s, working links and no client dependencies',
+    async (locale, plans) => {
+      const html = render(locale, plans);
       const document = new DOMParser().parseFromString(html, 'text/html');
       expect(document.querySelectorAll('main h1')).toHaveLength(1);
       expect(
-        document.querySelector('script,iframe,[onclick],link[rel="stylesheet"]')
+        document.querySelector(
+          'script[src],iframe,[onclick],link[rel="stylesheet"]'
+        )
       ).toBeNull();
+      expect(document.querySelectorAll('script')).toHaveLength(1);
+      expect(document.querySelectorAll('[data-scene]')).toHaveLength(
+        plans ? 2 : 1
+      );
       expect(
         document.querySelectorAll('main [data-demo] input').length
       ).toBeGreaterThan(20);
@@ -87,7 +112,7 @@ describe('flagship landing document', () => {
         document.querySelectorAll(
           'details.directory:not([open]),details.compare:not([open])'
         )
-      ).toHaveLength(2);
+      ).toHaveLength(plans ? 2 : 1);
       for (const link of starts) {
         expect(link.getAttribute('href')).toBe(
           '/login?returnUrl=%2Fonboarding'
@@ -119,23 +144,37 @@ describe('flagship landing document', () => {
             createHash('sha256').update(bytes).digest('hex').slice(0, 12)
           );
       }
-      expect(gzipSync(html).length).toBeLessThan(40 * 1024);
+      expect(gzipSync(html).length).toBeLessThan(42 * 1024);
     }
   );
 
-  it.each(['en', 'vi'])(
-    'shows seven monthly options in %s without starting checkout',
-    async (locale) => {
-      const html = await (await visit(locale)).text();
+  it.each(['en', 'vi'] as const)(
+    'groups the plans by audience in %s without starting checkout',
+    (locale) => {
+      const html = render(locale, true);
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      const plans = Array.from(doc.querySelectorAll('.plan'));
-      expect(plans.map((el) => el.querySelector('h3')?.textContent)).toEqual([
-        'Free',
-        'Plus',
-        'Pro',
-        'Max',
-        'Ultra',
+      const names = (group: string) =>
+        Array.from(
+          doc.querySelectorAll(`.plans.${group} .plan h3`),
+          (el) => el.textContent
+        );
+      expect(names('personal')).toEqual(['Free', 'Plus', 'Pro']);
+      expect(names('professional')).toEqual(['Max', 'Ultra']);
+      const { business, payg } = (locale === 'en' ? en : vi).flagship;
+      expect(names('business')).toEqual([business, payg, 'Enterprise']);
+      expect(
+        Array.from(
+          doc.querySelectorAll<HTMLInputElement>('fieldset.switch input'),
+          (el) => [el.value, el.checked]
+        )
+      ).toEqual([
+        ['personal', true],
+        ['professional', false],
+        ['business', false],
       ]);
+      const plans = Array.from(
+        doc.querySelectorAll('.personal .plan,.professional .plan')
+      );
       const format = new Intl.NumberFormat(locale).format;
       const rows = doc.querySelectorAll('.compare tbody tr');
       const monthly = workspaceCatalogOffers().filter(
@@ -143,23 +182,37 @@ describe('flagship landing document', () => {
       );
       expect(WORKSPACE_CATALOG_VERSION).toBe('20261126-v2');
       expect(monthly).toHaveLength(plans.length - 1);
-      const rates = plans.map((el, index) => {
+      for (const [index, el] of plans.entries()) {
         const name = el.querySelector('h3')!.textContent!;
         const tier = name.toUpperCase() as VersionedPlanTier;
         const quota = PLAN_QUOTAS[tier];
         const offer = monthly.find((item) => item.tier === name.toLowerCase());
         const amount = tier === 'FREE' ? 0 : offer!.unitAmount / 100;
-        for (const seats of [1, 3, 5, 10]) {
-          expect(el.querySelector(`[data-size="${seats}"]`)?.textContent).toBe(
-            `$${format(amount * seats)}`
+        expect(el.querySelector('.amt strong')?.textContent).toBe(
+          `$${format(amount)}`
+        );
+        if (tier === 'PLUS' || tier === 'PRO') {
+          const cents =
+            CURRENT_MONTHLY_SEAT_PRICES[tier === 'PLUS' ? 'plus' : 'pro'];
+          expect(el.querySelector('.today')?.textContent).toBe(
+            `${locale === 'en' ? 'Today' : 'Hiện nay'} $${format(cents / 100)}`
           );
+        } else {
+          expect(el.querySelector('.today')).toBeNull();
         }
+        expect(el.querySelector('.holds strong')?.textContent).toBe(
+          format(quota.monthlyAiCredits.credits)
+        );
+        expect(el.querySelector('.plan-name span')?.textContent).toBe(
+          tier === 'FREE'
+            ? undefined
+            : locale === 'en'
+              ? 'Upcoming'
+              : 'Sắp áp dụng'
+        );
         if (tier !== 'FREE') {
           expect(el.querySelector('ul')?.textContent).toContain(
             `${format(quota.driveGiB)} GiB`
-          );
-          expect(el.querySelector('ul')?.textContent).toContain(
-            format(quota.monthlyAiCredits.credits)
           );
         }
         expect(
@@ -177,50 +230,42 @@ describe('flagship landing document', () => {
             quota.monthlyStandardAutomationRuns,
           ].map(format)
         );
-        return `${name} $${format(amount * 3)}`;
-      });
-      expect(doc.querySelectorAll('.compare tbody tr')).toHaveLength(7);
-      expect(
-        doc.querySelector('.estimate input:checked')?.getAttribute('value')
-      ).toBe('1');
+      }
+      expect(doc.querySelectorAll('.compare tbody tr')).toHaveLength(8);
       const free = plans[0]!.textContent;
       const firstRow = doc.querySelector('.compare tbody th')!;
       expect(doc.querySelector('#pricing .overline')?.textContent).toBe(
         locale === 'en' ? 'New pricing, coming soon' : 'Sắp có bảng giá mới'
       );
-      const currentPrices = doc.querySelector(
-        '#pricing .head a[href="/pricing"]'
-      )!;
-      expect(currentPrices.textContent).toBe(
-        locale === 'en' ? 'Check current prices' : 'Xem giá hiện tại'
-      );
-      expect(
-        currentPrices.compareDocumentPosition(plans[0]!) &
-          Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
       expect(free).not.toContain('2 GiB');
+      expect(free).not.toMatch(/members|thành viên/);
       expect(firstRow.querySelector('small')?.textContent).toBe(
         locale === 'en' ? 'Upcoming limits' : 'Hạn mức dự kiến'
       );
       expect(
-        doc.querySelector('.compare tbody tr:last-child')?.textContent
+        doc.querySelector('.compare tbody tr:nth-last-child(2)')?.textContent
       ).toContain(
         locale === 'en' ? 'Rates coming soon' : 'Sắp công bố đơn giá'
       );
-      expect(doc.querySelectorAll('.extra a[href="/contact"]')).toHaveLength(2);
+      // Nothing in the business group can be bought from here.
+      expect(
+        Array.from(doc.querySelectorAll('.plans.business a'), (el) =>
+          el.getAttribute('href')
+        )
+      ).toEqual(['/contact', '/contact', '/contact']);
       expect(plans[0]?.querySelector('a')?.getAttribute('href')).toBe(
         '/login?returnUrl=%2Fonboarding'
       );
-      expect(doc.querySelectorAll('.estimate output')).toHaveLength(1);
       expect(
-        doc.querySelector('.estimate output [data-size="3"]')?.textContent
-      ).toBe(rates.join(', '));
-      for (const plan of plans.slice(1)) {
-        expect(plan.querySelector('.quota-caption')?.textContent).toBe(
+        Array.from(doc.querySelectorAll('.scale'), (el) => el.textContent)
+      ).toEqual(
+        Array(2).fill(
           locale === 'en'
             ? 'Upcoming limits per member'
             : 'Hạn mức dự kiến cho mỗi thành viên'
-        );
+        )
+      );
+      for (const plan of plans.slice(1)) {
         const link = new URL(
           plan.querySelector('a')!.getAttribute('href')!,
           'https://tuturuuu.com'
@@ -247,14 +292,16 @@ describe('flagship landing document', () => {
       );
       expect(
         doc.querySelector(
-          '.quota-caption, .compare tbody th small, a[href="/pricing"]'
+          '.scale, .today, .compare tbody th small, a[href="/pricing"]'
         )
       ).toBeNull();
       expect(doc.querySelector('.plan ul')?.textContent).toContain(
         `${PLAN_QUOTAS.FREE.driveGiB} GiB`
       );
       const labels = Array.from(
-        doc.querySelectorAll('.plan .availability')
+        doc.querySelectorAll(
+          '.personal .availability,.professional .availability'
+        )
       ).slice(1);
       expect(labels.map((el) => el.textContent)).toEqual(
         Array(4).fill(t.available)

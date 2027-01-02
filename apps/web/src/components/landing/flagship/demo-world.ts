@@ -1,11 +1,11 @@
 import type { Copy } from './copy';
+import { crowd } from './crowd';
 import { tick, person } from './demo-art';
 
 export function worldDemos(t: Copy) {
   return {
-    worlds: `<div class="td td-world" role="group" aria-label="${t.demoWorldLabel}"><svg class="hall" viewBox="-30 -4 68 44" role="img" aria-label="${t.hallAlt}"><use href="#edufest"/>
-<g class="d-me"><ellipse rx="1.3" ry=".6" class="sh"/>
-<g class="d-kiri-avatar" transform="translate(-2.3 -5.9) scale(.096)"><use href="#td-kiri" width="48" height="64" y="-4"/></g><path class="d-bub" d="M-2.8-10.6h5.6a1.4 1.4 0 0 1 1.4 1.4v.6a1.4 1.4 0 0 1-1.4 1.4H.8L0-6.3-.8-7.2h-2a1.4 1.4 0 0 1-1.4-1.4v-.6a1.4 1.4 0 0 1 1.4-1.4Z"/><text y="-8.3">${t.demoYou}</text></g></svg>
+    worlds: `<div class="td td-world" role="group" aria-label="${t.demoWorldLabel}"><div class="ground"><svg class="hall" viewBox="-30 -4 68 44" role="img" aria-label="${t.hallAlt}"><use href="#edufest"/></svg>${crowd}<svg class="hall me" viewBox="-30 -4 68 44" aria-hidden="true"><g class="d-me"><ellipse rx="1.3" ry=".6" class="sh"/>
+<g class="d-kiri-avatar" transform="translate(-2.3 -5.9) scale(.096)"><use href="#td-kiri" width="48" height="64" y="-4"/></g><path class="d-bub" d="M-2.8-10.6h5.6a1.4 1.4 0 0 1 1.4 1.4v.6a1.4 1.4 0 0 1-1.4 1.4H.8L0-6.3-.8-7.2h-2a1.4 1.4 0 0 1-1.4-1.4v-.6a1.4 1.4 0 0 1 1.4-1.4Z"/><text y="-8.3">${t.demoYou}</text></g></svg></div>
 <fieldset class="d-go"><legend>${t.demoWorldGo}</legend>
 <label class="d-pink"><input type="radio" name="td-w" class="d-w1"><span>${t.demoWorldR1}</span></label>
 <label class="d-blue"><input type="radio" name="td-w" class="d-w2"><span>${t.demoWorldR2}</span></label>

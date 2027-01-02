@@ -30,13 +30,19 @@ function slot(name: string, markup: string) {
 function hero(t: Copy, demos: Demos) {
   const frame = (position: string, preview: string, label: string) =>
     `<div class="u ${position}"><div class="in">${preview}</div><div class="ring"></div><b>${label}</b></div>`;
-  return `<section class="hero"><div class="wrap">
-    <h1>${t.headline} <br>${t.headlineEnd}</h1>
-    <div class="words"><div><p>${t.summary}</p><p class="note"><b>Mira</b> ${t.miraNote}</p></div>
-      <div class="acts">
-        <a class="btn big pop" href="${signup}">${t.start}${confetti()}</a>
-        <a class="link" href="#task">${t.follow}</a><small>${t.noCard}</small>
-      </div>
+  // Each of the three names takes the colour of its own shape.
+  const name = (text: string, word: string, i: number) =>
+    text.replace(
+      // A comma or full stop stays on the line of its word.
+      new RegExp(`(${word.replaceAll(' ', '\\s')})(\\S*)`, 'u'),
+      `<span class="name"><span class="h${i}">$1</span>$2</span>`
+    );
+  const first = name(t.headline, t.you, 1);
+  const second = name(name(t.headlineEnd, t.team, 2), t.worldName, 3);
+  return `<section class="hero" data-scene><div class="wrap">
+    <h1>${first} <br>${second}</h1>
+    <div class="words"><div><p>${t.summary}</p></div>
+      <a class="btn big pop" href="${signup}">${t.start}${confetti()}</a>
     </div>
     <div class="us">
       ${frame('a', slot('hero-you', demos.heroMira), t.you)}
@@ -46,16 +52,20 @@ function hero(t: Copy, demos: Demos) {
   </div></section>`;
 }
 
+// The task travels along one large u.
+const way = 'M44 44V286a230 230 0 0 0 230 230H486a230 230 0 0 0 230-230V44';
+
 function story(t: Copy, demos: Demos) {
   const steps = [
     [t.noteHeading, t.noteCopy, slot('step-notes', demos.notes)],
     [t.homeHeading, t.homeCopy, slot('step-home', demos.today)],
     [t.miraHeading, t.miraStep, slot('step-mira', demos.schedule)],
   ];
-  return `<section id="task" tabindex="-1" class="follow"><div class="wrap">
+  return `<section id="task" tabindex="-1" class="follow"><div class="pin"><div class="wrap">
     <div class="head"><h2>${t.story}</h2><p>${t.storyIntro}</p></div>
     <div class="steps">
       <div class="track" aria-hidden="true"><i></i><b>${check}</b></div>
+      <svg class="way" viewBox="0 0 760 560" aria-hidden="true"><path d="${way}"/><path class="go" pathLength="1" d="${way}"/><g class="ride"><circle r="38"/><use class="d-kiri-avatar" href="#td-kiri" x="-27" y="-35" width="54" height="72"/><g class="end-of-way"><circle r="40"/><path d="m-16 1 11 11 21-23"/></g></g></svg>
       <ol>${steps
         .map(
           ([title, copy, example], i) => `<li class="step s${i + 1}">
@@ -63,13 +73,13 @@ function story(t: Copy, demos: Demos) {
         ${example}</li>`
         )
         .join('')}</ol>
-    </div>
-    <div class="tick">
+    </div></div></div>
+    <div class="wrap"><div class="tick">
       <label for="tick"><span class="box">${check}${confetti(26)}</span><span class="tick-label">${t.checkIt}</span></label>
       <p class="todo">${t.checkHint}</p><p class="done">${t.checked}</p>
       <a class="btn quiet" href="${signup}">${t.ownTask}</a>
-    </div>
-  </div></section>`;
+    </div></div>
+  </section>`;
 }
 
 function personal(t: Copy, demos: Demos) {

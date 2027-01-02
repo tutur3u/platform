@@ -20,7 +20,12 @@ h1,h2,h3{font-weight:800;text-wrap:balance}p{text-wrap:pretty}
 .link{display:inline-flex;align-items:center;min-height:44px;font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
 .link:hover{text-decoration-color:currentColor}
 .top{position:fixed;inset:12px 0 auto;z-index:50;pointer-events:none}
-.bar{pointer-events:auto;width:min(1296px,100% - 2*var(--gut) + 24px);margin-inline:auto;display:flex;align-items:center;gap:6px;height:64px;padding:0 10px 0 20px;border-radius:99px;background:var(--surface);box-shadow:var(--shadow-md);font-weight:700;font-size:15px}
+.bar{position:relative;isolation:isolate;pointer-events:auto;width:min(1296px,100% - 2*var(--gut) + 24px);margin-inline:auto;display:flex;align-items:center;gap:6px;height:64px;padding:0 10px 0 20px;border-radius:99px;font-weight:700;font-size:15px}
+/* The page starts without a bar behind the links. The script marks that state. */
+.bar::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--surface);box-shadow:var(--shadow-md);transition:opacity .32s var(--ease)}
+.lang{transition:background-color .32s var(--ease)}
+[data-top] .bar::before{opacity:0}
+[data-top] .bar>:is(.lang,.burger){background:none}
 .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:20px;letter-spacing:-.02em;min-height:44px}
 .brand img{width:30px;height:30px;flex:none}
 .links{display:flex;margin-left:16px}
@@ -58,14 +63,11 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .words,.end h2,.end .btn{position:relative;z-index:9}
 .words{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 64px;align-items:end;margin-top:22px}
 .words p{font-size:clamp(17px,1.45vw,20px);line-height:1.42;max-width:31em}
-.words .note{max-width:40em;font-size:16px;margin-top:6px}
-.acts{justify-content:start;display:grid;grid-template-columns:auto auto;gap:4px 24px;align-items:center}
-.acts small{font-size:15px;grid-column:1/-1;padding-left:6px}
-.us{display:grid;grid-template-columns:25fr 43fr 30fr;gap:clamp(12px,2vw,30px);margin-top:clamp(40px,4.4vw,64px);--t:clamp(34px,4vw,60px);--h:clamp(280px,27vw,390px)}
+.us{display:grid;grid-template-columns:25fr 43fr 30fr;gap:clamp(12px,2vw,30px);margin-top:clamp(40px,4.4vw,64px);--t:round(clamp(34px,4vw,60px),1px);--h:clamp(280px,27vw,390px)}
 .u{position:relative;height:var(--h);color:var(--c);--r:clamp(44px,6vw,90px)}
 .ring{position:absolute;inset:0;border:var(--t) solid;border-top:0;border-radius:0 0 calc(var(--r) + var(--t)) calc(var(--r) + var(--t));z-index:2;pointer-events:none}
 .ring::before,.ring::after{content:"";position:absolute;width:var(--t);background:currentColor;border-radius:99px}
-.ring::before{left:calc(var(--t)*-1);top:calc(var(--t)/-2);height:var(--t)}
+.ring::before{left:calc(var(--t)*-1);top:calc(var(--t)/-2);height:calc(var(--t)*1.5);border-radius:99px 99px 0 0}
 .ring::after{right:calc(var(--t)*-1);top:calc(var(--t)/-2);bottom:calc(var(--t)*-1)}
 .u>.in{position:absolute;inset:-42px calc(var(--t) - 1px) calc(var(--t) - 1px);overflow:hidden;border-radius:0 0 var(--r) var(--r);z-index:1;color:var(--foreground)}
 .u .slot{position:absolute;left:50%;translate:-50% 0}
@@ -91,9 +93,8 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .btn.sm{padding:0 17px}
 .hero{padding-top:92px}h1 br{display:none}
 .words{margin-top:16px}
-.acts{column-gap:20px}
 .acts .big{padding:0 30px}
-.us{grid-template-columns:minmax(0,1fr) minmax(0,1fr);--t:clamp(24px,6.6vw,44px);--h:clamp(200px,54vw,330px);row-gap:clamp(38px,10vw,64px);margin-top:clamp(38px,10vw,60px)}
+.us{grid-template-columns:minmax(0,1fr) minmax(0,1fr);--t:round(clamp(24px,6.6vw,44px),1px);--h:clamp(200px,54vw,330px);row-gap:clamp(38px,10vw,64px);margin-top:clamp(38px,10vw,60px)}
 .u{--r:clamp(38px,11vw,80px)}
 .u.a{grid-area:1/1}
 .u.b{grid-area:1/2}
@@ -101,12 +102,8 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .u.c .slot{width:calc(100% + 2*var(--t) - 24px);bottom:0}
 }
 @media(max-width:350px){.brand span{position:absolute;clip-path:inset(50%)}
-.acts{grid-template-columns:1fr}}
+}
 :lang(vi):is(h1,h2,h3){line-height:1.12}
-:lang(vi).acts{display:flex;flex-wrap:wrap;align-items:center}
-:lang(vi).acts small{flex-basis:100%}
-@media(max-width:500px){.acts:lang(vi){gap:4px 12px}
-.acts:lang(vi) .big{font-size:1rem;padding:0 15px}}
 
 
 .panel .jump>a:first-child{padding-right:48px}
@@ -114,7 +111,5 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
   body:has(.sheet:target) :is(main,footer,.skip),.bar:has(.sheet:target)>:not(.sheet,#closed){visibility:hidden}
 }
 body:has(.sheet:target) :is(main,footer,.skip),.bar:has(.sheet:target)>:not(.sheet,#closed){interactivity:inert}
-:lang(vi).acts{max-width:26rem}
 @media(max-width:24rem){.bar .btn.sm:lang(vi){font-size:14px;padding:0 10px}.brand{flex-shrink:0}}
-@media(max-width:22rem){.acts .btn.big{padding-inline:20px}}
 `;

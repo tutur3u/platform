@@ -18,3 +18,11 @@ export function escapeCopy(messages: Copy) {
     Object.entries(messages).map(([key, value]) => [key, escapeText(value)])
   ) as Copy;
 }
+
+/** Leaves the notes and the indentation of a stylesheet out of the document. */
+export function compact(styles: string) {
+  return styles
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*\n\s*/g, '\n')
+    .replace(/;\}/g, '}');
+}

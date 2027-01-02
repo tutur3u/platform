@@ -4,13 +4,15 @@ import { productStyles } from './product-styles';
 import sorbet from '@tuturuuu/ui/sorbet-tokens.json';
 import { closing, directory, openSource } from './about';
 import { aboutStyles } from './about-styles';
-import type { Copy, Locale } from './copy';
+import { compact, type Copy, type Locale } from './copy';
 import { fonts, latin, vietnamese } from './media';
 import { motion } from './motion';
-import { footer, navigation } from './navigation';
+import { openingStyles } from './opening-styles';
+import { footer, navigation, tourDestinations } from './navigation';
 import { pricing } from './pricing';
 import { priceStyles } from './pricing-styles';
 import { shell } from './shell-styles';
+import { storyStyles } from './story-styles';
 import { palette } from './theme';
 import { type Demos, tour } from './tour';
 import { tourStyles } from './tour-styles';
@@ -19,7 +21,7 @@ const base = 'https://tuturuuu.com/home/new';
 const preload = (url: string) =>
   `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`;
 
-export function page(t: Copy, locale: Locale, demos: Demos) {
+export function page(t: Copy, locale: Locale, demos: Demos, plans: boolean) {
   return `<!doctype html>
 <html lang="${locale}">
 <head>
@@ -41,15 +43,15 @@ ${preload(latin)}${locale === 'vi' ? preload(vietnamese) : ''}
 <meta property="og:type" content="website">
 <meta property="og:url" content="${base}?lang=${locale}">
 <meta property="og:image" content="https://tuturuuu.com/media/logos/og-image.jpg">
-<style>${fonts}${palette}${shell}${tourStyles}${previewStyles}${productStyles}${aboutStyles}${priceStyles}${motion}</style>
+<style>${compact(`${fonts}${palette}${shell}${tourStyles}${previewStyles}${productStyles}${aboutStyles}${plans ? priceStyles : ''}${openingStyles}${motion}${storyStyles}`)}</style>
 </head>
 <body>
 ${people}
-${navigation(t, locale)}
+${navigation(t, locale, tourDestinations(t, plans))}
 <main id="main" tabindex="-1">
   ${tour(t, demos)}
   ${directory(t)}
-  ${pricing(t, locale)}
+  ${plans ? pricing(t, locale) : ''}
   ${openSource(t)}
   ${closing(t)}
 </main>

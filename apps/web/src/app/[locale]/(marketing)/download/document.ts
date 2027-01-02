@@ -2,6 +2,7 @@ import sorbet from '@tuturuuu/ui/sorbet-tokens.json';
 import { createPageMetadata } from '@tuturuuu/utils/common/page-metadata';
 import { aboutStyles } from '@/components/landing/flagship/about-styles';
 import {
+  compact,
   escapeCopy,
   escapeText as esc,
   type Locale,
@@ -10,6 +11,7 @@ import { people } from '@/components/landing/flagship/demo-art';
 import { previewStyles } from '@/components/landing/flagship/demo-styles';
 import { fonts, latin, vietnamese } from '@/components/landing/flagship/media';
 import { motion } from '@/components/landing/flagship/motion';
+import { openingStyles } from '@/components/landing/flagship/opening-styles';
 import { footer, navigation } from '@/components/landing/flagship/navigation';
 import { shell } from '@/components/landing/flagship/shell-styles';
 import { palette } from '@/components/landing/flagship/theme';
@@ -118,7 +120,7 @@ ${head(locale)}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="${sorbet.hues.yellow.light.fill}">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="${sorbet.hues.purple.dark.fill}">
-<style>${fonts}${palette}${shell}${tourStyles}${previewStyles}${aboutStyles}${downloadStyles}${motion}</style>
+<style>${compact(`${fonts}${palette}${shell}${tourStyles}${previewStyles}${aboutStyles}${openingStyles}${downloadStyles}${motion}`)}</style>
 </head>
 <body>
 ${people}

@@ -30,7 +30,7 @@ function theme(mode: 'light' | 'dark') {
 const boothColors = Object.entries(sorbet.hues)
   .map(
     ([hue, pair]) =>
-      `:is(#edufest,.td-hive) .${hue}{--k:${pair.light.fill};--s:${pair.light.ink};--lift:var(--row-${hue},0px)}`
+      `:is(#edufest,.td-hive,.crowd) .${hue}{--k:${pair.light.fill};--s:${pair.light.ink};--lift:var(--row-${hue},0px)}`
   )
   .join('');
 
@@ -48,7 +48,5 @@ ${boothColors}
 :is(#edufest,.td-hive) .t{fill:var(--k)}
 :is(#edufest,.td-hive) .l{fill:color-mix(in oklab,var(--k),var(--s) 26%)}
 :is(#edufest,.td-hive) .r{fill:color-mix(in oklab,var(--k),var(--s) 48%)}
-:is(#edufest,.td-hive) .p rect,:is(#edufest,.td-hive) .p circle{fill:var(--s)}
-:is(#edufest,.td-hive) .sh{fill:var(--scrim)}
-@media(prefers-color-scheme:dark){:is(#edufest,.td-hive) .p rect,:is(#edufest,.td-hive) .p circle{fill:var(--k)}}
+:is(#edufest,.td-hive,.crowd) .sh{fill:var(--scrim)}
 `;
