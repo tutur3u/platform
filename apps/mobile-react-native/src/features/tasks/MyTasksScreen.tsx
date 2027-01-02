@@ -316,6 +316,7 @@ export function MyTasksScreen({
                 label={String(section.totalCount)}
                 tone={section.tone}
                 calm
+                style={styles.count}
               />
               <Ionicons
                 name={section.collapsed ? 'chevron-down' : 'chevron-up'}
@@ -355,6 +356,7 @@ export function MyTasksScreen({
 }
 
 const styles = StyleSheet.create({
+  count: { alignSelf: 'center' },
   flex: { flex: 1 },
   filtersRow: { flexDirection: 'row' },
   sectionHeader: {
