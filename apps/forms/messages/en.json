@@ -1,4 +1,9 @@
 {
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "account_switcher": {
     "account_added_error": "Failed to add account",
     "account_added_success": "Account added successfully!",

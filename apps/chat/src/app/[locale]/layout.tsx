@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { OfflineProvider } from '@tuturuuu/offline/provider';
 import { SatelliteVersionBadge } from '@tuturuuu/satellite/version-badge';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
@@ -72,6 +73,7 @@ export default async function RootLayout({ children }: Props) {
               <Providers>
                 <NextIntlClientProvider>
                   {children}
+                  <OpenInApp />
                   <Suspense fallback={null}>
                     <SatelliteVersionBadge appName="Chat" />
                   </Suspense>

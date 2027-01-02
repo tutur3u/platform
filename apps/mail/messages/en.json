@@ -1,4 +1,9 @@
 {
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "account_switcher": {
     "accounts": "Accounts",
     "current_account": "Current Account",

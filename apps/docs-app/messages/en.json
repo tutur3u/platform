@@ -11,6 +11,11 @@
       "styles_source": "CSL styles"
     }
   },
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "docs-app": {
     "actions": "Actions for {name}",
     "cancel": "Cancel",

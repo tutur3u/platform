@@ -860,6 +860,11 @@
     "workspace_slug_placeholder": "ten-nhom-cua-ban",
     "workspaces": "Không gian làm việc"
   },
+  "desktop_link": {
+    "always": "Luôn mở",
+    "close": "Đóng",
+    "open": "Mở trong ứng dụng"
+  },
   "experimental-ui": {
     "corners": {
       "round": "Tròn",

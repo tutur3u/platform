@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import '@tuturuuu/ui/globals.css';
 import { Providers } from '@tuturuuu/satellite/providers';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
@@ -47,6 +48,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         >
           <NuqsAdapter>
             <div className="min-h-dvh">{children}</div>
+            <OpenInApp />
           </NuqsAdapter>
           <Toaster />
         </Providers>

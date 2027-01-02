@@ -860,6 +860,11 @@
     "workspace_slug_placeholder": "your-team",
     "workspaces": "Workspaces"
   },
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "experimental-ui": {
     "corners": {
       "round": "Round",

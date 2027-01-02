@@ -1,4 +1,9 @@
 {
+  "desktop_link": {
+    "always": "Always",
+    "close": "Close",
+    "open": "Open in app"
+  },
   "login": {
     "back_to_email": "Back to email",
     "captcha_error": "Security check failed. Retrying...",

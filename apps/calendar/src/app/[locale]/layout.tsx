@@ -1,3 +1,4 @@
+import { OpenInApp } from '@tuturuuu/ui/custom/open-in-app';
 import { OfflineProvider } from '@tuturuuu/offline/provider';
 import { calendarOfflineContract } from '@/runtime/offline-assets';
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
@@ -87,6 +88,7 @@ export default async function RootLayout({ children }: Props) {
               <Providers appName={siteConfig.name} nonce={requestNonce()}>
                 <FadeSettingInitializer />
                 {children}
+                <OpenInApp />
                 <PwaStatus
                   labels={{
                     offline_status: pwa('offline_status'),

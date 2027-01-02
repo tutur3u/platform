@@ -43,7 +43,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "apps/contacts": [
     "certificates",
@@ -144,7 +145,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "apps/nova": [
     "invoice-subscriptions",
@@ -178,7 +180,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "apps/rewise": [
     "invoice-subscriptions",
@@ -192,7 +195,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "apps/workspace": [
     "certificates",
@@ -203,7 +207,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "$keyExceptionsComment": "Key-level exceptions for shared package translation keys that specific apps do not need. Supports wildcards: 'namespace.*' skips all keys under a namespace. Remove entries as apps add the missing keys.",
   "keyExceptions": {
@@ -357,7 +362,8 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ],
   "apps/parley": [
     "invoice-subscriptions",
@@ -385,6 +391,7 @@
     "wiki",
     "office-api",
     "office-workspace",
-    "office_sheets"
+    "office_sheets",
+    "desktop_link"
   ]
 }
