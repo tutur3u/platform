@@ -51,7 +51,6 @@ function folder(t) {
 
 test('without a store nothing is admitted and nothing is sealed', async (t) => {
   for (const change of [
-    { available: false },
     { asyncAvailable: false },
     { backend: 'basic_text' },
     { backend: 'unknown' },
@@ -65,6 +64,16 @@ test('without a store nothing is admitted and nothing is sealed', async (t) => {
     assert.equal(state.sealed, 0);
     assert.equal(existsSync(join(data, 'kept-by-system-store')), false);
   }
+  const windows = fake('win32');
+  windows.state.available = false;
+  assert.equal(await windows.guard.admit(folder(t)), false);
+  const linux = fake();
+  linux.state.available = false;
+  assert.equal(
+    await linux.guard.admit(folder(t)),
+    true,
+    'Linux never asks the question that stops the app'
+  );
   const { guard } = fake('freebsd');
   assert.equal(await guard.admit(folder(t)), false);
 });
@@ -111,7 +120,7 @@ test('a store that fails halfway hands out nothing', async (t) => {
     guard.keychain.encryptStringAsync('secret'),
     NoSystemStore
   );
-  state.available = false;
+  state.backend = 'basic_text';
   assert.throws(() => guard.require(), NoSystemStore);
   await assert.rejects(guard.keychain.decryptStringAsync(Buffer.from('x')));
 });

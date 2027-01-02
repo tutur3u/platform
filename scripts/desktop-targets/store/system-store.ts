@@ -51,10 +51,14 @@ export function guardStore(store: SystemStore, probe: () => string) {
   /** The store in use now. Throws if it can't be used. */
   function current(): string {
     try {
-      if (store.isAvailable()) {
-        if (store.platform === 'win32') return 'dpapi';
-        const backend = store.platform === 'linux' ? store.backend() : '';
+      // On Linux `isAvailable` waits for the keyring's password with the whole
+      // app stopped, deaf to a request to end. Only the store's name is asked;
+      // what really seals is proved by the tag, in `held`.
+      if (store.platform === 'linux') {
+        const backend = store.backend();
         if (LINUX.has(backend)) return backend;
+      } else if (store.platform === 'win32' && store.isAvailable()) {
+        return 'dpapi';
       }
     } catch {
       // A store that can't say is no store.

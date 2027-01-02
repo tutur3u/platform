@@ -90,6 +90,7 @@ refusal='your sign.?in safe'
 openbox >wm.log 2>&1 &
 wm=$!
 /opt/tuturuuu-desktop/tuturuuu >app.log 2>&1 &
+app=$!
 trap 'kill "$wm" 2>/dev/null || true; pkill -f "^/opt/tuturuuu-desktop/" || true' EXIT
 fail() {
   echo "$mode: $1"
@@ -138,11 +139,17 @@ fi
 
 case $mode in
   store) pkill -f '^/opt/tuturuuu-desktop/' || true ;;
-  # The app waits inside the keyring's question and answers no ordinary signal.
-  locked) pkill -KILL -f '^/opt/tuturuuu-desktop/' || true ;;
+  # With the question unanswered, the app still has to end when asked.
+  locked) pkill -f '^/opt/tuturuuu-desktop/tuturuuu' || true ;;
   *) xdotool key Return ;;
 esac
 ended || fail 'the app did not end'
+status=0
+wait "$app" || status=$?
+echo "$mode: the app ended with status $status"
+case $status in
+  133 | 134 | 139) fail 'the app crashed while ending' ;;
+esac
 
 if [[ $mode == store ]]; then
   # A cookie written by Electron itself, with cookies encrypted as in the app,
