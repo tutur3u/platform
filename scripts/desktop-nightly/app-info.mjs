@@ -50,7 +50,13 @@ export const readInfo = (app) => readPlist(join(app, 'Contents/Info.plist'));
  * Electron ships its own usage descriptions, icon and network exception, so
  * each value is compared, not only looked for.
  */
-export function assertInfo(info, version = VERSION) {
+export function assertInfo(
+  info,
+  version = VERSION,
+  texts = builder.mac.extendInfo
+) {
+  // The pinned tree may be of an app that never captures the sound of the Mac.
+  const sound = texts.NSAudioCaptureUsageDescription;
   const expected = {
     CFBundleIdentifier: IDENTIFIER,
     CFBundleName: PRODUCT,
@@ -59,9 +65,9 @@ export function assertInfo(info, version = VERSION) {
     CFBundleIconFile: 'icon.icns',
     ElectronSquirrelPreventDowngrades: true,
     LSFileQuarantineEnabled: true,
-    NSCameraUsageDescription: builder.mac.extendInfo.NSCameraUsageDescription,
-    NSMicrophoneUsageDescription:
-      builder.mac.extendInfo.NSMicrophoneUsageDescription,
+    NSCameraUsageDescription: texts.NSCameraUsageDescription,
+    NSMicrophoneUsageDescription: texts.NSMicrophoneUsageDescription,
+    ...(sound && { NSAudioCaptureUsageDescription: sound }),
   };
   for (const [key, value] of Object.entries(expected))
     if (value === undefined || info[key] !== value)

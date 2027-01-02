@@ -1,12 +1,27 @@
 import type { MeetRealtimeTrackKind } from '@tuturuuu/realtime/meet';
 
+const smoothScreens = new WeakSet<MediaStreamTrack>();
+
+export const isScreenSmooth = (track: MediaStreamTrack) =>
+  smoothScreens.has(track);
+
+/** "Optimize for video": a shared screen gives up sharpness before movement. */
+export function setScreenSmooth(track: MediaStreamTrack, smooth: boolean) {
+  if (smooth) smoothScreens.add(track);
+  else smoothScreens.delete(track);
+  track.contentHint = contentHintFor('screen', track);
+}
+
 /** Encoder hints per publication: speech and text stay crisp, cameras stay smooth. */
-export function contentHintFor(kind: MeetRealtimeTrackKind) {
+export function contentHintFor(
+  kind: MeetRealtimeTrackKind,
+  track?: MediaStreamTrack
+) {
   return kind === 'audio'
     ? 'speech'
     : kind === 'screen_audio'
       ? 'music'
-      : kind === 'screen'
+      : kind === 'screen' && !(track && isScreenSmooth(track))
         ? 'detail'
         : 'motion';
 }

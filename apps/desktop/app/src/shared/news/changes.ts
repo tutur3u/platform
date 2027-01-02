@@ -10,6 +10,15 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'meet-share-screen',
+    about: 'meet',
+    kind: 'new',
+    text: {
+      en: 'Share a window or your screen in a Meet call, with the sound of your Mac if you like. The others stay in view in a small window, and a toolbar at the top of the screen changes the share as you go. Sharing stops when the app locks. Needs macOS 13 or later.',
+      vi: 'Chia sẻ một cửa sổ hoặc màn hình trong cuộc gọi Meet, kèm âm thanh của máy Mac nếu bạn muốn. Bạn vẫn thấy mọi người trong một cửa sổ nhỏ, và có thể thay đổi việc chia sẻ bằng thanh công cụ ở đầu màn hình. Khi ứng dụng bị khóa, việc chia sẻ sẽ dừng. Cần macOS 13 trở lên.',
+    },
+  },
+  {
     id: 'says-it-was-updated',
     about: 'tuturuuu',
     kind: 'better',
@@ -677,25 +686,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'Offline mode, in the menu at your name: you stay signed in, your apps use what is on this Mac, and Tuturuuu connects to nothing until you turn it off. Mira can’t run in it yet.',
       vi: 'Chế độ ngoại tuyến, trong trình đơn ở tên của bạn: bạn vẫn đăng nhập, các ứng dụng dùng những gì có trên máy Mac này, và Tuturuuu không kết nối tới đâu cho đến khi bạn tắt chế độ này. Mira chưa chạy được trong chế độ này.',
-    },
-  },
-  {
-    id: 'workspace-pictures',
-    about: 'tuturuuu',
-    kind: 'better',
-    text: {
-      en: 'The sidebar and its list of workspaces show each workspace’s own picture, or the Tuturuuu logo if it has none. The pictures are there offline too.',
-      vi: 'Thanh bên và danh sách không gian làm việc hiện ảnh riêng của từng không gian, hoặc logo Tuturuuu nếu chưa có ảnh. Ảnh vẫn hiện khi không có mạng.',
-    },
-  },
-  {
-    id: 'habits-on-home',
-    about: 'habits',
-    kind: 'better',
-    channels: ['canary', 'dev'],
-    text: {
-      en: 'Home now lists your habits by name, with today’s progress, a button to log each one and Undo. Water and Focus are left out of the list while they have their own widgets.',
-      vi: 'Trang chủ nay hiện tên từng thói quen cùng tiến độ hôm nay, nút ghi nhanh và nút hoàn tác. Nước uống và Tập trung không hiện trong danh sách khi đã có tiện ích riêng.',
     },
   },
   ...EARLIER,

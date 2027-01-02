@@ -4933,8 +4933,9 @@ sent unprocessed (no echo cancellation, noise suppression or gain control) to
 keep music and video faithful, while the microphone keeps its own echo
 cancellation, noise suppression and gain control.
 
-The in-call badge reports whether captured audio is available, and a
-video-only capture still works. Without audio, the badge explains why for the
+The sound button of the sharing bar reports whether captured audio is available
+(an in-call badge in the desktop app), and a video-only capture still works.
+Without audio, it explains why for the
 shared surface, from the track’s `displaySurface` setting and never the user
 agent:
 
@@ -4945,14 +4946,56 @@ agent:
   where the browser can’t share system sound.
 - Surface not reported: no audio is being shared.
 
-A live audio track that is still muted shows no badge until it delivers, so
+A live audio track that delivers nothing yet counts as sound, and the badge waits, so
 Meet does not claim “no audio” for a track that is about to start. If it stays
-muted for 5 seconds the badge falls back to the no-audio explanation for the
+muted for 5 seconds both fall back to the no-audio explanation for the
 shared surface; any change to the track restarts that wait. The call's audio
 pipeline plays shared audio, and muting the microphone does not mute shared audio.
 Stopping screen sharing stops both its audio and video tracks. The host’s
 shared audio is included in the existing consent-controlled transcription
 mixer.
+
+### Controls while sharing in the browser
+
+These apply to Meet and to Parley, which ships the same call. The desktop app
+has its own, so `isDesktopShell` leaves these out there.
+
+- **The bar.** Every browser that can share shows a bar over the shared picture:
+  sound, "Optimize for video", something else to share, and stop.
+- **The floating window.** Chrome and Edge also open a small window over other
+  apps with each share (Document Picture-in-Picture). It names who is speaking,
+  shows the person's own camera and the others whose camera is on, and has the
+  microphone, camera, sound and stop buttons. Two buttons switch between three
+  sizes: with the shared picture, without it, and only the buttons. Closing it
+  does not end the share, and the bar can open it again.
+- **It shows in a share of the whole screen.** A page cannot leave its window
+  out of a capture, so the others see it there. They do not in a share of a tab
+  or a window.
+- **Sound.** The browser's picker decides whether a share has sound. A share
+  with sound can be muted and unmuted, and stays muted when the person chooses
+  something else within it, also after a choice without sound in between. The
+  sound button then says *Share sound again*. Only a new share starts unmuted.
+  One without sound gets it only by choosing again, and the sound button opens
+  the picker for that.
+- **Optimize for video** is off with each new share and stays as set when the
+  person chooses something else within one. The picture then keeps its movement,
+  up to 30 frames per second, and gives up sharpness first. The plan's ceiling
+  for shared screens, saver mode and a busy processor keep the lower rate.
+- **Something else to share.** The others see the old picture until the new one
+  is chosen, and closing the picker keeps the old one. The new picture takes the
+  place of the old one in the same publication, within the plan's height limit.
+  If sending it fails, the person sees an error, the new picture stays the
+  current share with its controls, and the room sends it again.
+
+A browser opens the floating window only shortly after a press, and a picker can
+stay open for longer. `useShareWindow` therefore opens it in the press that asks
+for the share, and closes it if nothing is chosen and as soon as the share ends,
+without waiting for the server. Where the browser refuses, the bar still has
+every control.
+
+Regression coverage: `screen-share-controls.test.tsx`,
+`use-meet-room-screen-share.test.tsx` and `bandwidth.test.ts` in `meet-core`.
+The picker, the window over other apps and its sizes need a real Chrome.
 
 ### Screen audio: echo regression plan
 
@@ -4983,10 +5026,10 @@ passed to `getDisplayMedia` on every share).
 
 | Platform | Check | Status | Date | Device | Owner |
 | --- | --- | --- | --- | --- | --- |
-| Windows, Chrome | Entire screen offers **Also share system audio**; with it on the badge reads *Sharing screen audio*; with it off the badge explains the option. Echo plan steps 1–5 pass. | Not yet run | | | |
+| Windows, Chrome | Entire screen offers **Also share system audio**; with it on the sound button reads *Mute shared sound*; with it off it explains the option. Echo plan steps 1–5 pass. | Not yet run | | | |
 | Windows, Edge | Same as Chrome. | Not yet run | | | |
 | ChromeOS, Chrome | Same as Windows; confirm whether Meet’s own sound is excluded. | Not yet run | | | |
-| macOS, Chrome | On versions that offer system audio, as on Windows; confirm whether Meet’s own sound is excluded. Otherwise the badge reads *Screen shared without audio* with “No sound is being shared…” and suggests sharing a tab. Tab audio still works. | Not yet run | | | |
+| macOS, Chrome | On versions that offer system audio, as on Windows; confirm whether Meet’s own sound is excluded. Otherwise the sound button reads *Choose again to share sound* with “No sound is being shared…” and suggests sharing a tab. Tab audio still works. | Not yet run | | | |
 | Any | Sharing a window shows the window-audio explanation unless the browser offered window audio. | Not yet run | | | |
 
 The host can click the meeting title to rename it in a dialog, without changing
@@ -5019,6 +5062,78 @@ period instead of waiting for the browser's longer timeout. Events from the old
 socket cannot change the replacement connection or settle its pending requests.
 Intentional leave and promptly received policy-close codes still stop retries.
 
+
+### Screen sharing in the desktop app
+
+The desktop app shares a screen on macOS 13 or later, and the sound of the Mac
+from 14.2. Elsewhere it refuses and offers to open the call in the browser.
+
+- **Choosing.** Each share opens a panel with a picture of every screen and
+  window, those of other desktops and apps in full screen last. Nothing is chosen in advance. Sound and "Optimize for video" are
+  separate switches that start off with each share; for something else to share
+  within one they keep what is set. The panel needs the Screen
+  Recording permission of macOS; without it, it says so and leads to System
+  Settings.
+- **Who may ask.** Only the Meet page itself, in front, unlocked and after a
+  click. Embedded frames and other pages are refused.
+- **Sound.** The app captures `loopbackWithoutChrome`: everything the Mac plays
+  except the app itself, so nobody in the call hears themselves. Electron passes
+  the name on to Chromium but does not document it.
+- **While sharing.** A small window over all apps names who is speaking, shows
+  the person's own camera and a scrolling list of the others whose camera is on,
+  and has the microphone, camera, sound and stop buttons. Two buttons switch
+  between three sizes: with the shared picture, without it, and only the
+  buttons. It asks macOS to leave it out of captures. Locking the app, leaving
+  the page or closing that window ends the share. Sound can be turned on there
+  only once the person has chosen it in the panel or the toolbar.
+- **Changing a share.** A toolbar comes when the pointer is at the upper edge of
+  a screen, and for four seconds at the start. It turns sound and "Optimize for
+  video" on and off, opens the panel for something else to share, and stops. The
+  others see a shared window until the new one is chosen. A shared screen turns
+  black for them before the panel opens, because macOS may show the panel in a
+  capture of the screen. If the page doesn't confirm that within a second, the
+  panel stays closed. Cancelling brings the picture back. No page draws the
+  toolbar.
+- **Cancelling** is not an error, so Meet shows no message
+  (`isScreenShareCancelled`).
+
+The list has the cameras on Meet's current stage page, because Meet receives no
+others. The page opens the small window and draws into it, since only the page
+has the videos. It reads Meet's own tiles and presses Meet's own buttons;
+`desktop-share-window.test.tsx` in `meet-core` holds the markers it needs. The
+app gives that window its look, and turns off background throttling meanwhile:
+Meet stops the videos of others in a page that is out of sight.
+
+Electron lists only the windows of the desktop in front, so
+`elsewhere.ts` asks macOS for the others. Their pictures stay in memory.
+
+Meet gets one sound track for the whole share. What the Mac plays goes into it
+only while sound is on; otherwise nothing is captured and the track is muted.
+Turning it off always wins, also over a capture that is still on its way.
+Turning sound on is a second capture that the app itself asks the page for,
+and the only one it allows during a share; any other request then is refused and
+changes nothing. To share something else, the page
+ends the share and presses Meet’s own share button, so Meet knows what it shares.
+
+Electron 45 reports `getDisplayMedia` and the old `getUserMedia` capture with
+the same permission and the same details, and the old one records without a
+choice. The permission alone must therefore never allow a capture. The app tells
+them apart by an announcement from the preload and by the display-media handler,
+which Electron runs inside `callback(true)` for `getDisplayMedia` only. If that
+handler has not run, the page loses its process before it gets a stream.
+
+Once Electron has the source, the app forgets a share only after the page has
+reported the end of every track and copy, or is gone. A page that does not
+report in time loses its process. The report comes from the preload, which runs
+beside Meet's own scripts: this guards against other pages, frames and mistakes,
+not against a Meet page that works around the preload.
+
+Check this behavior and the name of the sound source with each new Electron
+version. Check also that `getDisplayMedia` works without a fresh click: sharing
+something else and turning sound on later depend on it. Chromium has a feature
+that requires one, `GetDisplayMediaRequiresUserActivation`. If it is on, sharing
+something else ends the old share and starts no new one. The rules live in `apps/desktop/app/src/main/screen-share`, with
+regression tests in `test/screen-share.test.ts` and `test/permissions.test.ts`.
 
 ### Media timeout and managed TURN fallback
 

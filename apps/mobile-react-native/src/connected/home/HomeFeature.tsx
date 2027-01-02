@@ -13,6 +13,7 @@ import {
   useTasksCard,
 } from './cards';
 import { HomeCard } from './HomeCard';
+import { WeekAheadBars } from './WeekAheadBars';
 
 const layout: HomeLayout = [
   { id: 'calendar', wide: false },
@@ -57,7 +58,7 @@ export function HomeFeature({
     />
   );
   // The day of the events, which can be another one than the phone's.
-  const { today } = events;
+  const { today, week } = events;
 
   return (
     <DashboardScreen
@@ -81,6 +82,25 @@ export function HomeFeature({
             'calendar',
             m.homeCardsCalendar,
             m.homeNoMoreEvents
+          ),
+          'week-ahead': (
+            <HomeCard
+              state={week}
+              name={m.homeCardsWeekAhead}
+              empty={m.homeWeekAheadEmpty}
+              locale={locale}
+              testID="home-week-ahead"
+              onOpen={() => onOpenFeature?.('calendar')}
+              onRetry={events.refresh}
+            >
+              {week.days.length > 0 ? (
+                <WeekAheadBars
+                  state={week}
+                  name={m.homeCardsWeekAhead}
+                  onOpen={() => onOpenFeature?.('calendar')}
+                />
+              ) : null}
+            </HomeCard>
           ),
           habits: card(habits, 'habits', m.homeCardsHabits, m.homeHabitsNone),
         },

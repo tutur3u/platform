@@ -104,7 +104,9 @@ export function useLocalMediaControls({
 
 export function lockRoomMediaControls(
   localControls: ReturnType<typeof useLocalMediaControls>,
-  stateRef: RefObject<CallState>
+  stateRef: RefObject<CallState>,
+  /** Fits the senders to what they send now. */
+  refreshSenders: () => void
 ) {
   return {
     ...localControls,
@@ -127,6 +129,12 @@ export function lockRoomMediaControls(
     toggleScreenShare: async () => {
       if (!localMediaLocks(stateRef.current).screen)
         await localControls.toggleScreenShare();
+    },
+    switchScreenShare: async () => {
+      if (localMediaLocks(stateRef.current).screen) return;
+      await localControls.switchScreenShare();
+      // The new picture may be taller than the plan allows to send.
+      refreshSenders();
     },
   };
 }

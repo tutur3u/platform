@@ -27,6 +27,7 @@ import {
   whileOpen,
   whileOpenNow,
 } from '../src/main/lock/state.ts';
+import { filesWith, sources } from './main-sources.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -579,22 +580,6 @@ test('an answer counts only if nothing was locked in between', async (t) => {
   assert.equal(isOpen, true);
 });
 
-/** Every file of the main process, with its text. */
-const sources = () => {
-  const root = new URL('../src/main/', import.meta.url);
-  return readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.ts'))
-    .map((name) => ({
-      name,
-      text: readFileSync(new URL(name, root), 'utf8'),
-    }));
-};
-const filesWith = (pattern: RegExp) =>
-  sources()
-    .filter(({ text }) => pattern.test(text))
-    .map(({ name }) => name)
-    .sort();
-
 test('no other part of the app can open the lock or go around it', () => {
   assert.deepEqual(filesWith(/\bsetLocked\b/), [
     'lock/app-lock.ts',
@@ -603,10 +588,13 @@ test('no other part of the app can open the lock or go around it', () => {
   assert.deepEqual(filesWith(/\bpromptTouchID\b/), ['lock/prepare.ts']);
   // Every window has the cover.
   // Locking closes the sheet for every key, also Val's: `key-over-settings.test.ts`.
+  // It also closes the panel that chooses what to share and a share's toolbar.
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
     'key-window/sheet.ts',
     'lock/curtain.ts',
     'lumen/recovery-window.ts',
+    'screen-share/panel.ts',
+    'screen-share/toolbar.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);
   // Whoever adds one of these decides first what it shows while locked.
