@@ -270,14 +270,17 @@ test('resolved immutable target precedes checkout and pending-range configuratio
   assert.match(workflow, /cancel-in-progress: false/);
 });
 
-function expressionValue(expression, github) {
+// An input nobody filled in has its default, the empty text.
+const defaults = { unrecorded_version: '' };
+
+function expressionValue(expression, github, inputs = defaults) {
   // These actual workflow expressions use the shared JS/GHA boolean/string
   // operators and format(), so synthetic events exercise their admission values.
   return vm.runInNewContext(
     expression,
     {
       github,
-      inputs: {},
+      inputs,
       format: (pattern, value) => pattern.replace('{0}', String(value)),
     },
     { timeout: 100 }
@@ -361,6 +364,20 @@ for (const [label, event] of [
     assert.match(workflow, /cancel-in-progress: false/);
   });
 }
+
+test('a comparison with an unrecorded version starts no migration', () => {
+  const manual = {
+    event_name: 'workflow_dispatch',
+    ref: 'refs/heads/main',
+    event: {},
+  };
+  const inputs = { unrecorded_version: '20261229100044' };
+  assert.equal(expressionValue(admissionExpression, manual, inputs), false);
+  assert.equal(
+    expressionValue(concurrencyExpression, manual, inputs),
+    'supabase-production-migration'
+  );
+});
 
 for (const [label, event] of [
   [
