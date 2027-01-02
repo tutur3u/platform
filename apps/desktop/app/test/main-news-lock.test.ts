@@ -9,7 +9,7 @@ import { startWithPages } from './news-help.ts';
 
 test('an update is told of only after somebody unlocks the app', async (t) => {
   let note = '';
-  const { places, overHome, notice, stand } = await startWithPages(
+  const { places, overHome, notice, stand, told } = await startWithPages(
     t,
     (folder) => {
       note = join(folder, 'updated.json');
@@ -28,8 +28,7 @@ test('an update is told of only after somebody unlocks the app', async (t) => {
   assert.equal(existsSync(note), false);
   seen.proofs[0]?.(true);
   await sleep(200);
-  await stand();
-  assert.equal(notice()?.title, `Updated to ${app.getVersion()}`);
+  assert.equal((await told())?.title, `Updated to ${app.getVersion()}`);
   assert.equal(existsSync(note), true);
   assert.equal(places().includes('/home'), HOME_FOR_ALL);
   assert.deepEqual(overHome(), []);
