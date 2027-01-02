@@ -66,8 +66,10 @@ test('a bad, future or flooded log never closes main', () => {
   for (const extra of [{ by: '' }, { reason: 'a\nb' }, { reason: null }])
     assert.equal(state(1, closing(0, 5, extra)).door, null);
   assert.equal(state(1, closing(2, 5)).door, null);
-  const many = Array.from({ length: DOOR_HISTORY - 1 }, () => opening(-100));
-  assert.equal(state(1, ...many, closing(0, 5)).door, null);
+  const many = (at) =>
+    Array.from({ length: DOOR_HISTORY - 1 }, () => opening(at));
+  assert.equal(state(1, ...many(-100), closing(0, 5)).door, null);
+  assert.ok(state(1, ...many(-3000), closing(0, 5)).door);
 });
 
 // A small stand-in for GitHub's side of the door.

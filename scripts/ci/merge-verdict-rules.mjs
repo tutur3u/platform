@@ -49,10 +49,9 @@ function workflowResult(runs) {
       running = true;
       continue;
     }
-    // A fork's run that nobody admitted never started.
-    if (['SKIPPED', 'ACTION_REQUIRED'].includes(run.conclusion)) continue;
-    if (run.conclusion === 'CANCELLED') {
-      // A newer run replaces a cancelled one. Without one, it must run again.
+    if (run.conclusion === 'SKIPPED') continue;
+    if (['CANCELLED', 'ACTION_REQUIRED'].includes(run.conclusion)) {
+      // Cancelled, or never admitted. Only a newer run replaces it.
       if (index === 0) running = true;
       continue;
     }

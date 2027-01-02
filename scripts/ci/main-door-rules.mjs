@@ -5,7 +5,7 @@ export const DOOR_REF = 'refs/main-door/log';
 export const MAX_DOOR_MINUTES = 45;
 export const DAILY_DOOR_MINUTES = 75;
 export const DOOR_GAP_MINUTES = 15;
-// The newest markers that are read. More in one day keep main open.
+// The newest markers that are read. More in two days keep main open.
 export const DOOR_HISTORY = 50;
 
 const MINUTE = 60_000;
@@ -45,7 +45,10 @@ export function doorState(markers, now) {
         sum + Math.max(0, Math.min(stop.end, to) - Math.max(stop.at, from)),
       0
     );
-  let damaged = markers.length >= DOOR_HISTORY;
+  // With a full page, older markers of the same day could be missing.
+  let damaged =
+    markers.length >= DOOR_HISTORY &&
+    !(Date.parse(markers.at(-1).committedDate) < now - 2 * DAY);
   let latest = -Infinity;
   for (const marker of [...markers].reverse()) {
     const item = read(marker);

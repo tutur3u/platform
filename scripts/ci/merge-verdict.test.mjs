@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { client } from './merge-verdict-github.mjs';
+import { client, sharesCommit } from './merge-verdict-github.mjs';
 import { createMemory, health, OWN_FILES, sweep } from './merge-verdict.mjs';
 import {
   evaluatePullRequest,
@@ -100,6 +100,48 @@ test('a run that a newer one replaced does not wait forever', () => {
     ]),
     'SUCCESS'
   );
+});
+
+test('a run that was never admitted waits until a newer one replaces it', () => {
+  const unadmitted = run('x.yaml', 'ACTION_REQUIRED', 1);
+  assert.equal(state([...green(), unadmitted]), 'PENDING');
+  assert.equal(
+    state([...green(), unadmitted, run('x.yaml', 'SUCCESS', 2)]),
+    'SUCCESS'
+  );
+});
+
+test('a fork waits for any other fork with its commit, our own branch never does', () => {
+  const shares = (own, other) =>
+    sharesCommit(
+      { number: 1, headRefOid: 'a', isCrossRepository: false, ...own },
+      {
+        associatedPullRequests: {
+          nodes: [
+            { number: 1, headRefOid: 'a', isCrossRepository: false, ...own },
+            {
+              number: 2,
+              headRefOid: 'a',
+              isCrossRepository: false,
+              state: 'OPEN',
+              baseRefName: 'main',
+              ...other,
+            },
+          ],
+        },
+      }
+    );
+  const fork = { isCrossRepository: true };
+  const closed = { state: 'CLOSED' };
+  for (const change of [{}, closed, { baseRefName: 'production' }]) {
+    assert.equal(shares(fork, { ...fork, ...change }), true);
+    assert.equal(shares({}, { ...fork, ...change }), false);
+    assert.equal(shares(fork, change), false);
+  }
+  assert.equal(shares(fork, { ...fork, headRefOid: 'b' }), false);
+  assert.equal(shares({}, {}), true);
+  assert.equal(shares({}, closed), false);
+  assert.equal(shares({}, { ...closed, baseRefName: 'production' }), true);
 });
 
 test('a label-only run of Cheap PR Checks proves nothing', () => {

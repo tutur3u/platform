@@ -56,14 +56,17 @@ const overviewQuery = (files, doorHistory) => `query(
 }`;
 
 // Another pull request of this repository with the same head mixes its runs
-// in when it is open, or ever had another base.
-const sharesCommit = (node, commit) =>
+// in when it is open, or ever had another base. Runs of forks name no branch,
+// so any other fork's pull request with the same head mixes its runs in.
+export const sharesCommit = (node, commit) =>
   (commit?.associatedPullRequests.nodes ?? []).some(
     (other) =>
       other.number !== node.number &&
       other.headRefOid === node.headRefOid &&
-      !other.isCrossRepository &&
-      (other.state === 'OPEN' || other.baseRefName !== 'main')
+      (node.isCrossRepository
+        ? other.isCrossRepository
+        : !other.isCrossRepository &&
+          (other.state === 'OPEN' || other.baseRefName !== 'main'))
   );
 
 function pullFrom(node) {
@@ -80,7 +83,7 @@ function pullFrom(node) {
     labels: node.labels.nodes.map((label) => label.name),
     oid: node.headRefOid,
     baseChangedAt: baseChanged ? Date.parse(baseChanged) : null,
-    shared: !node.isCrossRepository && sharesCommit(node, commit),
+    shared: sharesCommit(node, commit),
     current: commit?.status?.context ?? null,
   };
 }
