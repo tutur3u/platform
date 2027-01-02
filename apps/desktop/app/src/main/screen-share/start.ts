@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { ipcMain, type Session, type WebContents } from 'electron';
+import type { Channel } from '../../shared/news/entries.ts';
 import type { Foreground } from '../session.ts';
 import type { Strings } from '../strings.ts';
 import { canShareScreen, canShareSound } from './rules.ts';
@@ -44,15 +45,16 @@ function listen(): void {
   on('share:meet', (share, page, [value]) => share.meet(page, value));
 }
 
-/** Null where the system is too old: every capture stays refused there. */
+/** Null where nothing can be shared: every capture stays refused there. */
 export function startScreenShare(
   session: Session,
   text: Strings,
   foreground: Foreground,
   platform: string = process.platform,
-  version: string = process.getSystemVersion?.() ?? ''
+  version: string = process.getSystemVersion?.() ?? '',
+  channel?: Channel
 ): ScreenShare | null {
-  if (!canShareScreen(platform, version)) return null;
+  if (!canShareScreen(platform, version, channel)) return null;
   const share = new ScreenShare(text, foreground, canShareSound(version));
   shares.set(session, share);
   listen();

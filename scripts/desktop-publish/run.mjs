@@ -160,7 +160,7 @@ async function execute(
     const inspector = new URL('../desktop-stable/inspect.mjs', import.meta.url);
     assert.equal(
       digest(await readFile(inspector)),
-      '023e6d88263924c33a01577a7f82987ca4bbc1bf04a00ad6e51f0012bccdd9cf'
+      'a7ee20d45f5132eb242df38985d5f166ea83d01f5da4ed1d10c3d035c80b1578'
     );
     const { inspectRelease } = await import(inspector.href);
     const app = await inspectRelease(folder, proof, { ...RELEASE, source });

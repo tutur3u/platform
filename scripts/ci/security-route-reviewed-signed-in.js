@@ -33,6 +33,7 @@ const REVIEWED_SIGNED_IN_ROUTES = {
   ...require('./security-route-reviewed-signed-in-cli-start'),
   ...require('./security-route-reviewed-signed-in-satellites'),
   ...require('./security-route-reviewed-signed-in-habits'),
+  ...require('./security-route-reviewed-signed-in-canary'),
 };
 
 function skipSpacesAndComments(source, index) {

@@ -27,6 +27,8 @@ const task = (id: string, completed = false): MyTask => ({
   priority: null,
   endDate: null,
   completed,
+  inReview: false,
+  doneForMe: false,
   boardId: null,
   boardName: null,
   listId: null,

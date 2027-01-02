@@ -5,6 +5,7 @@ import {
   systemPreferences,
   type WebContents,
 } from 'electron';
+import { CHANNEL, type Channel } from '../shared/news/entries.ts';
 import { account } from './active-account.ts';
 import { openInSystemBrowser } from './computer.ts';
 import { saveDownload } from './downloads.ts';
@@ -33,7 +34,15 @@ async function hasSystemAccess(
 }
 
 /** Meet treats a refusal as a cancelled picker, so say why nothing happens. */
-function screenSharingNotice(text: Strings, foreground: Foreground) {
+function screenSharingNotice(
+  text: Strings,
+  foreground: Foreground,
+  channel: Channel
+) {
+  const message =
+    channel === 'stable'
+      ? text.screenSharingNotInVersion
+      : text.screenSharingTitle;
   let open = false;
   return async (contents: WebContents, requestingUrl: string) => {
     if (open || contents.isDestroyed() || !contents.isFocused()) return;
@@ -67,7 +76,7 @@ function screenSharingNotice(text: Strings, foreground: Foreground) {
         if (!link) {
           await dialog.showMessageBox(window, {
             type: 'info',
-            message: text.screenSharingTitle,
+            message,
             detail: text.screenSharingBody,
             signal,
           });
@@ -75,7 +84,7 @@ function screenSharingNotice(text: Strings, foreground: Foreground) {
         }
         const { response } = await dialog.showMessageBox(window, {
           type: 'question',
-          message: text.screenSharingTitle,
+          message,
           detail: text.screenSharingBody + '\n\n' + link,
           buttons: [text.linkStay, text.screenSharingOpen],
           cancelId: 0,
@@ -104,10 +113,18 @@ export type Foreground = {
 export function hardenSession(
   session: Session,
   text: Strings,
-  foreground: Foreground
+  foreground: Foreground,
+  channel: Channel = CHANNEL
 ): void {
-  const explainScreenSharing = screenSharingNotice(text, foreground);
-  const screenShare = startScreenShare(session, text, foreground);
+  const explainScreenSharing = screenSharingNotice(text, foreground, channel);
+  const screenShare = startScreenShare(
+    session,
+    text,
+    foreground,
+    undefined,
+    undefined,
+    channel
+  );
   session.setPermissionCheckHandler(
     (contents, permission, requestingOrigin) =>
       !isLocked() &&

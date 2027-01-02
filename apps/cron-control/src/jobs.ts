@@ -26,6 +26,7 @@ export type WorkerProcessorId =
   | 'ai-credit-unbilled-settlement'
   | 'ai-studio-retention'
   | 'ai-model-catalog-sync'
+  | 'canary-access-retention'
   | 'chat-realtime-revocations'
   | 'checkout-expiry'
   | 'cron-history-retention'
@@ -63,6 +64,7 @@ export const DATABASE_MAINTENANCE_RPCS: Partial<
   'ai-credit-unbilled-settlement': 'settle_unbilled_ai_charges',
   'ai-studio-retention': 'cleanup_ai_studio_retention_batch',
   'ai-model-catalog-sync': 'ai_model_catalog_sync',
+  'canary-access-retention': 'canary_cleanup',
   'cron-history-retention': 'prune_cron_history',
   'devbox-unauthorized-run-sweep': 'cancel_unauthorized_devbox_runs',
   'external-app-exchange-audit-retention': 'purge_external_app_exchange_events',
@@ -265,6 +267,17 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
       workerProcessor: 'external-app-exchange-audit-retention',
       timeoutMs: 150_000,
     }
+  ),
+  // Daily at 02:43 GMT+7 (19:43 UTC), sharing the AI Studio retention trigger.
+  // Deletes ended Canary invitations and lifted blocks before they are 90 days
+  // old. Stays out of CRON_CONTROL_ENABLED_JOBS until its tables exist.
+  job(
+    'canary-access-retention',
+    '43 19 * * *',
+    'web',
+    '/rest/v1/rpc/canary_cleanup',
+    'idempotent',
+    { workerProcessor: 'canary-access-retention', timeoutMs: 30_000 }
   ),
   // Daily at 02:43 GMT+7 (19:43 UTC), sharing the AI Studio retention trigger.
   job(

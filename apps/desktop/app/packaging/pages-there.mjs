@@ -19,6 +19,8 @@ export function pagesThere(folder) {
   };
   if (!Array.isArray(read('apps.json')))
     throw new Error("The app's own pages are missing (apps.json).");
+  const { en, vi } = read('sign-in.json') ?? {};
+  if (!en || !vi) throw new Error('The sign-in form is missing.');
   const list = read('list.json');
   if (!list?.['/']) throw new Error("The app's own pages have no first page.");
   for (const { file } of Object.values(list))

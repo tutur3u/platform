@@ -430,6 +430,18 @@ export function createHandler(deps: HandlerDeps) {
     );
     if (boardLink) return boardLink;
     const requestUrl = new URL(request.url);
+    // Keep the same apex origin and use the ordinary Admin mount, including
+    // its shared-session, forwarding-header and CSRF checks.
+    if (
+      requestUrl.host === env.PUBLIC_HOST &&
+      /^\/api\/v1\/infrastructure\/canary-access(?:\/(?:record|installs))?$/.test(
+        requestUrl.pathname
+      )
+    ) {
+      requestUrl.pathname = '/admin' + requestUrl.pathname;
+      request = new Request(requestUrl, request);
+      if (!mountedAppBinding(request, env)) return plain(404, 'off');
+    }
     const { pathname } = requestUrl;
     // Web keeps an entry page at the bare path of some mounted apps and sends
     // it to its own `/<workspace>/<app>`, so those locale aliases must move to

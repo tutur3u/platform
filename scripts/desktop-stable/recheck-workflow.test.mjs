@@ -50,6 +50,7 @@ test('only the reviewed differences are allowed in the complete trial jobs', () 
             '      draft: ${{ steps.trial.outputs.draft }}',
             '      answer: ${{ steps.trial.outputs.answer }}',
             '      clean: ${{ steps.trial.outputs.clean }}',
+            '      deleted: ${{ steps.trial.outputs.deleted }}',
             '    steps:',
           ].join('\n')
         )

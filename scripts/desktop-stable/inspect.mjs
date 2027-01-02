@@ -47,6 +47,18 @@ import { assertProvenance } from './release-source.mjs';
 import { assertStamped } from './news.mjs';
 
 const NAME = `${PRODUCT}.app`;
+/**
+ * What macOS shows when it asks a person for this app. Stable names its own
+ * words, because the shared check knows those of version 1.1.1.
+ */
+export const ASKING = Object.freeze({
+  NSCameraUsageDescription:
+    'Tuturuuu Meet uses the camera when you turn on video in a meeting.',
+  NSMicrophoneUsageDescription:
+    'Tuturuuu uses the microphone when you speak in a meeting or dictate a message.',
+  NSAudioCaptureUsageDescription:
+    'Tuturuuu Meet uses the sound of this Mac when you choose to share it in a meeting.',
+});
 /** Apple's marks of a Developer ID, which the app checks at its own start. */
 const RELEASE_RULE = ['113635.100.6.1.13] exists', '113635.100.6.2.6] exists'];
 /** Of other apps and of version 1.0, and of a development certificate. */
@@ -77,7 +89,7 @@ export function assertArchive(archive, source, files) {
 
 /** The version, the build and the data that the app says it can open. */
 export function assertVersion(info, version) {
-  assertInfo(info, version);
+  assertInfo(info, version, ASKING);
   const wanted = {
     TuturuuuBuild: buildFor(version),
     LumenDataFormat: engine.lumenFormat,

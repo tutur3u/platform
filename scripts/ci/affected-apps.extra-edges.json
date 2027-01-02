@@ -204,5 +204,6 @@
     "packages/wiki-core"
   ],
   "packages/utils/src/internal-accounts/": ["apps/database"],
+  "packages/utils/src/task-finished-lists": ["apps/mobile-react-native"],
   "packages/worlds/src/": ["apps/desktop"]
 }

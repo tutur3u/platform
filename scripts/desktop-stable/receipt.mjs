@@ -51,20 +51,18 @@ export function receiptFrom(env, { repeat = false } = {}) {
     })),
     went_back_to: Object.keys(OLDER),
     list_of_updates: `${PUBLIC.releases}${LISTS.release}`,
-    // The signing workflow has a deletion job. The repeat leaves both files locked.
+    // It stays locked, because the trial on fresh Macs comes after this.
     successor: {
       ...SUCCESSOR,
       private: true,
-      deletion: repeat
-        ? 'GitHub artifact expiry'
-        : 'see the job "Delete the private files" of this run',
+      deletion: 'GitHub artifact expiry',
     },
     sha256: sums,
     published: false,
     needed_before_publishing: [
       repeat
-        ? 'a successful repeat with all eight trials and this receipt'
-        : 'a green deletion of the private files',
+        ? 'a successful repeat with all thirteen trials and this receipt'
+        : 'a green deletion of the unsigned files',
       'the licence check',
       'word for this version',
     ],

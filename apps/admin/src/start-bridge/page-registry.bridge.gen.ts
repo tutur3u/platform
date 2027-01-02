@@ -19,6 +19,7 @@ export const pages = [
   { pattern: "/[wsId]/balancer", file: "src/app/[locale]/(dashboard)/[wsId]/balancer/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/blocked-ips", file: "src/app/[locale]/(dashboard)/[wsId]/blocked-ips/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/calendar-sync", file: "src/app/[locale]/(dashboard)/[wsId]/calendar-sync/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/canary-access", file: "src/app/[locale]/(dashboard)/[wsId]/canary-access/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/changelog/[id]", file: "src/app/[locale]/(dashboard)/[wsId]/changelog/[id]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/changelog/new", file: "src/app/[locale]/(dashboard)/[wsId]/changelog/new/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/changelog", file: "src/app/[locale]/(dashboard)/[wsId]/changelog/page.tsx", defaults: { "locale": "en" } },

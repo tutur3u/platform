@@ -120,6 +120,8 @@ body,
 }
 [data-app-title] {
   background: var(--background);
+  /* One pixel of the screen at every zoom, like the sidebar's line. */
+  border-bottom-width: var(--top-line, 1px);
   user-select: none;
   app-region: drag;
 }

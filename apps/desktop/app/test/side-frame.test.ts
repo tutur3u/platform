@@ -144,21 +144,17 @@ test('the list of the page in front stands in the sidebar', async (t) => {
   assert.deepEqual(heard(), { is: 'open', id: 'one' });
 });
 
-test('"Back" brings the usual sidebar, and the app stays open', async (t) => {
-  const { bar, marked, pages, press, show, state } = await withNotes(t);
+test('"Back" goes to Home, page and sidebar together', async (t) => {
+  const { arrive, bar, marked, show, state } = await withNotes(t);
   show(LIST);
   bar.ipc.emit('bar:press', {}, 'back');
+  await tick();
+  // The marked app is what a click on Home in the sidebar marks.
+  assert.equal(marked().active, 'platform');
   assert.equal(state().isShown, false);
   assert.equal(state().list, null);
-  assert.equal(marked().active, 'notes');
-  assert.equal(pages.item, 'notes');
-  // Nobody sees the list now, so nothing in it can be pressed.
-  const sent = bar.last.get('side:state');
-  press({ is: 'open', id: 'one' });
-  assert.equal(bar.last.get('side:state'), sent);
-  bar.ipc.emit('bar:open', {}, 'notes');
-  assert.equal(state().isShown, true);
-  assert.ok(state().list);
+  arrive('/home');
+  assert.equal(state().isShown, false);
 });
 
 test('a late list of another app never stands under the next one', async (t) => {
@@ -372,9 +368,15 @@ test('opening the Lumen pin again after Back restores the library in the shared 
   assert.equal(marked().active, 'lumen');
   assert.equal(state().isShown, true);
   bar.ipc.emit('bar:press', {}, 'back');
+  await tick();
   assert.equal(state().isShown, false);
   app.openApp('lumen');
   await tick();
+  // Back left the app, so its page shows the list again when it returns.
+  arrive('/chat');
+  await sleep(PAUSE);
+  show({ ...LIST, app: 'chat', name: 'Lumen' });
+  await sleep(PAUSE);
   assert.equal(state().isShown, true);
   assert.equal(state().list?.name, 'Lumen');
 });

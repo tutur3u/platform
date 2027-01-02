@@ -235,7 +235,20 @@ for (const outcome of [
         if (outcome === 'revoked') active = false;
       },
     };
-    const run = () => receive(root, before, target, () => active, source);
+    const told: number[] = [];
+    const run = () =>
+      receive(
+        root,
+        before,
+        target,
+        () => active,
+        source,
+        ({ done }) => {
+          told.push(done);
+          // Nothing that the display does may end an update.
+          throw new Error('display');
+        }
+      );
     if (outcome === 'accepted') {
       await run();
       assert.equal(received(root, target.record.pin), true);
@@ -248,6 +261,7 @@ for (const outcome of [
         'assess',
         'confirm',
       ]);
+      assert.deepEqual(told, [0, cipher.length]);
     } else {
       await assert.rejects(run());
       assert.deepEqual(readdirSync(root), []);
@@ -260,8 +274,11 @@ for (const outcome of [
           'replaced',
           'stop during download',
         ].includes(outcome)
-      )
+      ) {
         assert.deepEqual(calls, ['download']);
+        // Never whole before every checksum was right.
+        assert.deepEqual(told, [0]);
+      }
       if (outcome === 'plaintext')
         assert.deepEqual(calls, ['download', 'decrypt']);
       if (['withdrawn', 'revoked', 'expired'].includes(outcome))
@@ -556,6 +573,7 @@ test(
       '1',
       'offer.json',
       'offer.sig',
+      'place',
     ]);
   }
 );

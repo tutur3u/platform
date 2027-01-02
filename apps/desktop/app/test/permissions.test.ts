@@ -221,11 +221,14 @@ test('only the Meet page in front of the person may ask for the screen', () => {
 });
 
 test('older systems share no screen, or no sound with it', () => {
-  assert.ok(canShareScreen('darwin', '13.0'));
-  assert.ok(canShareScreen('darwin', '26.0'));
-  assert.equal(canShareScreen('darwin', '12.7.6'), false);
-  assert.equal(canShareScreen('win32', '15.0'), false);
-  assert.equal(canShareScreen('darwin', ''), false);
+  assert.ok(canShareScreen('darwin', '13.0', 'nightly'));
+  assert.ok(canShareScreen('darwin', '26.0', 'nightly'));
+  assert.equal(canShareScreen('darwin', '12.7.6', 'nightly'), false);
+  assert.equal(canShareScreen('win32', '15.0', 'nightly'), false);
+  assert.equal(canShareScreen('darwin', '', 'nightly'), false);
+  for (const channel of ['canary', 'nightly', 'dev'] as const)
+    assert.ok(canShareScreen('darwin', '26.0', channel));
+  assert.equal(canShareScreen('darwin', '26.0', 'stable'), false);
   assert.ok(canShareSound('14.2'));
   assert.ok(canShareSound('15.0'));
   assert.equal(canShareSound('14.1.2'), false);

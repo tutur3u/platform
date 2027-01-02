@@ -22,6 +22,7 @@ import {
   verifyLandingApprovals,
   verifyLandingRange,
 } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
+import { PROTECTED } from './queue-workflow-rules.mjs';
 
 const sha = /^[a-f0-9]{40}$/u;
 const candidateRemote = 'origin';
@@ -143,7 +144,30 @@ function installedGuard(cwd) {
   );
 }
 
+// The guard refuses these files too, without their names or the way to land them.
+export function refuseQueueFiles({ base, head, git }) {
+  const range = base + '..' + head;
+  // Every commit counts, even if a later one undoes the change.
+  const files = git([
+    'log',
+    '--no-renames',
+    '--format=',
+    '--name-only',
+    range,
+    '--',
+    ...PROTECTED,
+  ])
+    .split('\n')
+    .filter(Boolean);
+  assert(
+    !files.length,
+    [...new Set(files)].join(', ') +
+      ' cannot land directly. Open a pull request and follow "Changing a queue workflow" in apps/docs/build/devops/github-actions-runbook.mdx'
+  );
+}
+
 function preflight({ base, head, git, cwd }) {
+  refuseQueueFiles({ base, head, git });
   verifyLandingRange({ base, head, git });
   verifyLandingApprovals({ base, head, git });
   assert.equal(git(['status', '--porcelain']), '', 'Dirty landing checkout');

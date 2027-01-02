@@ -8,7 +8,6 @@ export function checkOwnerSwitches(env) {
     'CANARY_OWNER_RECEIVER',
     'CANARY_FEED_REPLACE',
     'CANARY_FEED_BOOTSTRAP',
-    'CANARY_OWNER_WITHDRAW_ENABLED',
   ]) {
     if (![undefined, '', 'false', 'true'].includes(env[key]))
       throw new Error(`Invalid ${key}: use lowercase true, false or empty`);

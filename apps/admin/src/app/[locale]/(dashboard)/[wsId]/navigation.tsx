@@ -15,6 +15,7 @@ import {
   ExternalLink,
   FileText,
   Flag,
+  FlaskConical,
   GitBranch,
   HeartPulse,
   Globe,
@@ -467,6 +468,16 @@ function getTopLevelNavigation({
                 href: href(wsId, '/access'),
                 icon: icon(UserCog),
                 title: t('infrastructure-tabs.access'),
+              },
+            ]
+          : []),
+        ...(canManageAccess &&
+        process.env.DESKTOP_CANARY_ACCESS_ENABLED === 'true'
+          ? [
+              {
+                href: href(wsId, '/canary-access'),
+                icon: icon(FlaskConical),
+                title: t('infrastructure-tabs.canary_access'),
               },
             ]
           : []),

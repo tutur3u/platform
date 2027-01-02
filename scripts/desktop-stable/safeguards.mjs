@@ -51,9 +51,10 @@ export const NEEDED = [
   {
     name: 'the updater that asks only once for an administrator',
     file: 'src/main/updater.ts',
+    // The betas are still made from a source that calls this a refusal. There, no
+    // further try follows in the same run. Here, only the person can ask for one.
     patterns: [
-      /REFUSED[^\n]*= \[-60006, -60005\]/u,
-      /refused \|\|= isRefused\(error\)/u,
+      /refused \|\|= isRefused\(error\)[^]+\|\| refused\) return;[^]+REFUSED[^\n]*= \[-60006, -60005\]|declined \|\|= isDeclined\(error\)[^]+\|\| refused \|\| declined\) return;[^]+DECLINED[^\n]*= \[-60006, -60005\]/u,
     ],
   },
 ];

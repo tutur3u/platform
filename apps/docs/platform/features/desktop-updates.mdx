@@ -113,6 +113,117 @@ copy** has a row of its own, **Backup**, and works also while an update is busy.
 saves the open planner in a file, without chats or other planners. A channel without a
 confirmed signed file stays in the list as not available yet and can't be chosen.
 
+## Who may use Canary
+
+Canary is private. The website decides for each check and each download. While
+its setting `DESKTOP_CANARY_ACCESS_ENABLED` is not `true`, nobody has access.
+
+- **The team.** A verified team account with an address of exactly
+  `tuturuuu.com` needs the team switch (off by default) or an individual
+  allowance for that verified account. A Microsoft sign-in has to come from
+  the company directory. A block overrides both the switch and invitations.
+  Blocking a team mailbox covers its base address and every `+tag` alias,
+  whichever address was blocked. This comparison only denies access. It never
+  combines accounts or grants access to another address. Outside addresses
+  remain distinct, including aliases. A block follows the confirmed account
+  and covers its current team mailbox and aliases. When a blocked account
+  changes its address or is deleted, each team mailbox it leaves stays
+  blocked, including intermediate addresses. If a colleague inherits the
+  mailbox, it stays blocked until a root administrator lifts the block, and
+  the block follows the colleague if they move to another address.
+  Lift each listed block separately. Access stays blocked while any matching block remains.
+  Changing or deleting an account never adds a block for an outside address
+  or a second tag of the same mailbox.
+  SSO accounts marked `is_sso_user` cannot receive individual allowances.
+- **Everybody else.** A root administrator invites an address under **Canary
+  access** in Admin, for at most a year. No email is sent. The person signs in
+  with that address at `tuturuuu.com/account/canary` and accepts within 30 days,
+  or before the invitation ends if that is sooner. Admin shows the date. An
+  invitation gives access to Canary only.
+- **The end.** Access ends with the invitation, when an administrator ends it, or
+  when the account changes its address. The app on the Mac keeps working but gets
+  nothing new.
+- **Addresses.** The daily Cron Control job `canary-access-retention` deletes
+  an entry from day 80 after it ends and reports as `late` what is still there
+  after day 85. The job is off until the tables exist. Declining, stopping or
+  **Delete** in Admin removes the entry from the database at once. Backups keep
+  their copies until they expire.
+
+### Managing access
+
+The Mac window uses its first-party session at
+`https://tuturuuu.com/api/v1/infrastructure/canary-access`. The gateway maps
+that exact path, `/record` and `/installs` below it to the Admin mount. Each
+read requires current root membership and the admin permission. For a change,
+confirm an authenticator code in the same window at
+[sign-in](https://tuturuuu.com/login?mfa=fresh-totp) within ten minutes.
+A mobile approval alone does not qualify. Send changes from the same origin,
+with the displayed revision and a new random request ID. Repeat the same
+request after a lost answer. On a conflict, read again before deciding.
+An allowance cannot override a block. HTTP 409 with code `blocked` includes
+the blocking entry’s `block.id` and `block.email`. Admin shows the same entry
+for blocked accounts in installation reports. Lift the relevant block and
+check access again before retrying an allowance.
+Deleting an account with Canary history can briefly hold the policy lock.
+If switching the team off times out, retry the switch-off with the same
+request ID and verify the switch is off before relying on it.
+
+A change and its record commit together. Records are visible for two calendar
+years in UTC. The daily job removes expired records and retry copies older than
+24 hours in bounded batches. Forgetting an invitation also removes its address
+and acceptance identity from history and drops retry copies for that address.
+Each invitation is separate. To remove earlier ended invitations for that
+address too, delete each one in Admin.
+Account deletion removes reports, individual allowances and identifying
+references except blocked addresses. Each block stays until lifted. A removed actor
+or an imported block with no known author has a null author. Erasure takes
+priority over returning an earlier answer.
+
+### Sharing a version
+
+Sharing is voluntary and off by default for each Mac and app. It does not
+affect access. Only Stable, Nightly and Canary may send a version, build,
+channel and random installation ID to `/api/v1/desktop/installs` with the
+account's provider bearer and no cookies. Send once a day and after an update.
+The server accepts up to 24 reports per UTC day and keeps the latest 20
+installations per account. IDs are scoped to that account. Turning sharing off
+or signing out sends DELETE for that ID. If offline, retry only under the
+same account and use a fresh ID when sharing resumes. Withdrawal and declining
+or leaving an invitation remain available while access is off.
+
+A report beyond the daily limit returns HTTP 429 with code `rate_limited`.
+After DELETE the server ignores delayed reports for that ID through the end
+of the following UTC day. It keeps only the account, UTC day and up to 48
+withdrawn IDs per day for this check. At 48 it returns HTTP 429 for new
+reports during that period. Delayed reports for recorded withdrawals still
+receive 204 and stay deleted. The daily job clears expired IDs and counts
+quota and withdrawal rows older than two UTC days as late.
+
+Only people reporting Canary or at least two channels appear. A report is
+recent through 14 days, then unknown. Silence says nothing about removal.
+Reports disappear at 90 days and the daily job deletes them. Monitor the
+job's `late` count for backlog. No device name, network address or location
+belongs in the report.
+
+### Activation and rollback
+
+Make bulk Auth changes in small batches. Address changes and deletions take
+an advisory lock for each affected account until the transaction ends.
+
+Keep the flag off through the invitation migration `20261229100043` and the
+admin migration `20261229100046`.
+Verify retention, Web, Admin and the gateway before enabling either server.
+The download Worker must check Web for every feed, file and range. Only 204
+allows a read. Missing schema, unavailable checks and other responses refuse.
+Disable access first on rollback. Keep the database and retention job in
+place. SQL rollback scripts are for disposable rehearsals only. After schema
+rollback, new aliases of blocked mailboxes are no longer covered.
+
+Coverage includes `apps/database/supabase/tests/desktop-canary-admin.sql`,
+the original invitation contract on its own schema,
+`apps/gateway/src/canary-mount.test.ts` and
+`apps/web/src/app/api/v1/desktop/canary-access/route.test.ts`.
+
 ## Library source
 
 About names the libraries under the LGPL, says that people may modify the whole

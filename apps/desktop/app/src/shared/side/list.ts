@@ -56,10 +56,13 @@ export interface SideRow {
   /** A second, quieter line. */
   line?: string;
   icon?: Icon;
-  /** One or two characters, instead of an icon. */
-  letters?: string;
   /**
-   * A dot of this colour, instead of an icon or letters. It is not read out, so
+   * A person's first letters, where there is no picture of them. Only for
+   * people: everything else is shown with an `icon`, never with text.
+   */
+  initials?: string;
+  /**
+   * A dot of this colour, instead of an icon or initials. It is not read out, so
    * the words of the row say all that matters.
    */
   colour?: SideColour;
@@ -152,7 +155,7 @@ export const SIDE_LIMITS = {
   message: 300,
   search: 200,
   /** Whole characters, so a letter with its accent is one. */
-  letters: 2,
+  initials: 2,
   /** The whole list as JSON in UTF-8. */
   bytes: 2_000_000,
 } as const;

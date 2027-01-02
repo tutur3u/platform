@@ -179,7 +179,7 @@ export function Frame() {
       <div data-shell-page="" className="flex min-w-0 flex-1 flex-col">
         <header
           data-app-title=""
-          className="flex h-[52px] shrink-0 items-center gap-2 border-b px-4"
+          className="flex h-[var(--top-room,52px)] shrink-0 items-center gap-2 border-b px-4"
         >
           {Column && (
             <Button

@@ -94,7 +94,9 @@ export function MyTaskCard({
           testID={`my-task-card-${task.id}`}
           accessibilityRole={onOpen ? 'button' : 'text'}
           disabled={!onOpen}
-          accessibilityLabel={[task.title, progress].filter(Boolean).join(', ')}
+          accessibilityLabel={[task.title, progress, task.mark]
+            .filter(Boolean)
+            .join(', ')}
           onPress={onOpen}
           style={[styles.flex, styles.pressableBody, { gap: theme.space['1'] }]}
         >
@@ -112,6 +114,7 @@ export function MyTaskCard({
                 calm
               />
             ) : null}
+            {task.mark ? <Badge label={task.mark} tone="neutral" calm /> : null}
             {progress ? <Badge label={progress} tone="neutral" calm /> : null}
             {task.priority !== null ? (
               <Badge

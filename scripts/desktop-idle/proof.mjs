@@ -1,5 +1,10 @@
 // Evidence rules independent of the hosted Mac and the signed app.
-import { PUBLIC, RELEASE, SUCCESSOR } from '../desktop-stable/contract.mjs';
+import {
+  IDLE_CASES,
+  PUBLIC,
+  RELEASE,
+  SUCCESSOR,
+} from '../desktop-stable/contract.mjs';
 import { SOURCE } from '../desktop-stable/release-source.mjs';
 
 export const HOLD_MS = 125_000;
@@ -19,7 +24,7 @@ export function supports(env, source = SOURCE) {
     env.UPDATE_FROM === RELEASE.version &&
     typeof source === 'string' &&
     env.RELEASE_SOURCE_SHA === source &&
-    ['draft', 'answer', 'clean'].includes(env.IDLE_CASE)
+    IDLE_CASES.includes(env.IDLE_CASE)
   );
 }
 

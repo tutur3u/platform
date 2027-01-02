@@ -281,10 +281,10 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 52px;
+  height: var(--top-room, 52px);
   padding: 8px 16px;
   app-region: drag;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--top-line, 1px) solid var(--line);
   flex: none;
 }
 .top button {

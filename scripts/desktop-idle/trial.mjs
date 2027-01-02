@@ -34,6 +34,7 @@ import {
   need,
   NEWER,
   openNew,
+  sessionNow,
   TARGET,
 } from '../desktop-stable/made-up.mjs';
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
@@ -41,6 +42,7 @@ import { assertProvenance } from '../desktop-stable/release-source.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
 import { checkChat, findingsOf, LABELS } from './visibility.mjs';
 import { chatOf } from './chat.mjs';
+import { deleteFirst, isUnasked, lostData } from './deleted.mjs';
 import {
   HOLD_MS,
   matches,
@@ -56,6 +58,8 @@ const env = process.env;
 const temp = env.RUNNER_TEMP;
 const paths = pathsIn(temp);
 const which = env.IDLE_CASE;
+/** Nothing holds the restart back. */
+const isFree = ['clean', 'deleted'].includes(which);
 const now = () => performance.now();
 const { field } = NEWER;
 const draft = 'Buy rice on Friday';
@@ -136,6 +140,24 @@ const composer = (app, expected) =>
   app.askedWithin(5000, 'composer', '5', composerName, expected) === 'composer';
 
 let observations;
+/** What the case with a deleted project has made. */
+let made;
+
+async function engineOf(app) {
+  const session = await until(120, () => sessionNow(app, NEWER));
+  possible(session, 'The signed engine of this start is missing');
+  return session;
+}
+
+/** A start of its own, so that nobody has asked anything since the next one. */
+async function deleteTheFirst() {
+  const before = await openNew();
+  await before.firstPage();
+  made = await deleteFirst(await engineOf(before));
+  possible(made, 'The first project could not be deleted');
+  await before.quit();
+}
+
 async function page(app, preparing = false) {
   possible(app.hands('front'), 'The app lost focus');
   try {
@@ -174,7 +196,8 @@ async function page(app, preparing = false) {
 }
 
 async function prepare(app) {
-  await app.firstPage();
+  if (made) await app.home();
+  else await app.firstPage();
   const isReady = await until(300, () => ready(app));
   if (!isReady) console.log(traced());
   need(isReady, 'No ready update');
@@ -191,7 +214,7 @@ async function prepare(app) {
   possible(app.hands('menu', ...NEWER.menu), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
   await page(app, true);
-  return chatOf(app);
+  return chatOf(app, made?.project);
 }
 
 async function arm(app) {
@@ -207,7 +230,7 @@ async function arm(app) {
       'Draft not in the composer'
     );
   } else run(PATHS.hands, 'key', '124');
-  if (which === 'clean' && !composer(app, '')) {
+  if (isFree && !composer(app, '')) {
     console.log('Chat proof failed', 'clearing');
     possible(false, 'Clean composer is not empty');
   }
@@ -241,6 +264,12 @@ async function protect(app, chat, answer) {
 }
 
 async function control(app, since, successor) {
+  const began = Date.now();
+  if (made)
+    possible(
+      await isUnasked(await engineOf(app), made),
+      'The first project is not deleted, or something was asked'
+    );
   const gone = await until(125, () => !app.isRunning());
   need(gone && now() - since >= QUIET_MS, 'Missing or premature idle exit');
   noInput(QUIET_MS);
@@ -254,10 +283,13 @@ async function control(app, since, successor) {
   });
   need(pid, 'The successor did not start');
   await exact(successor, 'inspected');
-  const next = new Started(TARGET, pid);
+  const next = Object.assign(new Started(TARGET, pid), { since: began });
   await next.home();
   need(next.isRunning() && appNow() === pid, 'The new app did not stay open');
   feed();
+  if (!made) return;
+  const lost = await lostData(await engineOf(next), made);
+  need(!lost, lost);
 }
 
 setTimeout(() => {
@@ -290,6 +322,7 @@ await stage('signed installation and local feed', async () => {
   newKeychain();
   run('ditto', '-x', '-k', join(paths.release, UPDATE), '/Applications');
   await exact(from, 'inspected-release');
+  if (which === 'deleted') await deleteTheFirst();
   await up(successor.version, paths.successor, from.list);
 });
 await stage('ready update and empty private chat', async () => {
@@ -301,7 +334,7 @@ await stage('automatic idle update', async () => {
   let released = false;
   try {
     const since = await arm(app);
-    if (which === 'clean') return await control(app, since, successor);
+    if (isFree) return await control(app, since, successor);
     await protect(app, chat, answer);
     if (answer) {
       // Keep the next idle tick from racing the final saved-turn read.

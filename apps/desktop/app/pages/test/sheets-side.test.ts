@@ -23,8 +23,8 @@ const kept = (more?: Partial<InSide>, words?: Record<string, string>) =>
 test('the items keep their order, and one without a title has a name', () => {
   const sent = list({ rows, selected: 'a' });
   expect(sent.groups.flatMap((group) => group.rows)).toEqual([
-    { id: 'b', text: 'Kế hoạch tuần', line: 'Mua sữa' },
-    { id: 'a', text: 'Untitled', line: undefined },
+    { id: 'b', text: 'Kế hoạch tuần', line: 'Mua sữa', icon: 'Table' },
+    { id: 'a', text: 'Untitled', line: undefined, icon: 'Table' },
   ]);
   expect(sent.selected).toBe('a');
   expect(sent.message).toBeUndefined();

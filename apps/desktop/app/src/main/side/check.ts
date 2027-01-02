@@ -82,9 +82,9 @@ function end(value: unknown): SideEnd {
 }
 
 const ICON_NAMES = Object.keys(ICONS) as (keyof typeof ICONS)[];
-function letters(value: unknown): string {
+function initials(value: unknown): string {
   const all = text(value);
-  need(Array.from(all.normalize('NFC')).length <= SIDE_LIMITS.letters);
+  need(Array.from(all.normalize('NFC')).length <= SIDE_LIMITS.initials);
   return all;
 }
 function depth(value: unknown): number {
@@ -132,7 +132,7 @@ function read(value: unknown, app: AppId): SideList {
       text: text(one.text),
       line: given(one.line, text),
       icon: given(one.icon, (icon) => oneOf(icon, ICON_NAMES)),
-      letters: given(one.letters, letters),
+      initials: given(one.initials, initials),
       colour: given(one.colour, (colour) => oneOf(colour, SIDE_COLOURS)),
       end: given(one.end, end),
       depth: given(one.depth, depth),

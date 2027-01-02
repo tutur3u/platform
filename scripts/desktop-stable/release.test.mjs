@@ -349,9 +349,9 @@ test('a receipt needs every check and allows no publishing', () => {
   );
   assert.equal(receipt.successor.version, '1.1.99');
   assert.equal(receipt.sha256.successor_tar, sum);
-  // It is written before the deletion, so it may not claim it.
+  // It stays locked for the trial on fresh Macs, which comes later.
   assert.equal(receipt.successor.deleted, undefined);
-  assert.match(receipt.successor.deletion, /Delete the private files/u);
+  assert.equal(receipt.successor.deletion, 'GitHub artifact expiry');
   for (const name of CHECKS)
     for (const result of ['failure', 'skipped', 'cancelled', undefined])
       assert.throws(

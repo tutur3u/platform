@@ -4116,6 +4116,80 @@
     "sync-dashboard": "Sync Dashboard",
     "sync-history": "Sync History"
   },
+  "canary-access": {
+    "blocks": {
+      "add": "Block",
+      "allow": "Allow",
+      "allowed": "Individual allowance for {email}",
+      "conflict": "Cannot allow this account. Lift the block on {email} (ID {id}) first.",
+      "email": "Team address",
+      "email_placeholder": "name@tuturuuu.com",
+      "hint": "A block overrides team access and invitations. It follows the account and covers each team mailbox it uses, including all +tag aliases. Lift each listed block separately. Access stays blocked while any matching block remains.",
+      "lift": "Lift block",
+      "lift_for": "Lift the block for {email}",
+      "remove": "Remove allowance",
+      "remove_for": "Remove allowance for {email}",
+      "since": "Blocked {date}",
+      "title": "Individual access"
+    },
+    "cancel": "Cancel",
+    "confirm": {
+      "end_description": "From their next update check or download on, this person gets nothing new. The app they have keeps working.",
+      "end_submit": "End access",
+      "end_title": "End access for {email}?",
+      "forget_description": "This deletes the entry and the address.",
+      "forget_submit": "Delete",
+      "forget_title": "Delete the entry for {email}?"
+    },
+    "errors": {
+      "already_invited": "This person already has an open invitation. End it first to change it.",
+      "changed": "Access changed. Review the refreshed list before trying again.",
+      "forbidden": "You can't change this. Your sign-in or your rights may have changed.",
+      "invalid": "Check the address and the date.",
+      "second_step": "Open https://tuturuuu.com/login?mfa=fresh-totp to confirm your second step, then try again.",
+      "unsure": "We can't tell whether this worked. Check the list before you try again."
+    },
+    "form": {
+      "email": "Email",
+      "email_placeholder": "name@example.com",
+      "ends_on": "Access ends on",
+      "hint": "No email is sent. Ask them to sign in with this address at tuturuuu.com/account/canary and accept by the date in the list.",
+      "submit": "Invite",
+      "success": "{email} is invited",
+      "title": "Invite a person"
+    },
+    "list": {
+      "accept_until": "Can accept until {date}",
+      "delete": "Delete",
+      "delete_for": "Delete the entry for {email}",
+      "empty_description": "People you invite appear here.",
+      "empty_title": "No one from outside is invited",
+      "end": "End access",
+      "end_for": "End access for {email}",
+      "ended": "Ended {date}",
+      "ends": "Ends {date}",
+      "failed": "The list could not be loaded.",
+      "hint": "Deleting an entry also deletes the address.",
+      "loading": "Loading people",
+      "more": "Load more",
+      "old": "The list could not be refreshed and may be out of date.",
+      "title": "People from outside"
+    },
+    "reports": {
+      "block": "{person} is blocked by the entry for {email} (ID {id}).",
+      "empty": "No reported accounts are blocked.",
+      "hide": "Hide accounts",
+      "show": "Show accounts",
+      "title": "Blocked accounts in installation reports"
+    },
+    "retry": "Retry",
+    "states": {
+      "active": "Active",
+      "ended": "Ended",
+      "invited": "Invited"
+    },
+    "title": "Canary access"
+  },
   "changelog-data-table": {
     "category": "Category",
     "created_at": "Created At",
@@ -9713,6 +9787,7 @@
     "auth_recovery": "Auth Recovery",
     "backups": "Backups",
     "blocked_ips": "Blocked IPs",
+    "canary_access": "Canary access",
     "changelog": "Changelog",
     "costs": "Costs",
     "desktop_deployment": "Desktop deployment",

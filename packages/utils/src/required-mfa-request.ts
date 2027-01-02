@@ -26,6 +26,9 @@ export type AccountAssuranceResult =
        * through a mobile approval. A handoff may carry it until the approval
        * runs out; it doesn't stand in for a step on this session. */
       approvalProof?: MfaSessionProof;
+      /** When the mobile approval that let this session pass runs out, in
+       * seconds. Set whether or not the phone had a second step of its own. */
+      approvalEndsAt?: number;
     }
   | { status: 'required'; userId: string }
   | { status: 'unavailable' }
@@ -139,6 +142,7 @@ export async function checkRequiredAccountMfa(
         return { status: 'invalid' };
       }
       if (!required) {
+        let approvalEndsAt: number | undefined;
         if (claims.data.claims.aal !== 'aal2') {
           const session = claims.data.claims.session_id;
           if (typeof session !== 'string' || !session)
@@ -151,12 +155,14 @@ export async function checkRequiredAccountMfa(
           );
           if (approval === 'unavailable') return { status: 'unavailable' };
           if (!approval) return { status: 'required', userId: user.id };
+          approvalEndsAt = approval.until;
           const source = approval.requiredMfaProof;
           if (isMfaSessionProof(source))
             return {
               status: 'allowed',
               userId: user.id,
               proof: null,
+              approvalEndsAt,
               approvalProof: {
                 ...source,
                 approvedAt: approval.approvedAt,
@@ -164,7 +170,12 @@ export async function checkRequiredAccountMfa(
               },
             };
         }
-        return { status: 'allowed', userId: user.id, proof: null };
+        return {
+          status: 'allowed',
+          userId: user.id,
+          proof: null,
+          ...(approvalEndsAt === undefined ? {} : { approvalEndsAt }),
+        };
       }
       if (requiresFreshPrimaryForMfa(user.app_metadata, claims.data.claims))
         return { status: 'required', userId: user.id };

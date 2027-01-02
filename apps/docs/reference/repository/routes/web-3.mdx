@@ -14,6 +14,10 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/devboxes/agents/playground-files` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/playground-files/route.ts) |
+| `/api/v1/devboxes/agents/poll` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/poll/route.ts) |
+| `/api/v1/devboxes/agents/register` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/register/route.ts) |
+| `/api/v1/devboxes/agents/shutdown` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/shutdown/route.ts) |
 | `/api/v1/devboxes/cache/prune` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/cache/prune/route.ts) |
 | `/api/v1/devboxes/cache` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/cache/route.ts) |
 | `/api/v1/devboxes/env` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/env/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/realtime/programming/checkpoint` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/programming/checkpoint/route.ts) |
 | `/api/v1/realtime/session` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/session/route.ts) |
 | `/api/v1/realtime/whiteboard/checkpoint` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/whiteboard/checkpoint/route.ts) |
-| `/api/v1/shortener/links/[linkId]` | DELETE, GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/shortener/links/%5BlinkId%5D/route.ts) |
-| `/api/v1/shortener/links` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/shortener/links/route.ts) |
-| `/api/v1/sso/saml/[clientId]/metadata` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/saml/%5BclientId%5D/metadata/route.ts) |
-| `/api/v1/sso/saml/[clientId]/sso` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/saml/%5BclientId%5D/sso/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
