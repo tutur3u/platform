@@ -37,6 +37,7 @@ const signedInImports = [
 
 const subscriptionPermissionImports = [
   ...signedInImports,
+  'packages/supabase/src/next/ended-sessions.ts',
   'apps/database/supabase/migrations/20261202202500_harden_qa_workspace_admin_grants.sql',
   'apps/database/supabase/migrations/20261204020543_personal_workspace_access_boundary.sql',
 ];
@@ -56,7 +57,7 @@ module.exports = {
       ...planPurchaseReview,
       digest:
         '658731ec3ae8baee627fabfcc2666588585ba209e3c0ee3d7de3a45d52478732',
-      scope: `POST requires ${signedIn}. The workspace comes from the stored subscription, never from the request, and has_workspace_permission must allow the caller manage_subscription there before any product is read or changed. Allowed are the creator, or a member with manage_subscription from a role or the workspace default. The admin permission alone is not enough. A change is refused while the last payment has not gone through. A change the provider has not applied yet is refused while plan purchases are paused.`,
+      scope: `POST requires ${signedIn}. The workspace comes from the stored subscription, never from the request, and has_workspace_permission must allow the caller manage_subscription there before any product is read or changed. Allowed are the creator, or a member with manage_subscription from a role or the workspace default. The admin permission alone is not enough. A change is refused while the last payment has not gone through.`,
       imports: subscriptionPermissionImports,
     },
   'apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/checkouts/route.ts':
@@ -64,7 +65,7 @@ module.exports = {
       ...planPurchaseReview,
       digest:
         'ccce2944618cf71088a265c241733c8e2489ebe0e2af2edb678d79038ed8e313',
-      scope: `POST requires ${signedIn}. The workspace comes from the request, and has_workspace_permission must allow the caller manage_subscription there before the workspace, a subscription or a product is read. The subscription must belong to that workspace and be on the Free plan. The response returns only the checkout address. A checkout is refused while plan purchases are paused.`,
+      scope: `POST requires ${signedIn}. The workspace comes from the request, and has_workspace_permission must allow the caller manage_subscription there before the workspace, a subscription or a product is read. The subscription must belong to that workspace and be on the Free plan. The response returns only the checkout address.`,
       imports: subscriptionPermissionImports,
     },
 };
