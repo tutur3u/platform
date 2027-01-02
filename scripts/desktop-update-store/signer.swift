@@ -1,10 +1,12 @@
 // Keeps the key that signs the offers of Tuturuuu (Dev), and signs with it only
 // for an app that is really Dev. The key never leaves this program.
 //
-//   signer make          makes the key once, and prints its public half
-//   signer public        prints the public half
-//   signer sign APP      reads the record from standard input, writes 64 bytes
+//   signer make N          makes key N once, and prints its public half
+//   signer public N        prints the public half
+//   signer sign N APP      reads the record from standard input, writes 64 bytes
+//   signer remove N PRINT  deletes key N, if its public half has this SHA-256
 //
+// N is 1, 2, 3 and so on. A second key is made only to replace the first one.
 // It is signed with the certificate of Dev. macOS gives the key only to the
 // program that made it, so no other program can read it without asking the
 // person. This one never lets macOS ask: it fails instead.
@@ -14,17 +16,25 @@ import Security
 
 let id = "com.tuturuuu.desktop.dev"
 let team = "8H6TTBD6T8"
-let longest = 7 * 24 * 3_600_000
+let longest = 24 * 3_600_000
 let purpose = Data("tuturuuu update offer 1\n".utf8)
-let item: [CFString: Any] = [
-  kSecClass: kSecClassGenericPassword,
-  kSecAttrService: "Tuturuuu Dev update offers",
-  kSecAttrAccount: "offer key 1",
-]
+func item(_ number: Int) -> [CFString: Any] {
+  [
+    kSecClass: kSecClassGenericPassword,
+    kSecAttrService: "Tuturuuu Dev update offers",
+    kSecAttrAccount: "offer key \(number)",
+  ]
+}
 
 func stop(_ why: String) -> Never {
   FileHandle.standardError.write(Data("signer: \(why)\n".utf8))
   exit(1)
+}
+func number(_ text: String) -> Int {
+  guard let number = Int(text), (1...999).contains(number),
+    String(number) == text
+  else { stop("\(text) is not the number of a key") }
+  return number
 }
 func must(_ status: OSStatus, _ why: String) {
   if status != errSecSuccess { stop("\(why) (\(status))") }
@@ -65,15 +75,20 @@ func own() -> SecStaticCode {
   return code!
 }
 
-func key() -> Curve25519.Signing.PrivateKey {
-  var query = item
+func key(_ number: Int) -> Curve25519.Signing.PrivateKey {
+  var query = item(number)
   query[kSecReturnData] = true
   var found: CFTypeRef?
-  must(SecItemCopyMatching(query as CFDictionary, &found), "no key to use")
+  must(SecItemCopyMatching(query as CFDictionary, &found), "no key \(number) to use")
   guard let data = found as? Data,
     let key = try? Curve25519.Signing.PrivateKey(rawRepresentation: data)
-  else { stop("the key can't be read") }
+  else { stop("key \(number) can't be read") }
   return key
+}
+/// What a person compares before a key is deleted.
+func fingerprint(_ key: Curve25519.Signing.PublicKey) -> String {
+  SHA256.hash(data: Data((pem(key) + "\n").utf8))
+    .map { String(format: "%02x", $0) }.joined()
 }
 func pem(_ key: Curve25519.Signing.PublicKey) -> String {
   // The fixed beginning of every Ed25519 public key in this form.
@@ -113,24 +128,33 @@ func checkRecord(_ record: Data, _ app: URL) {
 must(SecKeychainSetUserInteractionAllowed(false), "can't forbid questions")
 let arguments = Array(CommandLine.arguments.dropFirst())
 switch (arguments.first, arguments.count) {
-case ("make", 1):
+case ("make", 2):
+  let n = number(arguments[1])
   _ = own()
   // It is new or nothing: an earlier key is never replaced.
   let fresh = Curve25519.Signing.PrivateKey()
-  var new = item
+  var new = item(n)
   new[kSecValueData] = fresh.rawRepresentation
   new[kSecAttrLabel] = "Tuturuuu Dev update offers"
-  must(SecItemAdd(new as CFDictionary, nil), "the key was not made")
-  print(pem(key().publicKey))
-case ("public", 1):
-  print(pem(key().publicKey))
-case ("sign", 2):
+  must(SecItemAdd(new as CFDictionary, nil), "key \(n) was not made")
+  print(pem(key(n).publicKey))
+case ("public", 2):
+  print(pem(key(number(arguments[1])).publicKey))
+case ("sign", 3):
+  let n = number(arguments[1])
   let record = FileHandle.standardInput.readDataToEndOfFile()
-  checkRecord(record, URL(fileURLWithPath: arguments[1]))
-  guard let signature = try? key().signature(for: purpose + record) else {
+  checkRecord(record, URL(fileURLWithPath: arguments[2]))
+  guard let signature = try? key(n).signature(for: purpose + record) else {
     stop("not signed")
   }
   FileHandle.standardOutput.write(signature)
+case ("remove", 3):
+  let n = number(arguments[1])
+  _ = own()
+  // The number alone could be a slip, and a deleted key never comes back.
+  if fingerprint(key(n).publicKey) != arguments[2] { stop("another key") }
+  must(SecItemDelete(item(n) as CFDictionary), "key \(n) was not deleted")
+  print("key \(n) deleted")
 default:
-  stop("make, public, or sign APP")
+  stop("make N, public N, sign N APP, or remove N PRINT")
 }

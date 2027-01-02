@@ -28,11 +28,13 @@ const HOUR = 3_600_000;
 const now = 1_800_000_000_000;
 const ours = generateKeyPairSync('ed25519');
 const theirs = generateKeyPairSync('ed25519');
+const pem = ({ publicKey }: typeof ours) =>
+  publicKey.export({ type: 'spki', format: 'pem' }).toString();
 const rule: Rule = {
   channel: 'dev',
   app: 'com.tuturuuu.desktop.dev',
   arch: 'arm64',
-  offerKey: ours.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  offerKeys: [pem(ours)],
   requirement: 'anchor apple generic',
   longestMs: 7 * 24 * HOUR,
 };
@@ -161,13 +163,13 @@ test('a withdrawal is remembered, although it offers nothing new', (t) => {
 
 test('a private key can not stand in the rule of an app', () => {
   const whole = ours.privateKey.export({ type: 'pkcs8', format: 'pem' });
-  for (const offerKey of [
+  for (const key of [
     whole.toString(),
-    rule.offerKey + whole.toString(),
-    whole.toString() + rule.offerKey,
+    rule.offerKeys[0] + whole.toString(),
+    whole.toString() + rule.offerKeys[0],
   ])
     assert.throws(
-      () => readOffer(fileOf({}), { ...rule, offerKey }, now),
+      () => readOffer(fileOf({}), { ...rule, offerKeys: [key] }, now),
       isRefused
     );
 });
@@ -292,4 +294,37 @@ test('the cuts stay the same for both sides', () => {
   assert.equal(cut(Buffer.alloc(LARGEST * 2), 0, false), LARGEST);
   assert.equal(cut(Buffer.alloc(100), 0, false), 0);
   assert.equal(cut(Buffer.alloc(100), 0, true), 100);
+});
+
+test('while one key replaces another, both count, and afterwards only the new one', (t) => {
+  const first = { ...rule, offerKeys: [pem(ours)] };
+  const between = { ...rule, offerKeys: [pem(ours), pem(theirs)] };
+  const after = { ...rule, offerKeys: [pem(theirs)] };
+  const byOld = fileOf({});
+  const byNew = fileOf({ issued: offer.issued + 1 }, theirs.privateKey);
+  assert.throws(() => readOffer(byNew, first, now), isRefused);
+  assert.equal(readOffer(byOld, between, now).build, '1057');
+  const newer = readOffer(byNew, between, now);
+  assert.throws(() => readOffer(byOld, after, now), isRefused);
+  assert.equal(readOffer(byNew, after, now).build, '1057');
+  // What was seen counts for both keys, so neither brings an older one back.
+  const path = seenIn(t);
+  assert.equal(isUpdate(newer, path, '1056'), true);
+  assert.throws(
+    () => isUpdate(readOffer(byOld, between, now), path, '1056'),
+    isRefused
+  );
+  const third = generateKeyPairSync('ed25519');
+  for (const offerKeys of [
+    [],
+    [pem(ours), pem(ours)],
+    [pem(ours), pem(ours).trimEnd()],
+    [pem(ours), pem(theirs), pem(third)],
+    [pem(ours), ''],
+    pem(ours) as unknown as string[],
+  ])
+    assert.throws(
+      () => readOffer(byOld, { ...rule, offerKeys }, now),
+      isRefused
+    );
 });

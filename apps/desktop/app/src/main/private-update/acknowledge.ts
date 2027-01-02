@@ -5,7 +5,7 @@ import { receipt } from './helper.ts';
 import { pin } from './policy.ts';
 import { awaitConfirmed } from './recover.ts';
 import { codeHash, directory, info, read, slot } from './stage.ts';
-import { awaitStartup } from './startup.ts';
+import { awaitStartup } from '../update-core/startup.ts';
 
 type Host = {
   current(): AppWindow | null;

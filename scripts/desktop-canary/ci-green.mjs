@@ -70,6 +70,14 @@ export const scriptInputs = new Map([
   ['packages/utils/src/release-note-policy.json', 'blob'],
 ]);
 
+// The parts of the app that those scripts import, directly or through another
+// part. The same test follows their imports.
+export const appInputs = new Map([
+  ['apps/desktop/app/src/main/engine/contract.ts', 'blob'],
+  ['apps/desktop/app/src/main/private-update', 'tree'],
+  ['apps/desktop/app/src/main/update-core', 'tree'],
+]);
+
 const kinds = new Map([
   ['040000', 'tree'],
   ['100644', 'blob'],
@@ -114,11 +122,9 @@ async function releaseInputs(read, commit, trees) {
     return [entry.mode, entry.type, entry.sha].join(' ');
   }
   return Promise.all(
-    [
-      ...workflowInputs,
-      ...scriptInputs,
-      ['apps/desktop/app/src/main/private-update', 'tree'],
-    ].map(async ([path, type]) => [path, await identity(path, type)])
+    [...workflowInputs, ...scriptInputs, ...appInputs].map(
+      async ([path, type]) => [path, await identity(path, type)]
+    )
   );
 }
 

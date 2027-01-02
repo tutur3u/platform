@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  appInputs,
   checks,
   execution,
   scriptInputs,
@@ -32,10 +33,11 @@ export function inputsFixture(changes = {}) {
   };
   const files = Object.fromEntries(
     [
-      ...[...workflowInputs, ...scriptInputs].map(fileOf),
+      ...[...workflowInputs, ...scriptInputs, ...appInputs].map(fileOf),
       '.github/actions/other/action.yml',
       '.github/workflows/other.yaml',
       'apps/desktop/app/src/main/private-update/owner.ts',
+      'apps/desktop/app/src/main/update-core/journal.ts',
       'apps/web/page.ts',
       'scripts/ci/other.mjs',
       'scripts/desktop-other/run.mjs',

@@ -19,6 +19,7 @@ import type { UpdateProgress } from '../../shared/updates.ts';
 import { flush, isThere, makeFolder } from '../this-mac/disk.ts';
 import { type Entry, type FileList, readList } from './list.ts';
 import { isHash, must, type Offer, OfferOver, UpdateFailed } from './offer.ts';
+import { createMeter } from './meter.ts';
 import { type Index, indexOf, inOrder, LARGEST, sha256 } from './pieces.ts';
 import type { Store } from './store.ts';
 
@@ -42,7 +43,7 @@ type Job = {
   signal: AbortSignal;
   /** macOS has to find our signature on exactly this app, or this throws. */
   assess(app: string, offer: Offer): Promise<void>;
-  progress?(now: UpdateProgress): void;
+  progress?: (now: UpdateProgress) => void;
   now?(): number;
   free?(root: string): Promise<number>;
 };
@@ -84,6 +85,20 @@ async function nearest<T>(
 const isFull = (error: unknown) =>
   (error as NodeJS.ErrnoException | null)?.code === 'ENOSPC';
 
+/** What an earlier attempt has left here, and whether it is still right. */
+async function isPiece(path: string, hash: string, size: number) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info?.isFile() || info.size !== size) return false;
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const bytes = Buffer.alloc(size);
+    const { bytesRead } = await file.read(bytes, 0, size, 0);
+    return bytesRead === size && sha256(bytes) === hash;
+  } finally {
+    await file.close();
+  }
+}
+
 /** Loads what is missing. A piece that is here stays for the next attempt. */
 async function load(
   job: Job,
@@ -91,13 +106,16 @@ async function load(
   missing: ReadonlyMap<string, number>,
   check: () => void
 ): Promise<void> {
-  const left = [...missing].filter(([hash, size]) => {
-    const info = lstatSync(join(folder, hash), { throwIfNoEntry: false });
-    return !(info?.isFile() && info.size === size);
-  });
-  const total = [...missing.values()].reduce((sum, size) => sum + size, 0);
-  let done = total - left.reduce((sum, [, size]) => sum + size, 0);
-  job.progress?.({ done, total });
+  const left: [string, number][] = [];
+  for (const [hash, size] of missing) {
+    check();
+    if (!(await isPiece(join(folder, hash), hash, size)))
+      left.push([hash, size]);
+  }
+  const sum = (sizes: number[]) => sizes.reduce((all, size) => all + size, 0);
+  const total = sum([...missing.values()]);
+  const meter = createMeter(total, job.progress);
+  meter.checked(total - sum(left.map(([, size]) => size)));
   // The first one that fails ends the others, and they end before this returns.
   const failed = new AbortController();
   const signal = AbortSignal.any([job.signal, failed.signal]);
@@ -125,8 +143,7 @@ async function load(
           await file.close();
         }
         await rename(`${target}.new`, target);
-        done += size;
-        job.progress?.({ done, total });
+        meter.checked(size);
       } catch (error) {
         failed.abort();
         throw error;
@@ -281,7 +298,7 @@ export async function receive(job: Job): Promise<string> {
   const now = job.now ?? Date.now;
   const check = () => {
     signal.throwIfAborted();
-    if (now() >= offer.expires) throw new OfferOver(offer.expires);
+    if (now() >= offer.expires) throw new OfferOver(offer);
   };
   check();
   own(root);

@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
-import { armed } from '../src/main/private-update/armed.ts';
+import { armed } from '../src/main/update-core/armed.ts';
 import { NAME, OFF, PRODUCT } from '../src/main/private-update/policy.ts';
 
 /** Says one thing, and ends with what it heard: 7 for the word, 8 for nothing. */
@@ -92,7 +92,7 @@ const overrides: Record<string, string> = {
   '../language.ts': "export const appLanguage=()=>'en'",
   '../lock/state.ts':
     'export const isLocked=()=>false, hasQuestion=isLocked, whileOpen=null',
-  './startup.ts': 'export const awaitStartup=(healthy)=>healthy()',
+  '../update-core/startup.ts': 'export const awaitStartup=(healthy)=>healthy()',
   './github.ts':
     "export const latest=()=>{startupFixture.log.push('latest');throw new Error('offline')}, stillOffered=null, ownerFeed=()=>({})",
   './receive.ts':

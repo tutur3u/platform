@@ -1,3 +1,7 @@
+import { buildOf as build } from '../update-core/journal.ts';
+
+export { build };
+
 export const ID = 'com.tuturuuu.desktop.canary';
 export const PRODUCT = 'Tuturuuu (Canary)';
 export const NAME = PRODUCT + '.app';
@@ -47,12 +51,6 @@ export function switches(value: unknown): Switches {
   )
     return { ...prefs, onQuit: true };
   return OFF;
-}
-
-export function build(value: unknown): string {
-  if (typeof value !== 'string' || !/^[1-9]\d{0,8}$/.test(value))
-    throw new Error('Invalid build');
-  return value;
 }
 
 export function pin(value: unknown, arch: string): Pin {
