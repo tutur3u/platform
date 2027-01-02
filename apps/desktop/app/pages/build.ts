@@ -10,6 +10,7 @@ import { programsIn } from '../packaging/programs.mjs';
 import { isListed } from '../src/shared/apps/apart';
 import { ownFonts } from './fonts';
 import { notices } from './release/notices';
+import { signInForms } from './sign-in';
 import { compileAssets } from './src/server/assets';
 import { APP_PAGES } from './src/ui/app/pages';
 import { ADDED, filesOf } from './src/ui/app/settings/news-added';
@@ -104,5 +105,10 @@ await Bun.write(
   join(OUT, 'apps.json'),
   `${JSON.stringify(APP_PAGES.map(({ app }) => app))}\n`
 );
+// No page of ours, so the list doesn't name it. The window opens it by itself.
+const forms = JSON.stringify(await signInForms());
+if (places.some((place) => forms.includes(place)))
+  throw new Error('The folder of this build is in the sign-in form');
+await Bun.write(join(OUT, 'sign-in.json'), `${forms}\n`);
 await Bun.write(join(OUT, 'list.json'), `${JSON.stringify(list, null, 1)}\n`);
 console.log(`${Object.keys(list).length} files of the pages in ${OUT}`);

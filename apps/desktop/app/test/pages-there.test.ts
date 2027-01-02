@@ -40,6 +40,10 @@ test('an app without its own pages is never packed', async (t) => {
   put('apps.json', '{}');
   refuses(/apps\.json/);
   put('apps.json', '[]');
+  refuses(/sign-in\.json/);
+  put('sign-in.json', '{"en":"<p>"}');
+  refuses(/sign-in form/);
+  put('sign-in.json', '{"en":"<p>","vi":"<p>"}');
   refuses(/list\.json/);
   put('list.json', '{}');
   refuses(/first page/);

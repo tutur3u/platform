@@ -1,4 +1,5 @@
 import { goesAway } from './gone-window.ts';
+import { FakeRules } from './fake-rules.ts';
 import { EventEmitter } from 'node:events';
 import type { Keychain } from '../src/main/this-mac/keys.ts';
 
@@ -210,10 +211,7 @@ export class FakeContents extends EventEmitter {
     this.newWindow = decide;
   }
   newWindow: () => { action: string } = () => ({ action: 'allow' });
-  session = {
-    setPermissionRequestHandler() {},
-    setPermissionCheckHandler() {},
-  };
+  session = new FakeRules();
 }
 
 class FakeImage {

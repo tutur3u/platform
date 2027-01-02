@@ -1,0 +1,98 @@
+/*
+  The sheet of the form that signs in. That page stands alone, with the whole
+  sheet inside it, so it takes only what its own parts use. The colours come
+  from the chosen theme: the app sets them on the page before it is seen.
+  Tailwind is named by its file: a sheet that imports it by its name counts as
+  the theme of all pages for the design lint.
+*/
+@import "../../../node_modules/tailwindcss/index.css" source(none);
+@source "./form.tsx";
+@source "../../../node_modules/@tuturuuu/ui/src/components/ui/button.tsx";
+@source "../../../node_modules/@tuturuuu/ui/src/components/ui/input.tsx";
+@source "../../../node_modules/@tuturuuu/ui/src/components/ui/label.tsx";
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant max-short (@media (height <= 600px));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-md: var(--radius);
+  --radius-2xl: var(--sorbet-sheet-radius, 1rem);
+}
+
+/* No theme sets these two. They are those of Sorbet. */
+:root {
+  --destructive: #a8302e;
+  --destructive-foreground: #ffffff;
+  color-scheme: light;
+  font-size: var(--text-size, 100%);
+}
+:root.dark {
+  --destructive: #ffb3ae;
+  --destructive-foreground: #18151c;
+  color-scheme: dark;
+}
+
+body {
+  display: grid;
+  min-height: 100vh;
+  align-content: start;
+  justify-items: center;
+  gap: 1rem;
+  padding: max(3.75rem, 50vh - 18rem) 1rem 1.5rem;
+  background: var(--root-background, var(--background));
+  color: var(--foreground);
+  font-family: var(--font, system-ui), system-ui;
+  cursor: default;
+  user-select: none;
+}
+
+[data-slot="button"] {
+  border-radius: var(--sorbet-control-radius);
+  font-weight: 600;
+  cursor: var(--control-cursor, pointer);
+}
+[data-slot="input"] {
+  border-color: var(--sorbet-field-stroke, var(--input));
+  background: var(--background);
+}
+#forgot {
+  padding: 0;
+  color: var(--muted-foreground);
+}
+#forgot:hover {
+  color: var(--foreground);
+}
+#cancel:not(:hover) {
+  color: var(--muted-foreground);
+}
+/* The last digit has its gap too, so the first one starts as much later. */
+#proof {
+  padding-left: calc(--spacing(3) + 0.4em);
+  font-weight: 500;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  letter-spacing: 0.4em;
+}
+@media (height <= 600px) {
+  body {
+    gap: 0.5rem;
+    padding: 1rem;
+  }
+}
