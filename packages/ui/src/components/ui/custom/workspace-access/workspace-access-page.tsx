@@ -8,6 +8,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsContent } from '@tuturuuu/ui/tabs';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import {
   permissionGroups,
   totalPermissions,
@@ -43,6 +44,7 @@ import {
 } from './workspace-access-removal-error';
 import { WorkspaceAccessPageHeader } from './workspace-access-page-header';
 import { WorkspaceAccessPeopleFilters } from './workspace-access-people-filters';
+import { WorkspaceAccessPlaces } from './workspace-access-places';
 import { WorkspaceAccessRoleEditorDialog } from './workspace-access-role-editor-dialog';
 import { listAllWorkspaceAccessRoles } from './workspace-access-role-options';
 import { WorkspaceAccessRoles } from './workspace-access-roles';
@@ -184,20 +186,13 @@ export function WorkspaceAccessPage({
   });
 
   const invalidateAccessData = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: ['workspace-access', workspaceId, 'members'],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ['workspace-access', workspaceId, 'roles'],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ['workspace-access', workspaceId, 'invite-roles'],
-      }),
-      queryClient.invalidateQueries({
-        queryKey: ['workspace-access', workspaceId, 'defaults'],
-      }),
-    ]);
+    await Promise.all(
+      ['members', 'roles', 'invite-roles', 'defaults'].map((part) =>
+        queryClient.invalidateQueries({
+          queryKey: ['workspace-access', workspaceId, part],
+        })
+      )
+    );
   };
 
   const inviteMutation = useMutation({
@@ -213,7 +208,13 @@ export function WorkspaceAccessPage({
             : [],
       }),
     onError: (error) =>
-      toast.error(error instanceof Error ? error.message : t('common.error')),
+      toast.error(
+        isWorkspaceFullError(error)
+          ? t('ws-members.free_places_full')
+          : error instanceof Error
+            ? error.message
+            : t('common.error')
+      ),
     onSuccess: async (result) => {
       setInviteEmails('');
       setInviteAccessPreset('member');
@@ -221,6 +222,7 @@ export function WorkspaceAccessPage({
       setConfirmDefaultAdminMigration(false);
       setInviteDialogOpen(false);
       toast.success(result.message ?? t('ws-members.invitation-sent'));
+      if (result.workspaceFull) toast.error(t('ws-members.free_places_full'));
       await invalidateAccessData();
     },
   });
@@ -509,6 +511,12 @@ export function WorkspaceAccessPage({
         />
 
         <TabsContent value="people" className="mt-4 sm:mt-6">
+          {canManageMembers ? (
+            <WorkspaceAccessPlaces
+              adapter={adapter}
+              workspaceId={workspaceId}
+            />
+          ) : null}
           <SettingsSection>
             <WorkspaceAccessPeopleFilters
               filterOptions={filterOptions}

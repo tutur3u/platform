@@ -13,7 +13,11 @@ import { after, NextResponse } from 'next/server';
 import { CURRENT_USER_APP_SESSION_AUTH } from '@/legacy-api-routes/v1/users/me/session-auth';
 import { withSessionAuth } from '@/lib/api-auth';
 import { finalizeWorkspaceInvitationNotifications } from '@/lib/workspace-invitation-notifications';
-import { finalizeInvitedWorkspaceMembership } from '@/lib/workspace-invitations/finalize-membership';
+import {
+  finalizeInvitedWorkspaceMembership,
+  WorkspaceFullError,
+  workspaceFullResponse,
+} from '@/lib/workspace-invitations/finalize-membership';
 import { getPendingWorkspaceInvitationRoleIds } from '@/lib/workspace-invitations/get-pending-role-ids';
 import {
   hasPendingInvitationSeatCompensation,
@@ -316,6 +320,9 @@ export const POST = withSessionAuth<{ wsId: string }>(
           workspaceId: wsId,
         });
       } catch (roleError) {
+        if (roleError instanceof WorkspaceFullError) {
+          return workspaceFullResponse();
+        }
         return NextResponse.json(
           {
             error:
@@ -347,7 +354,10 @@ export const POST = withSessionAuth<{ wsId: string }>(
     }
 
     // Check seat limit BEFORE adding member (existing gap - was missing)
-    const seatCheck = await enforceSeatLimit(sbAdmin, wsId);
+    const seatCheck = await enforceSeatLimit(sbAdmin, wsId, inviteMemberType);
+    if (!seatCheck.allowed && seatCheck.freePlaces) {
+      return workspaceFullResponse(seatCheck.message);
+    }
     if (!seatCheck.allowed) {
       return NextResponse.json(
         {
@@ -406,6 +416,9 @@ export const POST = withSessionAuth<{ wsId: string }>(
         });
       }
 
+      if (roleError instanceof WorkspaceFullError) {
+        return workspaceFullResponse();
+      }
       console.error('Failed to assign invited workspace role:', roleError);
       return NextResponse.json(
         {

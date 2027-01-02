@@ -2,6 +2,10 @@ import {
   getBearerAppCoordinationToken,
   verifyAppCoordinationToken,
 } from '@tuturuuu/auth/app-coordination';
+import {
+  FREE_MEMBER_LIMIT_REACHED,
+  freeMemberLimitMessage,
+} from '@tuturuuu/payment-core/free-member-limit';
 import { getEffectiveAvailableSeats } from '@tuturuuu/payment-core/seat-limits';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -246,10 +250,23 @@ export async function inviteExternalAppWorkspaceMembers({
   const uniqueEmails = [
     ...new Set(validation.data.emails.map((email) => email.toLowerCase())),
   ];
-  const { effectiveAvailable, status } = await getEffectiveAvailableSeats(
-    access.admin,
-    access.normalizedWorkspaceId
-  );
+  const { effectiveAvailable, freePlaces, status } =
+    await getEffectiveAvailableSeats(
+      access.admin,
+      access.normalizedWorkspaceId
+    );
+
+  if (freePlaces && effectiveAvailable < uniqueEmails.length) {
+    return NextResponse.json(
+      {
+        availableSeats: effectiveAvailable,
+        code: FREE_MEMBER_LIMIT_REACHED,
+        message: freeMemberLimitMessage(freePlaces.maxMembers),
+        requestedCount: uniqueEmails.length,
+      },
+      { status: 403 }
+    );
+  }
 
   if (status.isSeatBased && effectiveAvailable < uniqueEmails.length) {
     return NextResponse.json(

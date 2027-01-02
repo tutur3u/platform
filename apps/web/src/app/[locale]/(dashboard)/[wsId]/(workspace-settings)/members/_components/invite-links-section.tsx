@@ -24,6 +24,7 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { LoadingRegion, SkeletonCard } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import moment from 'moment';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -112,16 +113,22 @@ export default function InviteLinksSection({
     queryClient.invalidateQueries({ queryKey: inviteLinksKey(wsId) });
 
   const showCreateError = (error: Error) => {
+    const full = isWorkspaceFullError(error);
     if (
-      error instanceof InternalApiError &&
-      error.code === 'SEAT_LIMIT_REACHED'
+      full ||
+      (error instanceof InternalApiError && error.code === 'SEAT_LIMIT_REACHED')
     ) {
-      toast.error(t('ws-invite-links.seat-limit-reached'), {
+      const title = full
+        ? t('ws-invite-links.create-error')
+        : t('ws-invite-links.seat-limit-reached');
+      toast.error(title, {
         action: {
           label: t('ws-invite-links.manage-billing'),
           onClick: () => window.location.assign(getPayBillingUrl(wsId)),
         },
-        description: t('ws-invite-links.seat-limit-reached-description'),
+        description: full
+          ? t('ws-members.free_places_full')
+          : t('ws-invite-links.seat-limit-reached-description'),
         duration: 10_000,
       });
       return;

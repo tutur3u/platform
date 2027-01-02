@@ -126,6 +126,23 @@ describe('WorkspaceAccessPage permission context', () => {
     expect(screen.getByText('Manager')).toBeInTheDocument();
   });
 
+  it.each([
+    [{ maxMembers: 50, used: 48 }, true, false],
+    [{ maxMembers: 50, used: 50 }, true, true],
+    [{ maxMembers: 50, used: 73 }, true, true],
+    [null, false, false],
+  ])('shows the places of a Free workspace: %o', async (places, used, full) => {
+    const getFreeMemberPlaces = vi.fn().mockResolvedValue(places);
+    renderPage(false, createAdapter({ getFreeMemberPlaces }));
+
+    await waitFor(() =>
+      expect(getFreeMemberPlaces).toHaveBeenCalledWith(WS_ID)
+    );
+    if (used) await screen.findByText(/^free_places_used/u);
+    expect(Boolean(screen.queryByText(/^free_places_used/u))).toBe(used);
+    expect(Boolean(screen.queryByText('free_places_full'))).toBe(full);
+  });
+
   // Regression: callers resolve `manage_workspace_roles` asynchronously, so the
   // first render says false. The context used to be seeded into a disabled query
   // and served from there forever, which left admins with a Roles tab that never

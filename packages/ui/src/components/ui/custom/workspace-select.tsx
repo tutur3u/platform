@@ -10,6 +10,7 @@ import {
 } from '@tuturuuu/internal-api/workspaces';
 import type { InternalApiWorkspaceSummary } from '@tuturuuu/types';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import {
   PERSONAL_WORKSPACE_SLUG,
   ROOT_WORKSPACE_ID,
@@ -400,8 +401,11 @@ export function WorkspaceSelect({
       navigateTo(getWorkspaceLandingPath(slug));
     } catch (error) {
       console.error('Error accepting workspace invite:', error);
-      const message =
-        error instanceof Error ? error.message : t('common.error');
+      const message = isWorkspaceFullError(error)
+        ? t('workspace-invitation.workspace-full')
+        : error instanceof Error
+          ? error.message
+          : t('common.error');
       toast.error(t('common.error'), { description: message });
     } finally {
       setJoiningByHandle(false);

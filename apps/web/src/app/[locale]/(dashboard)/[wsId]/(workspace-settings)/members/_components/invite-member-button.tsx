@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { toast } from '@tuturuuu/ui/sonner';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import * as z from 'zod';
@@ -94,9 +95,13 @@ export default function InviteMemberButton({
       });
     },
     onError: (error: Error & { errorCode?: string }) => {
-      if (error.errorCode === 'SEAT_LIMIT_REACHED') {
-        toast.error(t('seat-limit-reached'), {
-          description: t('seat-limit-reached-description'),
+      const full = isWorkspaceFullError(error);
+      if (full || error.errorCode === 'SEAT_LIMIT_REACHED') {
+        const title = full ? t('invitation-failed') : t('seat-limit-reached');
+        toast.error(title, {
+          description: full
+            ? t('free_places_full')
+            : t('seat-limit-reached-description'),
           action: {
             label: t('manage-billing'),
             onClick: () => window.location.assign(getPayBillingUrl(wsId)),

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { finalizeInvitedWorkspaceMembership } from './finalize-membership';
+import {
+  finalizeInvitedWorkspaceMembership,
+  WorkspaceFullError,
+} from './finalize-membership';
 
 describe('finalizeInvitedWorkspaceMembership', () => {
   it('passes membership and role intent to the transactional RPC', async () => {
@@ -59,5 +62,21 @@ describe('finalizeInvitedWorkspaceMembership', () => {
         workspaceId: 'workspace-1',
       })
     ).rejects.toThrow('role unavailable');
+  });
+
+  it('names a full workspace instead of a generic failure', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: 'FREE_MEMBER_LIMIT_REACHED' },
+    });
+    await expect(
+      finalizeInvitedWorkspaceMembership({
+        admin: { schema: () => ({ rpc }) } as never,
+        invitationType: 'MEMBER',
+        roleIds: [],
+        userId: 'user-1',
+        workspaceId: 'workspace-1',
+      })
+    ).rejects.toBeInstanceOf(WorkspaceFullError);
   });
 });

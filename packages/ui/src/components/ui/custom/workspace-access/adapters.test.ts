@@ -116,6 +116,23 @@ describe('workspace access adapters', () => {
     });
   });
 
+  it('says when the workspace filled up before every invitation was sent', async () => {
+    mocks.inviteWorkspaceMember
+      .mockResolvedValueOnce({ message: 'success' })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('full'), {
+          errorCode: 'FREE_MEMBER_LIMIT_REACHED',
+        })
+      );
+
+    await expect(
+      createStandardWorkspaceAccessAdapter().inviteMembers('ws-1', {
+        emails: ['one@example.com', 'two@example.com'],
+        memberType: 'MEMBER',
+      })
+    ).resolves.toMatchObject({ successCount: 1, workspaceFull: true });
+  });
+
   describe('removing default admin', () => {
     const memberIds = Array.from({ length: 250 }, (_, i) => `member-${i}`);
     const payload = {

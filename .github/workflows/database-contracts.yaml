@@ -33,6 +33,7 @@ on:
       - 'apps/web/src/app/api/v1/users/me/profile/**'
       - 'apps/web/src/app/api/v1/users/me/avatar/upload-url/**'
       - 'apps/database/supabase/tests/private-details-auth-email.sql'
+      - 'apps/database/supabase/tests/free-workspace-member-limit.sql'
       - 'apps/database/supabase/tests/helpers/**'
       - 'apps/database/scripts/database-contracts*.mjs'
       - 'apps/database/scripts/verify-database-contracts.mjs'
@@ -113,6 +114,11 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/database-contracts/creator-identity.log"
           test "$(cat "$RUNNER_TEMP/database-contracts/creator-identity")" = passed
+      - name: Free member limit database contract
+        if: ${{ !cancelled() && steps.contracts.outcome != 'skipped' }}
+        run: |
+          cat "$RUNNER_TEMP/database-contracts/free-member-limit.log"
+          test "$(cat "$RUNNER_TEMP/database-contracts/free-member-limit")" = passed
       - name: Show generated type drift (informational)
         if: always()
         run: git --no-pager diff --stat -- packages/types/src/supabase.ts || true

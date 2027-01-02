@@ -1540,7 +1540,8 @@
     "list-title": "Choose a workspace invitation",
     "reject": "Reject",
     "rejecting": "Rejecting...",
-    "title": "Join {workspace}"
+    "title": "Join {workspace}",
+    "workspace-full": "This workspace is full. Ask an administrator to make room or choose a paid plan."
   },
   "ws-ai-workflows": {
     "include_module_content": "Include module content",

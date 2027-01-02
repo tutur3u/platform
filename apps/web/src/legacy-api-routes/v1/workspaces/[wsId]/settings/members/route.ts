@@ -1,3 +1,6 @@
+import { getFreeMemberPlaces } from '@tuturuuu/payment-core/free-member-limit';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import {
   getPermissions,
   verifyHasSecrets,
@@ -31,7 +34,21 @@ export const GET = withSessionAuth<{ wsId: string }>(
 
       const disableInvite = await verifyHasSecrets(wsId, ['DISABLE_INVITE']);
 
-      return NextResponse.json({ disableInvite });
+      const freeMemberPlaces = permissions.containsPermission(
+        'manage_workspace_members'
+      )
+        ? await getFreeMemberPlaces(
+            (await createAdminClient({
+              noCookie: true,
+            })) as TypedSupabaseClient,
+            permissions.wsId
+          )
+        : null;
+
+      return NextResponse.json({
+        disableInvite,
+        ...(freeMemberPlaces ? { freeMemberPlaces } : {}),
+      });
     } catch (error) {
       console.error('Error loading workspace member settings:', error);
       return NextResponse.json(

@@ -3,6 +3,7 @@ import {
   assignSeatToMember,
   revokeSeatFromMember,
 } from '@tuturuuu/payment-core/polar-seat-helper';
+import { isFreeMemberLimitError } from '@tuturuuu/payment-core/free-member-limit';
 import { enforceSeatLimit } from '@tuturuuu/payment-core/seat-limits';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
@@ -12,6 +13,7 @@ import {
 import { NextResponse } from 'next/server';
 import { resolveWorkspaceBrandingUrlsForNext } from '@/lib/workspace-branding-image-url';
 import { memberTypeFromInviteStatsRow } from '@/lib/workspace-invite-links';
+import { workspaceFullResponse } from '@/lib/workspace-invitations/finalize-membership';
 
 interface Params {
   params: Promise<{
@@ -102,7 +104,10 @@ export async function GET(_: Request, { params }: Params) {
     // Check seat availability for the workspace
     const seatCheck = await enforceSeatLimit(
       sbAdmin,
-      inviteLink.ws_id as string
+      inviteLink.ws_id as string,
+      memberTypeFromInviteStatsRow(
+        inviteLink as unknown as Record<string, unknown>
+      )
     );
 
     const wsRawValue = inviteLink.workspaces as
@@ -140,6 +145,9 @@ export async function GET(_: Request, { params }: Params) {
         memberCount: memberCount || 0,
         // Anyone holding the code can read this: no seat counts or pricing.
         seatLimitReached: !seatCheck.allowed,
+        ...(!seatCheck.allowed && seatCheck.freePlaces
+          ? { freePlanFull: true }
+          : {}),
         memberType: memberTypeFromInviteStatsRow(
           inviteLink as unknown as Record<string, unknown>
         ),
@@ -217,7 +225,13 @@ export async function POST(_: Request, { params }: Params) {
 
     // Check seat limit BEFORE adding member
     const wsId = inviteLink.ws_id as string;
-    const seatCheck = await enforceSeatLimit(sbAdmin, wsId);
+    const memberTypeForRow = memberTypeFromInviteStatsRow(
+      inviteLink as unknown as Record<string, unknown>
+    );
+    const seatCheck = await enforceSeatLimit(sbAdmin, wsId, memberTypeForRow);
+    if (!seatCheck.allowed && seatCheck.freePlaces) {
+      return workspaceFullResponse(seatCheck.message);
+    }
     if (!seatCheck.allowed) {
       return NextResponse.json(
         {
@@ -249,10 +263,6 @@ export async function POST(_: Request, { params }: Params) {
 
     // Add user to workspace first - this will fail if they're already a member (unique constraint)
     // ws_id is already validated above to exist
-    const memberTypeForRow = memberTypeFromInviteStatsRow(
-      inviteLink as unknown as Record<string, unknown>
-    );
-
     const { error: memberError } = await sbAdmin
       .from('workspace_members')
       .insert({
@@ -274,6 +284,8 @@ export async function POST(_: Request, { params }: Params) {
           { status: 409 }
         );
       }
+
+      if (isFreeMemberLimitError(memberError)) return workspaceFullResponse();
 
       console.error('Failed to add member to workspace:', memberError);
       return NextResponse.json({ errorCode: 'JOIN_FAILED' }, { status: 500 });

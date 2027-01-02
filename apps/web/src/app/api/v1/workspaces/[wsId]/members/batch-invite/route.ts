@@ -1,3 +1,7 @@
+import {
+  FREE_MEMBER_LIMIT_REACHED,
+  freeMemberLimitMessage,
+} from '@tuturuuu/payment-core/free-member-limit';
 import { getEffectiveAvailableSeats } from '@tuturuuu/payment-core/seat-limits';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_COLOR_LENGTH, MAX_EMAIL_LENGTH } from '@tuturuuu/utils/constants';
@@ -130,8 +134,23 @@ export async function POST(req: Request, { params }: Params) {
   const uniqueEmails = [...new Set(body.emails.map((e) => e.toLowerCase()))];
 
   // Pre-flight seat check: reject entire batch if insufficient seats
-  const { status: seatStatus, effectiveAvailable } =
-    await getEffectiveAvailableSeats(sbAdmin, wsId);
+  const {
+    status: seatStatus,
+    effectiveAvailable,
+    freePlaces,
+  } = await getEffectiveAvailableSeats(sbAdmin, wsId);
+
+  if (freePlaces && effectiveAvailable < uniqueEmails.length) {
+    return NextResponse.json(
+      {
+        availableSeats: effectiveAvailable,
+        code: FREE_MEMBER_LIMIT_REACHED,
+        message: freeMemberLimitMessage(freePlaces.maxMembers),
+        requestedCount: uniqueEmails.length,
+      },
+      { status: 403 }
+    );
+  }
 
   if (seatStatus.isSeatBased && effectiveAvailable < uniqueEmails.length) {
     return NextResponse.json(

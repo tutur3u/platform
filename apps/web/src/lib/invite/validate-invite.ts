@@ -163,7 +163,14 @@ export async function validateInvite(
       };
     }
 
-    const seatCheck = await enforceSeatLimit(sbAdmin, inviteLink.ws_id);
+    const memberType = memberTypeFromInviteStatsRow(
+      inviteStats as unknown as Record<string, unknown>
+    );
+    const seatCheck = await enforceSeatLimit(
+      sbAdmin,
+      inviteLink.ws_id,
+      memberType
+    );
 
     if (!seatCheck.status) {
       return {
@@ -177,9 +184,8 @@ export async function validateInvite(
       workspace,
       memberCount: seatCheck.status.memberCount,
       seatLimitReached: !seatCheck.allowed,
-      memberType: memberTypeFromInviteStatsRow(
-        inviteStats as unknown as Record<string, unknown>
-      ),
+      freePlanFull: !seatCheck.allowed && Boolean(seatCheck.freePlaces),
+      memberType,
       seatStatus: {
         currentSeats: seatCheck.status.memberCount,
         maxSeats: seatCheck.status.isSeatBased

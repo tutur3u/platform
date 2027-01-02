@@ -1,4 +1,10 @@
+import {
+  FREE_MEMBER_LIMIT_REACHED,
+  freeMemberLimitMessage,
+  isFreeMemberLimitError,
+} from '@tuturuuu/payment-core/free-member-limit';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { NextResponse } from 'next/server';
 
 type FinalizeMembershipClient = {
   rpc: (
@@ -11,6 +17,27 @@ type FinalizeMembershipClient = {
     }
   ) => Promise<{ data: boolean | null; error: { message?: string } | null }>;
 };
+
+/** The last free place went to somebody else, or there was none. */
+export class WorkspaceFullError extends Error {
+  constructor() {
+    super(freeMemberLimitMessage());
+    this.name = 'WorkspaceFullError';
+  }
+}
+
+/** The one answer for a full workspace on the Free plan. */
+export function workspaceFullResponse(message = freeMemberLimitMessage()) {
+  return NextResponse.json(
+    {
+      code: FREE_MEMBER_LIMIT_REACHED,
+      error: FREE_MEMBER_LIMIT_REACHED,
+      errorCode: FREE_MEMBER_LIMIT_REACHED,
+      message,
+    },
+    { status: 403 }
+  );
+}
 
 export async function finalizeInvitedWorkspaceMembership({
   admin,
@@ -38,6 +65,7 @@ export async function finalizeInvitedWorkspaceMembership({
     }
   );
 
+  if (isFreeMemberLimitError(error)) throw new WorkspaceFullError();
   if (error) {
     throw new Error(error.message || 'Failed to finalize invited membership.');
   }

@@ -258,4 +258,31 @@ describe('workspace members batch invite route', () => {
     expect(response.status).toBe(403);
     expect(mocks.adminInsert).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [2, 200],
+    [1, 403],
+  ])(
+    'with %i places left on the Free plan two invitations give %i',
+    async (effectiveAvailable, expected) => {
+      mocks.getEffectiveAvailableSeats.mockResolvedValue({
+        effectiveAvailable,
+        freePlaces: { maxMembers: 50, pending: 0, used: 50 },
+        status: { isSeatBased: false, seatCount: 0 },
+      });
+
+      const response = await postBatchInvite({
+        emails: ['one@example.com', 'two@example.com'],
+      });
+
+      expect(response.status).toBe(expected);
+      expect(mocks.adminInsert).toHaveBeenCalledTimes(expected === 200 ? 2 : 0);
+      if (expected === 403) {
+        await expect(response.json()).resolves.toMatchObject({
+          availableSeats: effectiveAvailable,
+          code: 'FREE_MEMBER_LIMIT_REACHED',
+        });
+      }
+    }
+  );
 });

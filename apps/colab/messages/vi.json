@@ -1146,7 +1146,8 @@
   },
   "workspace-invitation": {
     "accept-success": "Đã chấp nhận lời mời vào không gian làm việc",
-    "decline-success": "Đã từ chối lời mời vào không gian làm việc"
+    "decline-success": "Đã từ chối lời mời vào không gian làm việc",
+    "workspace-full": "Không gian làm việc này đã đủ người. Hãy nhờ quản trị viên bớt thành viên hoặc chọn gói trả phí."
   },
   "ws-roles": {
     "manage_desktop_deployment_vault": "Quản lý kho triển khai máy tính",

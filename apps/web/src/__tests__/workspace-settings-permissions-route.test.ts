@@ -316,6 +316,31 @@ describe('workspace settings permissions route', () => {
     });
   });
 
+  it.each([
+    ['manage_workspace_members', { maxMembers: 50, pending: 2, used: 48 }],
+    ['manage_workspace_roles', undefined],
+  ])(
+    'shows the free places used to people with %s: %o',
+    async (permission, freeMemberPlaces) => {
+      mocks.getPermissions.mockResolvedValue(
+        permissionsResult('ws-1', [permission])
+      );
+      const rpc = vi.fn().mockResolvedValue({
+        data: [{ max_members: 50, pending: 2, used: 48 }],
+        error: null,
+      });
+      mocks.createAdminClient.mockResolvedValue({ schema: () => ({ rpc }) });
+
+      const response = await callMemberSettingsRoute();
+
+      await expect(response.json()).resolves.toEqual({
+        disableInvite: false,
+        ...(freeMemberPlaces ? { freeMemberPlaces } : {}),
+      });
+      expect(rpc).toHaveBeenCalledTimes(freeMemberPlaces ? 1 : 0);
+    }
+  );
+
   it('requires both manage_api_keys and the ENABLE_API_KEYS secret for API key settings', async () => {
     mocks.getPermissions.mockImplementation(({ wsId }: { wsId: string }) =>
       Promise.resolve(

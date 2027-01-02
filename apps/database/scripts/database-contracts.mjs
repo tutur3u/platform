@@ -55,6 +55,13 @@ export const contracts = {
       'tests/private-details-auth-email.sql',
     ],
   },
+  'free-member-limit': {
+    name: 'Free member limit database contract',
+    // The race for the last place needs a second session through dblink.
+    user: 'postgres',
+    variables: ['require_dblink=1'],
+    fixtures: () => ['tests/free-workspace-member-limit.sql'],
+  },
 };
 
 /** Throws unless every planned pgTAP assertion ran in order and passed. */

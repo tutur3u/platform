@@ -20,6 +20,8 @@ export interface WorkspaceInfo {
   workspace: Workspace;
   memberCount: number;
   seatLimitReached?: boolean;
+  /** Full because of the member limit of the Free plan */
+  freePlanFull?: boolean;
   seatStatus?: SeatStatus;
   /** Membership level for this invite link (MEMBER vs GUEST) */
   memberType?: WorkspaceMemberType;

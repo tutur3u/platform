@@ -1,4 +1,11 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import {
+  FREE_MEMBER_LIMIT_REACHED,
+  type FreeMemberPlaces,
+  freeMemberLimitMessage,
+  getFreeMemberPlaces,
+  type WorkspaceMemberType,
+} from './free-member-limit';
 import { SEAT_ACTIVE_STATUSES } from './subscription-constants';
 
 function privateSchema(supabase: TypedSupabaseClient) {
@@ -31,8 +38,12 @@ export interface SeatLimitResult {
   allowed: boolean;
   /** Error message if not allowed */
   message?: string;
+  /** Why not, for the client to pick its text */
+  code?: 'SEAT_LIMIT_REACHED' | typeof FREE_MEMBER_LIMIT_REACHED;
   /** Current seat status */
   status?: SeatStatus;
+  /** Places on the Free plan, when its member limit applies */
+  freePlaces?: FreeMemberPlaces;
 }
 
 /**
@@ -136,21 +147,25 @@ export async function getSeatStatus(
  * Enforce seat limit before adding a member to a workspace
  * @param supabase - Supabase client instance
  * @param wsId - Workspace ID
+ * @param memberType - What the account becomes; a guest needs no free place
  * @returns Result indicating if action is allowed with optional error message
  */
 export async function enforceSeatLimit(
   supabase: TypedSupabaseClient,
-  wsId: string
+  wsId: string,
+  memberType: WorkspaceMemberType = 'MEMBER'
 ): Promise<SeatLimitResult> {
   const status = await getSeatStatus(supabase, wsId);
 
   if (!status.isSeatBased) {
-    return { allowed: true, status };
+    const places = await getFreeMemberPlaces(supabase, wsId);
+    return freePlacesResult(status, places, memberType, 'join');
   }
 
   if (status.seatCount === 0) {
     return {
       allowed: false,
+      code: 'SEAT_LIMIT_REACHED',
       status,
       message:
         'Seat usage is temporarily unavailable. Please try again before changing capacity.',
@@ -160,6 +175,7 @@ export async function enforceSeatLimit(
   if (!status.canAddMember) {
     return {
       allowed: false,
+      code: 'SEAT_LIMIT_REACHED',
       message: `Seat limit reached (${status.memberCount}/${status.seatCount}). Please purchase more seats to add members.`,
       status,
     };
@@ -176,8 +192,10 @@ export interface EffectiveSeatAvailability {
   status: SeatStatus;
   /** Number of pending invitations (workspace + email) */
   totalPending: number;
-  /** Seats available after accounting for members + pending invites */
+  /** Seats or free places left after members and pending invites */
   effectiveAvailable: number;
+  /** Places on the Free plan, when its member limit applies */
+  freePlaces?: FreeMemberPlaces;
 }
 
 /**
@@ -194,7 +212,16 @@ export async function getEffectiveAvailableSeats(
   const status = await getSeatStatus(supabase, wsId);
 
   if (!status.isSeatBased) {
-    return { status, totalPending: 0, effectiveAvailable: Infinity };
+    const freePlaces = await getFreeMemberPlaces(supabase, wsId);
+    if (!freePlaces) {
+      return { status, totalPending: 0, effectiveAvailable: Infinity };
+    }
+    return {
+      status,
+      totalPending: freePlaces.pending,
+      effectiveAvailable: placesLeft(freePlaces, 'invite'),
+      freePlaces,
+    };
   }
 
   const [
@@ -235,22 +262,25 @@ export async function getEffectiveAvailableSeats(
  * Takes into account both current members and pending invitations
  * @param supabase - Supabase client instance
  * @param wsId - Workspace ID
+ * @param memberType - What the invited account becomes; a guest needs no place
  * @returns Result indicating if invitations are allowed
  */
 export async function canCreateInvitation(
   supabase: TypedSupabaseClient,
-  wsId: string
+  wsId: string,
+  memberType: WorkspaceMemberType = 'MEMBER'
 ): Promise<SeatLimitResult> {
-  const { status, totalPending, effectiveAvailable } =
+  const { status, totalPending, effectiveAvailable, freePlaces } =
     await getEffectiveAvailableSeats(supabase, wsId);
 
   if (!status.isSeatBased) {
-    return { allowed: true, status };
+    return freePlacesResult(status, freePlaces ?? null, memberType, 'invite');
   }
 
   if (status.seatCount === 0) {
     return {
       allowed: false,
+      code: 'SEAT_LIMIT_REACHED',
       status,
       message:
         'Seat usage is temporarily unavailable. Please try again before changing capacity.',
@@ -260,6 +290,7 @@ export async function canCreateInvitation(
   if (effectiveAvailable === 0) {
     return {
       allowed: false,
+      code: 'SEAT_LIMIT_REACHED',
       message: `No seats available for new invitations. Current: ${status.memberCount} members, ${totalPending} pending. Total seats: ${status.seatCount}.`,
       status: {
         ...status,
@@ -289,6 +320,31 @@ export function calculateSeatCost(
   additionalSeats: number
 ): number {
   return currentPricePerSeat * additionalSeats;
+}
+
+/** Open invitations count against new invitations, never against joining. */
+function placesLeft(places: FreeMemberPlaces, purpose: 'invite' | 'join') {
+  const taken = places.used + (purpose === 'invite' ? places.pending : 0);
+  return Math.max(0, places.maxMembers - taken);
+}
+
+function freePlacesResult(
+  status: SeatStatus,
+  freePlaces: FreeMemberPlaces | null,
+  memberType: WorkspaceMemberType,
+  purpose: 'invite' | 'join'
+): SeatLimitResult {
+  if (!freePlaces) return { allowed: true, status };
+  if (memberType === 'GUEST' || placesLeft(freePlaces, purpose) > 0) {
+    return { allowed: true, freePlaces, status };
+  }
+  return {
+    allowed: false,
+    code: FREE_MEMBER_LIMIT_REACHED,
+    freePlaces,
+    message: freeMemberLimitMessage(freePlaces.maxMembers),
+    status,
+  };
 }
 
 function unavailableSeatStatus(): SeatStatus {

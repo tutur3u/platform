@@ -7929,7 +7929,8 @@
     "list-title": "Choose a workspace invitation",
     "reject": "Reject",
     "rejecting": "Rejecting...",
-    "title": "Join {workspace}"
+    "title": "Join {workspace}",
+    "workspace-full": "This workspace is full. Ask an administrator to make room or choose a paid plan."
   },
   "workspace-settings-layout": {
     "members": "Members"
@@ -8758,6 +8759,8 @@
     "filter_by_permission": "Filter by permission",
     "filter_by_role": "Filter by role",
     "filters": "Filters",
+    "free_places_full": "This workspace is full. Remove someone or choose a paid plan to add more people.",
+    "free_places_used": "{used} of {max} places used",
     "guest_badge": "Guest",
     "guest_self_join_description": "Allow signed-in users with matching workspace profile emails to join this workspace as guests.",
     "guest_self_join_label": "Enable guest self-join by email match",

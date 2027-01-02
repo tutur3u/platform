@@ -1540,7 +1540,8 @@
     "list-title": "Chọn lời mời vào không gian làm việc",
     "reject": "Từ chối",
     "rejecting": "Đang từ chối...",
-    "title": "Tham gia {workspace}"
+    "title": "Tham gia {workspace}",
+    "workspace-full": "Không gian làm việc này đã đủ người. Hãy nhờ quản trị viên bớt thành viên hoặc chọn gói trả phí."
   },
   "ws-ai-workflows": {
     "include_module_content": "Bao gồm nội dung mô-đun",

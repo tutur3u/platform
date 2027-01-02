@@ -223,6 +223,7 @@
               "platform/features/inventory-stock-health",
               "platform/features/inventory-season-pricing-mobile",
               "platform/features/user-management",
+              "platform/features/free-member-limit",
               {
                 "group": "Smart Scheduling",
                 "pages": [

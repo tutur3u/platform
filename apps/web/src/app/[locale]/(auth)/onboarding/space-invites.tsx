@@ -6,6 +6,7 @@ import {
   listWorkspaceInvitations,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { isWorkspaceFullError } from '@tuturuuu/utils/free-member-limit';
 import { getInitials } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -25,6 +26,7 @@ export function SpaceInvites({
   onJoined: (workspace: JoinedWorkspace) => void;
 }) {
   const t = useTranslations('onboarding_flow');
+  const invitationT = useTranslations('workspace-invitation');
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const [joined, setJoined] = useState<ReadonlySet<string>>(new Set());
@@ -40,7 +42,12 @@ export function SpaceInvites({
       await acceptWorkspaceInvite(workspace.id);
       return workspace;
     },
-    onError: () => setError(t('join_error')),
+    onError: (failure) =>
+      setError(
+        isWorkspaceFullError(failure)
+          ? invitationT('workspace-full')
+          : t('join_error')
+      ),
     onSuccess: (workspace) => {
       setError(null);
       setJoined((current) => new Set(current).add(workspace.id));

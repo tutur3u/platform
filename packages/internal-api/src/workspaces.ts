@@ -59,6 +59,8 @@ export type WorkspaceInvitationsResponse = {
 
 export type WorkspaceMemberSettingsResponse = {
   disableInvite: boolean;
+  /** Only for people who manage members, where the Free member limit applies. */
+  freeMemberPlaces?: { maxMembers: number; pending: number; used: number };
 };
 
 export type WorkspaceSecretSummary = {

@@ -11998,7 +11998,8 @@
     "list-title": "Choose a workspace invitation",
     "reject": "Reject",
     "rejecting": "Rejecting...",
-    "title": "Join {workspace}"
+    "title": "Join {workspace}",
+    "workspace-full": "This workspace is full. Ask an administrator to make room or choose a paid plan."
   },
   "workspace-mail": {
     "emails": "Emails",
@@ -13633,6 +13634,8 @@
     "filter_by_permission": "Filter by permission",
     "filter_by_role": "Filter by role",
     "filters": "Filters",
+    "free_places_full": "This workspace is full. Remove someone or choose a paid plan to add more people.",
+    "free_places_used": "{used} of {max} places used",
     "from_default": "From default",
     "from_role": "From role",
     "from_roles": "From roles",
