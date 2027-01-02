@@ -226,6 +226,76 @@ and `build-apps` to a non-draft pull request. Keep both labels for subsequent
 pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
 workflows retain their own triggers.
 
+### Merge verdict
+
+`merge-verdict.yaml` keeps one commit status, `Merge verdict`, on every open
+pull request to `main` and every merge queue entry. Every workflow that ran for
+the commit counts: one red run makes it red, an unfinished one keeps it
+pending. Skipped runs count as not applying, except for the workflows in
+`REQUIRED` of `scripts/ci/merge-verdict-rules.mjs`, which need a real green run.
+Results from before a change of the base branch do not count; close and reopen
+the pull request to start new runs. Checks of other GitHub apps do not count.
+The description names what failed or is missing.
+
+- `Security review` counts when it exists: red or unfinished holds the pull
+  request. When it is missing, the pull request waits only if its changed files
+  need a review and its author is not the only configured reviewer.
+- A queue entry is green only while its pull request is green too.
+- A commit turns green when two looks in a row find it green.
+- Two open pull requests of this repository with the same commit both wait.
+
+One run looks at everything about once a minute for up to five hours, and the
+next one waits behind it. To see what it would post, run
+`node scripts/ci/merge-verdict.mjs --once --dry` with `GITHUB_TOKEN`,
+`GITHUB_REPOSITORY` and `SECURITY_REVIEWERS` set.
+
+The status does not show who reviewed a change. A pull request that edits
+`.github` or `scripts/ci` can also change what a check means, so it always needs
+a reader. In the ruleset, bind the check to the GitHub Actions app.
+
+A pull request waits without end when an optional check was cancelled and never
+ran again. The description names it; rerun that workflow.
+
+#### When no verdict run is alive
+
+Nothing can land then, not even a repair of this program.
+`node scripts/ci/merge-verdict.mjs --health` fails when no run has looked for
+10 minutes or the last one failed.
+
+1. Start a run: `gh workflow run merge-verdict.yaml --ref main`.
+2. If the program itself is broken, a repository administrator opens Settings,
+   Rules, Rulesets, `Main merge queue` and removes only `Merge verdict` from
+   the required checks. The Test and Types verdicts stay required.
+3. Land the reviewed repair through the queue.
+4. Start a run, wait for a green verdict, and add the check again.
+
+Before you rename or remove a workflow that `REQUIRED` names, land a version of
+`merge-verdict-rules.mjs` that no longer asks for the old name. Otherwise the
+pull request with the rename waits for a run that cannot exist.
+
+#### Close main for a few minutes
+
+A release step that needs the newest commit to stay the newest can close main.
+Prefer a step that works from a fixed commit. Closing works only while
+`Merge verdict` is a required check:
+
+```bash
+node scripts/ci/main-door.mjs close --minutes 20 --by Releases --reason "gateway release"
+node scripts/ci/main-door.mjs watch
+node scripts/ci/main-door.mjs open
+```
+
+- One stop lasts at most 45 minutes, all stops together at most 75 minutes in
+  24 hours, and main stays open for 15 minutes between two. The workflow applies
+  these limits and the end by the clock.
+- `close` prints the newest commit once no queue entry can land, and fails
+  without printing one when it cannot confirm that.
+- Name and reason are public. They appear on the waiting entries, and
+  `refs/main-door/log` keeps every use.
+- Queue entries keep their place, checks and auto-merge, and land after the end.
+  The merge queue drops an entry whose checks take longer than 120 minutes.
+- `watch` fails when entries are still held three minutes after the end.
+
 ### Main queue audit
 
 Investigate a failed audit separately. It does not mark main as failed for release gates.
@@ -892,7 +962,7 @@ The report-only Web browser workflow runs smoke or broader browser verification 
 
 The job runs on GitHub-hosted Ubuntu and installs Chromium with its Linux system dependencies. The scoped launcher admits only the trusted main workflow on GitHub-hosted Linux. The launcher carries only allowlisted nonsecret admission fields through the synthetic BuildKit `web_env`. The build entrypoint rechecks those fields before selecting Turbo Web `build:docker` with dependency builds at concurrency 1; missing context retains the paused root alias and invalid context is rejected. Keep fleet verification static; Docker and browser execution belong to the hosted job.
 
-Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml`, `main-queue-audit.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
+Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml`, `main-queue-audit.yaml`, `merge-verdict.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
 
 Inspect the Smoke or Nightly step and its reports for browser acceptance. A successful report-only workflow can contain a failed job, and a provisioning failure does not prove that browser tests ran. The dependency image must copy every workspace manifest and file-backed dependency before its frozen install; the focused CI dependency-context test checks that inventory.
 

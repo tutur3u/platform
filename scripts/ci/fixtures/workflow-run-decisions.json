@@ -125,6 +125,7 @@
   "meet-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "meet-realtime-cloudflare.yaml": ["always"],
   "meet-wave1-first-publication.yaml": ["always"],
+  "merge-verdict.yaml": ["always"],
   "mind-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "mobile-account-check.yaml": ["always"],
   "mobile-api-mappings.yaml": ["always"],
