@@ -76,7 +76,12 @@ const attempt = (changes: Partial<HandedInAttempt> = {}): HandedInAttempt => ({
         { id: 'b', kind: 'image', seconds: null, url: null },
       ],
     },
-    [text]: { text: 'I like pho', files: [] },
+    [text]: {
+      text: 'I like pho',
+      files: [
+        { id: 'c', kind: 'audio', seconds: 65, url: 'https://files.test/c' },
+      ],
+    },
   },
   review: null,
   returnedAt: null,
@@ -160,6 +165,10 @@ describe('marking homework', () => {
       dialog.getByText('This file cannot be opened right now.')
     ).toBeTruthy();
     expect(dialog.getByText('I like pho')).toBeTruthy();
+    expect(dialog.getByText('Recording').textContent).toBe('Recording1:05');
+    expect(
+      dialog.getByLabelText('Recording 1 of question 3').getAttribute('src')
+    ).toBe('https://files.test/c');
     expect(dialog.queryByText(/Read aloud/)).toBeNull();
 
     expect(dialog.getByText('No result chosen: question 2, 3.')).toBeTruthy();

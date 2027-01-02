@@ -12463,6 +12463,7 @@
     "passed": "Passed",
     "question": "Question {number}. {title}",
     "range": "{min} to {max}",
+    "recording": "Recording",
     "redo": "Do again",
     "remove": "Do not ask for {kind}",
     "required": "Required",
@@ -12485,6 +12486,7 @@
     "unmarked": "No result chosen: question {list}.",
     "up_to": "up to {max}",
     "verdict": "Result of question {number}",
+    "video": "Video",
     "view": "View work",
     "work_changed": "The work or the homework has just changed. Look at it again before you return it.",
     "work_of": "Work of {name}"

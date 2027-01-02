@@ -1,8 +1,9 @@
 'use client';
 
-import { FileText } from '@tuturuuu/icons';
+import { FileText, Mic, Video } from '@tuturuuu/icons';
 import type { HandedInAttempt } from '@tuturuuu/internal-api/posts';
 import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 
 type Answer = HandedInAttempt['answers'][string];
 
@@ -52,37 +53,39 @@ export function HandedInAnswer({
           ))}
         </ul>
       )}
-      {ofKind('video').map(
-        ({ id, url }, index) =>
-          url && (
-            <video
-              aria-label={t('file.video', {
-                number: index + 1,
-                question: number,
-              })}
-              className="max-h-96 w-full rounded-md bg-muted"
-              controls
-              key={id}
-              playsInline
-              preload="metadata"
-              src={url}
-            />
+      {ofKind('audio').map(
+        (file, index) =>
+          file.url && (
+            <Recording file={file} key={file.id}>
+              <audio
+                aria-label={t('file.audio', {
+                  number: index + 1,
+                  question: number,
+                })}
+                className="w-full"
+                controls
+                preload="metadata"
+                src={file.url}
+              />
+            </Recording>
           )
       )}
-      {ofKind('audio').map(
-        ({ id, url }, index) =>
-          url && (
-            <audio
-              aria-label={t('file.audio', {
-                number: index + 1,
-                question: number,
-              })}
-              className="w-full"
-              controls
-              key={id}
-              preload="metadata"
-              src={url}
-            />
+      {ofKind('video').map(
+        (file, index) =>
+          file.url && (
+            <Recording file={file} key={file.id}>
+              <video
+                aria-label={t('file.video', {
+                  number: index + 1,
+                  question: number,
+                })}
+                className="max-h-64 max-w-full rounded-md bg-muted"
+                controls
+                playsInline
+                preload="metadata"
+                src={file.url}
+              />
+            </Recording>
           )
       )}
       {pdfs.map(({ id, url }, index) => (
@@ -103,5 +106,32 @@ export function HandedInAnswer({
         </p>
       ))}
     </div>
+  );
+}
+
+/** Names a player: a bare one is easily taken for part of the one above. */
+function Recording({
+  children,
+  file: { kind, seconds },
+}: {
+  children: ReactNode;
+  file: Answer['files'][number];
+}) {
+  const t = useTranslations('homework_hand_in');
+  const Icon = kind === 'audio' ? Mic : Video;
+  return (
+    <figure className="space-y-2">
+      <figcaption className="flex items-center gap-2 font-medium text-sm">
+        <Icon aria-hidden="true" className="h-4 w-4" />
+        {t(kind === 'audio' ? 'recording' : 'video')}
+        {seconds !== null && (
+          <span className="font-normal text-muted-foreground tabular-nums">
+            {Math.floor(seconds / 60)}:
+            {String(Math.floor(seconds % 60)).padStart(2, '0')}
+          </span>
+        )}
+      </figcaption>
+      {children}
+    </figure>
   );
 }

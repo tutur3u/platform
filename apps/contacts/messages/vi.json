@@ -12463,6 +12463,7 @@
     "passed": "Đạt",
     "question": "Câu {number}. {title}",
     "range": "{min} đến {max}",
+    "recording": "Bản ghi âm",
     "redo": "Cần làm lại",
     "remove": "Bỏ {kind}",
     "required": "Bắt buộc",
@@ -12485,6 +12486,7 @@
     "unmarked": "Chưa chọn kết quả: câu {list}.",
     "up_to": "tối đa {max}",
     "verdict": "Kết quả câu {number}",
+    "video": "Video",
     "view": "Xem bài",
     "work_changed": "Bài làm hoặc đề bài vừa thay đổi. Hãy xem lại trước khi trả bài.",
     "work_of": "Bài làm của {name}"
