@@ -119,17 +119,118 @@ jobs:
     secrets:
       STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
 
-  # The publication service is not connected, so this job offers nothing.
-  publish:
-    name: Offer it
+  # Changes nothing. Files that nobody may be offered are never opened.
+  ask:
+    name: May it be offered
     needs: [files, chat, share]
     if: github.run_attempt == 1
+    environment: desktop-nightly-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Ask the publication service
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          HOTFIX: ${{ inputs.hotfix }}
+          CLOCK: ${{ inputs.clock }}
+          VERSION: ${{ needs.files.outputs.version }}
+        run: node scripts/desktop-nightly-gateway/client.mjs ask "$VERSION"
+
+  # The key that opens the app and the sign-in that publishes it never meet. What
+  # this job keeps is what people are offered next, and it is not secret any more.
+  open:
+    name: Open the signed files
+    needs: [files, ask]
+    if: github.run_attempt == 1
+    environment: desktop-stable-check
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stop while Stable is checked or published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_WRITER: ${{ secrets.DESKTOP_DOWNLOADS_WRITER == '' }}
+        run: node scripts/desktop-nightly-release/check-room.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-signed-${{ inputs.signing_run }}
+          run-id: ${{ inputs.signing_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key. It is handed on to age alone.
+      - name: Open exactly the signed files
+        env:
+          ZIP_SHA256: ${{ needs.files.outputs.zip }}
+          DMG_SHA256: ${{ needs.files.outputs.dmg }}
+          CIPHER_SHA256: ${{ needs.files.outputs.cipher }}
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-nightly-release/transport.mjs recover
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly-offer-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/Nightly.zip
+            ${{ runner.temp }}/Nightly.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # The service compares both files with what the signing run has recorded.
+  publish:
+    name: Offer it
+    needs: [files, chat, share, open]
+    if: github.run_attempt == 1
+    environment: desktop-nightly-publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions: {}
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: No publication service
-        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-offer-${{ github.run_id }}
+          path: ${{ runner.temp }}/offer
+      - name: Upload both files and offer them
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY }}
+          SIGNING_RUN: ${{ inputs.signing_run }}
+          HOTFIX: ${{ inputs.hotfix }}
+          CLOCK: ${{ inputs.clock }}
+          VERSION: ${{ needs.files.outputs.version }}
+        run: node scripts/desktop-nightly-gateway/client.mjs publish "$VERSION" "$RUNNER_TEMP/offer"
 
   update:
     name: Installed update

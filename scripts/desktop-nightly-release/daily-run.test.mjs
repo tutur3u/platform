@@ -170,14 +170,20 @@ test('anything but a green update takes an offer back', () => {
 });
 
 test('nothing is offered before every check is green', () => {
-  assert.match(jobOf(daily, 'publish'), /needs: \[files, chat, share\]\n/u);
+  assert.match(jobOf(daily, 'ask'), /needs: \[files, chat, share\]\n/u);
+  assert.match(jobOf(daily, 'open'), /needs: \[files, ask\]\n/u);
+  assert.match(
+    jobOf(daily, 'publish'),
+    /name: Offer it\n {4}needs: \[files, chat, share, open\]\n/u
+  );
   assert.match(jobOf(daily, 'update'), /needs: \[files, publish\]\n/u);
   for (const id of ['files', 'room', 'chat', 'share', 'update'])
     assert.doesNotMatch(jobOf(daily, id), /^ {4}if:/mu);
-  assert.doesNotMatch(
-    jobOf(daily, 'publish'),
-    /always\(\)|failure\(\)|!cancel/u
-  );
+  // A second try of GitHub would skip the checks, so it does nothing here.
+  for (const id of ['ask', 'open', 'publish'])
+    assert.deepEqual(jobOf(daily, id).match(/^ {4}if: .+$/gmu), [
+      '    if: github.run_attempt == 1',
+    ]);
   assert.doesNotMatch(daily, /continue-on-error|secrets: inherit/u);
 });
 
@@ -206,9 +212,20 @@ test('the daily run is started by one person on main and holds no key itself', (
     daily.match(/DESKTOP_DOWNLOADS_WRITER/gu).length,
     daily.match(/\$\{\{ secrets\.DESKTOP_DOWNLOADS_WRITER == '' \}\}/gu).length
   );
-  // One job may start a workflow, and it is the one that takes back.
-  assert.equal(daily.match(/: write\b/gu).length, 1);
+  // One job may start a workflow, and it is the one that takes back. Two may
+  // sign in at the publication service, and neither of them has a key.
+  assert.deepEqual(daily.match(/[\w-]+: write\b/gu).sort(), [
+    'actions: write',
+    'id-token: write',
+    'id-token: write',
+  ]);
   assert.match(jobOf(daily, 'withdraw'), /actions: write/u);
+  for (const id of ['ask', 'publish']) {
+    const job = jobOf(daily, id);
+    assert.match(job, /environment: desktop-nightly-publish\n/u);
+    assert.match(job, /id-token: write\n/u);
+    assert.doesNotMatch(job, /secrets\./u);
+  }
   for (const [, reference] of daily.matchAll(/uses: (actions\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
   for (const [command] of daily.matchAll(/^ +run: .+$/gmu))
@@ -236,7 +253,9 @@ test('the checks stop while Stable uses their environment', async () => {
   );
   for (const id of ['chat', 'share'])
     assert.match(jobOf(daily, id), /needs: \[files, room\]\n/u);
-  assert.match(jobOf(daily, 'room'), /environment: desktop-stable-check\n/u);
+  for (const id of ['room', 'open'])
+    assert.match(jobOf(daily, id), /environment: desktop-stable-check\n/u);
+  looksFirst(jobOf(daily, 'open'));
   // Also alone, and never again with an old answer.
   for (const id of ['chat', 'share'])
     looksFirst(jobOf(workflow(`desktop-nightly-${id}.yaml`), id));
