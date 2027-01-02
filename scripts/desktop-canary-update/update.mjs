@@ -2,7 +2,8 @@
 // Installs the older signed Canary, writes made-up entries, replaces it by hand
 // with the newer one (two renames, the old one is kept) and reads the entries.
 // A made-up key that the older app saved has to be found by the newer one, and one
-// that the newer app saved, after a new start.
+// that the newer app saved, after a new start. Then it removes both, and they have
+// to stay gone after one more start.
 // `update` then writes once more and puts the older app back. `control` moves
 // the data folder away at the update, and that has to be noticed.
 import { spawnSync } from 'node:child_process';
@@ -394,13 +395,25 @@ async function update() {
       newer = await keys.save(engine, NEWER_KEY);
     })
   );
-  await step('newer app: finds both keys after a new start', () =>
+  const removed = [];
+  await step(
+    'newer app: finds both keys after a new start, and removes them',
+    () =>
+      withEngine('after', async (engine) => {
+        await keys.find(engine, older);
+        await keys.find(engine, newer);
+        for (const one of [older, newer])
+          removed.push(await keys.remove(engine, one));
+      })
+  );
+  await step('newer app: both keys are gone after a new start', () =>
     withEngine('after', async (engine) => {
-      await keys.find(engine, older);
-      await keys.find(engine, newer);
+      for (const one of removed) await keys.gone(engine, one);
       keys.assertRan(
         ...[`save ${OLDER_KEY}`, `find ${OLDER_KEY}`, `save ${NEWER_KEY}`],
-        ...[`find ${OLDER_KEY}`, `find ${NEWER_KEY}`]
+        ...[`find ${OLDER_KEY}`, `find ${NEWER_KEY}`],
+        ...[`remove ${OLDER_KEY}`, `remove ${NEWER_KEY}`],
+        ...[`gone ${OLDER_KEY}`, `gone ${NEWER_KEY}`]
       );
     })
   );

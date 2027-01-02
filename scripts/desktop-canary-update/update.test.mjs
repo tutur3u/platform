@@ -78,7 +78,7 @@ test('green needs the update, the control and one attempt', () => {
     assert.equal(verdict({ ...good, ...bad }), 1);
 });
 
-test('the update looks for a key of each app, and for both after a start', () => {
+test('the update looks for a key of each app, and removes both', () => {
   const script = readFileSync(join(here, 'update.mjs'), 'utf8');
   const from = (name) =>
     script.split(`async function ${name}(`)[1].split('\n}\n')[0];
@@ -98,7 +98,8 @@ test('the update looks for a key of each app, and for both after a start', () =>
   assert.deepEqual(steps, [
     ['before', 'save OLDER_KEY'],
     ['after', 'find older', 'save NEWER_KEY'],
-    ['after', 'find older', 'find newer', 'assertRan'],
+    ['after', 'find older', 'find newer', 'remove one'],
+    ['after', 'gone one', 'assertRan'],
   ]);
   const at = ['keys.save(engine, OLDER_KEY)', 'replace);', 'keys.find('].map(
     (one) => from('update').indexOf(one)

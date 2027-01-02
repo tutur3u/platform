@@ -9,7 +9,8 @@ Hosted Mac only, started by hand from protected main
   everything from before the update has to show; whether the entry of the newer
   app is `still there` or `lost` is only logged. A made-up AI key that the older
   app saved has to be found by the newer one, and one that the newer app saved,
-  after a new start: `../desktop-nightly/key-check.mjs`.
+  after a new start. Then both are removed in the app's own way and have to stay
+  gone after one more start: `../desktop-nightly/key-check.mjs`.
 - `control`: the same update with the data folder moved away. It has to be
   noticed.
 
