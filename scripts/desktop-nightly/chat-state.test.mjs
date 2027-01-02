@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.ts';
+import { en as chatWords } from '../../apps/desktop/app/pages/src/ui/app/texts/chat.ts';
 import { stringsFor } from '../../apps/desktop/app/src/main/strings.ts';
 import {
   APPS,
   CHAT,
+  chatIn,
+  FAILED,
   fitsNote,
   hasContract,
   isInstallingIn,
   noteIn,
+  OLDER_CHAT,
   stateOf,
   titleWords,
 } from './chat-state.mjs';
@@ -74,9 +78,48 @@ test('a chat that could not start is never ready', () => {
   assert.equal(stateOf(false, false), null);
 });
 
-test('the check presses the name that the menu of this app has', () => {
-  assert.equal(stringsFor('en').lumen, CHAT);
-  assert.equal(APPS.nightly.chat, CHAT);
+test('the check knows every way in which the chat says that it failed', () => {
+  const words = new RegExp(FAILED, 'u');
+  const notReady = 'AI isn’t ready yet. Please try again.';
+  assert.match(notReady, words);
+  const why = chatWords['chat.app.why.offline'];
+  assert.match(chatWords['chat.app.loadFailed'].replace('{why}', why), words);
+  // An app with other words for an engine that did not start has to come here.
+  assert.ok([notReady, 'Chat couldn’t start. Please try again.'].includes(why));
+  // The news of the app may lie over the page.
+  assert.doesNotMatch('If AI isn’t ready yet, the app tries again', words);
+  assert.doesNotMatch(chatWords['chat.app.none'], words);
+});
+
+test('the check presses the name that the menu of the installed app has', async () => {
+  const menu = (...names) =>
+    ['lumen: false,', ...names.map((name) => `lumen: '${name}',`)]
+      .map((line) => `    ${line}\n`)
+      .join('');
+  assert.equal(chatIn(menu(CHAT, CHAT)), CHAT);
+  assert.equal(chatIn(menu(OLDER_CHAT, OLDER_CHAT)), OLDER_CHAT);
+  assert.equal(chatIn(menu('mac', CHAT, CHAT)), CHAT);
+  for (const wrong of [
+    [],
+    [CHAT],
+    [CHAT, OLDER_CHAT],
+    [CHAT, CHAT, CHAT],
+    ['Other', 'Other'],
+  ])
+    assert.equal(chatIn(menu(...wrong)), null, wrong.join());
+  const source = new URL(
+    '../../apps/desktop/app/src/main/strings.ts',
+    import.meta.url
+  );
+  assert.equal(chatIn(await readFile(source, 'utf8')), stringsFor('en').lumen);
+  // The older version and the new one may have different names, so none is fixed.
+  const check = await readFile(
+    new URL('./chat-check.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(check, /const item = chatIn\(archive\(\)\);/u);
+  assert.match(check, /'menu', 'Go', item\)/u);
+  assert.doesNotMatch(check, /OLDER_CHAT|const FAILED/u);
 });
 
 test('an update is being installed only while its own installer runs', () => {
