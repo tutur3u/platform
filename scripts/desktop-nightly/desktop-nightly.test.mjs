@@ -88,6 +88,22 @@ test('Info.plist carries our own values, not the ones Electron ships', () => {
     { ElectronAsarIntegrity: {} },
   ])
     assert.throws(() => assertInfo({ ...info, ...change }));
+  // An app that shares the sound of the Mac says so in its own words.
+  const NSAudioCaptureUsageDescription = 'Own words';
+  const texts = {
+    ...builder.mac.extendInfo,
+    NSAudioCaptureUsageDescription,
+  };
+  const own = { ...info, NSAudioCaptureUsageDescription };
+  assertInfo(own, VERSION, texts);
+  for (const text of ['This app needs access to audio capture', undefined])
+    assert.throws(() =>
+      assertInfo(
+        { ...own, NSAudioCaptureUsageDescription: text },
+        VERSION,
+        texts
+      )
+    );
 });
 
 test('the build number is above the previews that had the same ID', () => {
