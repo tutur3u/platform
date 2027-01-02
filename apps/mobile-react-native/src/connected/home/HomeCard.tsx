@@ -39,6 +39,7 @@ export function HomeCard({
   testID,
   onOpen,
   onRetry,
+  children,
 }: {
   readonly state: HomeCardState;
   readonly name: string;
@@ -47,6 +48,8 @@ export function HomeCard({
   readonly testID: string;
   readonly onOpen: () => void;
   readonly onRetry: () => void;
+  /** Shown in place of the rows. */
+  readonly children?: React.ReactNode;
 }) {
   const theme = useTheme();
   const m = getMessages(locale);
@@ -69,6 +72,14 @@ export function HomeCard({
     </View>
   ) : null;
   if (status === 'problem') return notice;
+  if (children) {
+    return (
+      <View style={{ gap: theme.space['2'] }}>
+        {notice}
+        {children}
+      </View>
+    );
+  }
 
   const more = rows.length - MOST_ROWS;
   return (

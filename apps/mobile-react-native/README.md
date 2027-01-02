@@ -123,6 +123,8 @@ requests of its own and reads through the controllers of those features.
 - The cards load together on opening and on a pull. By themselves they take
   turns, so that they do not all ask the server at the same moment.
 - The date and the greeting follow the time zone of the calendar, as its events do.
+- Next 7 days is a card to add in Customize Home. It counts the events of each
+  day and names none. It comes from the same read as Calendar.
 - Home shows no amounts of money and does not read the descriptions of events.
 - Customize Home saves card order, visibility and widths on this device for the
   current account and workspace. Compact cards share a row when at least 640
