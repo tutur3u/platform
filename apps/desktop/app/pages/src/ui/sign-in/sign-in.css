@@ -7,12 +7,15 @@
 */
 @import "../../../node_modules/tailwindcss/index.css" source(none);
 @source "./form.tsx";
+@source "./marks.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/button.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/input.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/label.tsx";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant max-short (@media (height <= 600px));
+/* With the ways of the browser the form is taller than most windows. */
+@custom-variant max-full (@media (height <= 820px));
 
 @theme inline {
   --color-background: var(--background);

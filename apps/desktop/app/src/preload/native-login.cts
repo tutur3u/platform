@@ -31,7 +31,9 @@ addEventListener('DOMContentLoaded', () => {
     const { x, y, width, height } = card.getBoundingClientRect();
     const { fontSize } = getComputedStyle(document.documentElement);
     const rem = Number.parseFloat(fontSize);
-    const title = card.querySelector('form:not([hidden]) h1') as HTMLElement;
+    const title = card.querySelector(
+      ':is(form, #waiting):not([hidden]) h1'
+    ) as HTMLElement;
     const top = title.getBoundingClientRect().bottom + rem / 2;
     ipcRenderer.send('native-login:card', { x, y, width, height, top, rem });
   };
