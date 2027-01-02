@@ -177,7 +177,7 @@ export function pricing(t: Copy, locale: Locale, stateOf: StateOf = planState) {
   const scale = upcoming ? `<p class="scale">${t.previewPerSeat}</p>` : '';
   return `<section id="pricing" tabindex="-1" class="price" data-scene><div class="wrap">
     <div class="overline">${upcoming ? t.pricingPreview : t.pricingLive}</div>
-    <div class="head"><h2>${t.pricingTitle}</h2>${switcher(t)}</div>${upcoming ? '' : `<p>${t.liveTerms}</p>`}
+    <div class="head"><h2>${t.pricingTitle}</h2>${switcher(t)}</div><p>${upcoming ? t.upgradesPaused : t.liveTerms}</p>
     <div class="deck">
       <div class="plans personal">${cards(['FREE', 'PLUS', 'PRO'])}${scale}</div>
       <div class="plans professional">${cards(['MAX', 'ULTRA'])}${scale}</div>
