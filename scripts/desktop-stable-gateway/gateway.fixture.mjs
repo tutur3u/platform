@@ -11,7 +11,16 @@ import {
 } from '../desktop-nightly-gateway/bucket.fixture.mjs';
 import { connect } from '../desktop-nightly-gateway/connect.mjs';
 import desktopWorker from '../lumen-packs/desktop.worker.mjs';
-import { ask, publish, record, SIGNED, state, withdraw } from './client.mjs';
+import {
+  ask,
+  confirmOffer,
+  publish,
+  record,
+  SIGNED,
+  state,
+  stop,
+  withdraw,
+} from './client.mjs';
 import { APP, importOnce, LISTS, STATE } from './publication.mjs';
 import { gateway } from './worker.mjs';
 
@@ -21,6 +30,8 @@ export const source = 'a'.repeat(40);
 export const HOUR = 3_600_000;
 export const NOW = Date.parse('2027-03-10T03:00:00.000Z');
 export const NIGHTLY = '1.1.27030701';
+/** Another commit that people had for as long. */
+export const OTHER = { nightly: '1.1.27030601', source: 'b'.repeat(40) };
 
 const about = (bytes) => ({ size: bytes.length, sha256: sha256(bytes) });
 const PUBLIC = 'https://tuturuuu.com/desktop/download/';
@@ -61,7 +72,11 @@ export function signedRelease(version, change = {}) {
   return { version, files, made };
 }
 
-export async function setup({ place = 'stable', imported = true } = {}) {
+export async function setup({
+  place = 'stable',
+  imported = true,
+  older = [],
+} = {}) {
   const memory = memoryBucket();
   const world = {
     ...memory,
@@ -70,7 +85,9 @@ export async function setup({ place = 'stable', imported = true } = {}) {
     event: 'workflow_dispatch',
     run: '20',
     logs: [],
-    rule: { stop: false, blocked: [] },
+    rule: { enabled: true, stop: false, blocked: [] },
+    /** What the gateway says about the tools of a signing run. */
+    tools: async () => {},
     history: {
       ...{ schema: 1, app: `${APP}.nightly`, complete: true, blocked: [] },
       releases: [
@@ -78,17 +95,25 @@ export async function setup({ place = 'stable', imported = true } = {}) {
           ...{ version: NIGHTLY, build: 27030701, source },
           published: new Date(NOW - 72 * HOUR).toISOString(),
         },
+        {
+          ...{ version: OTHER.nightly, build: 27030601, source: OTHER.source },
+          published: new Date(NOW - 96 * HOUR).toISOString(),
+        },
       ],
     },
   };
   const live = liveLists();
+  // The files of what people had before. Their lists name nine bytes each.
+  for (const version of ['1.1.1', '1.1.2'])
+    for (const name of Object.values(SIGNED))
+      memory.store(`fixed/${version}/${name}`, Buffer.alloc(9, version));
   memory.store(LISTS.feed, Buffer.from(live.feed));
   memory.store(LISTS.latest, Buffer.from(live.latest));
   const clock = { now: () => world.now };
   if (imported)
     await importOnce(
       { bucket: memory.bucket, run: 'by-hand', ...clock },
-      { withdrawn: [] }
+      { withdrawn: [], older }
     );
   const answer = (name) => async () => {
     if (world[name] instanceof Error) throw world[name];
@@ -97,6 +122,7 @@ export async function setup({ place = 'stable', imported = true } = {}) {
   const worker = gateway({
     ...{ bucket: memory.bucket, place, ...clock, partSize: 8 },
     ...{ readRule: answer('rule'), readNightly: answer('history') },
+    assertTools: (signed) => world.tools(signed),
     digestOf: async (stream) => sha256(await buffer(stream)),
     log: (line) => world.logs.push(line),
     async identify(authorization) {
@@ -153,10 +179,17 @@ export async function setup({ place = 'stable', imported = true } = {}) {
     );
   world.askFor = ({ version }, wanted = {}) =>
     ask(world.call, version, { signing_run: '10', clock: true, ...wanted });
+  world.confirm = ({ version }) => confirmOffer(world.call, version);
+  /** All that a good run does, until an installed app has updated itself. */
   world.release = async (release) => {
     await world.record(release);
-    return world.publish(release);
+    const done = await world.publish(release);
+    await world.confirm(release);
+    return done;
   };
+  world.endAll = () => as({ action: 'withdraw' }, () => stop(world.call));
+  /** What the timer of the Worker does. */
+  world.timer = () => worker.scheduled();
   world.withdraw = (version) =>
     as({ action: 'withdraw' }, () => withdraw(world.call, version));
   world.state = () => state(world.call);
@@ -172,8 +205,11 @@ export async function setup({ place = 'stable', imported = true } = {}) {
       (await read('latest.json')).version,
     ];
   };
+  /** All that stands where people get files from, apart from what was there. */
   world.fixed = () =>
-    [...memory.objects.keys()].filter((key) => key.startsWith('fixed/')).sort();
+    [...memory.objects.keys()]
+      .filter((key) => /^fixed\/(?!1\.1\.[12]\/)/u.test(key))
+      .sort();
   return world;
 }
 

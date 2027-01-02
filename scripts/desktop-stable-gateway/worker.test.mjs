@@ -6,13 +6,14 @@ import {
   liveLists,
   NIGHTLY,
   NOW,
+  OTHER,
   setup,
   signedRelease,
 } from './gateway.fixture.mjs';
 import { importOnce, LISTS, STATE } from './publication.mjs';
 
 const first = signedRelease('1.1.3');
-const second = signedRelease('1.1.4');
+const second = signedRelease('1.1.4', OTHER);
 const [ZIP, DMG] = ['zip', 'dmg'].map(
   (kind) => `fixed/1.1.3/Tuturuuu-macos-arm64.${kind}`
 );
@@ -50,7 +51,7 @@ test('only a file of this signing run is taken', async () => {
   const place = '/files/1.1.3/zip';
   const call = (step, method, path, { headers, body }) =>
     world.call(step, method, path, {
-      headers: { ...headers, 'x-signing-run': '10' },
+      headers: { ...headers, 'x-signing-run': '10', 'x-clock': 'true' },
       body,
     });
   const begun = await call('start', 'POST', place, json(first.made.zip));
@@ -151,7 +152,7 @@ test('without a clear and fine Nightly nothing moves up', async () => {
     await assert.rejects(world.publish(first), reason);
     assert.deepEqual(await world.shown(), both('1.1.2'));
   }
-  // Taken back while the gateway reads the stored files.
+  // Taken back while the gateway reads the stored files for the offer.
   const late = await setup();
   await late.record(first);
   const { get } = late.bucket;
@@ -166,27 +167,28 @@ test('without a clear and fine Nightly nothing moves up', async () => {
 
 test('the rule on main stops publishing, and withdrawing still works', async () => {
   for (const [rule, reason] of [
-    [{ stop: true, blocked: [] }, /stopped/u],
+    [{ enabled: true, stop: true, blocked: [] }, /stopped/u],
+    [{ enabled: false, stop: false, blocked: [] }, /stopped/u],
+    [{ stop: false, blocked: [] }, /stopped/u],
     [{}, /stopped/u],
-    [{ stop: false }, /stopped/u],
+    [{ enabled: true, stop: false }, /stopped/u],
     [new Error('unreadable'), /unavailable/u],
-    [{ stop: false, blocked: [NIGHTLY] }, /nightly-blocked/u],
+    [{ enabled: true, stop: false, blocked: [NIGHTLY] }, /nightly-blocked/u],
   ]) {
     const world = await setup();
     await world.record(first);
     world.rule = rule;
     await assert.rejects(world.askFor(first), reason);
     await assert.rejects(world.publish(first), reason);
-    // Not even a file is taken while publishing is stopped.
-    if (rule.stop !== false)
-      await assert.rejects(
-        world.call('start', 'POST', '/files/1.1.3/zip', {
-          ...json(first.made.zip),
-          headers: { 'x-signing-run': '10' },
-        }),
-        reason
-      );
-    world.rule = { stop: false, blocked: [] };
+    // Not even a file is taken then.
+    await assert.rejects(
+      world.call('start', 'POST', '/files/1.1.3/zip', {
+        ...json(first.made.zip),
+        headers: { 'x-signing-run': '10', 'x-clock': 'true' },
+      }),
+      reason
+    );
+    world.rule = { enabled: true, stop: false, blocked: [] };
     await world.publish(first);
     world.rule = rule;
     assert.equal((await world.withdraw('1.1.3')).shown, '1.1.2');
@@ -197,7 +199,8 @@ test('the rule on main stops publishing, and withdrawing still works', async () 
   const { get } = late.bucket;
   late.bucket.get = async (key) => {
     const object = await get(key);
-    if (key === DMG && object) late.rule = { stop: true, blocked: [] };
+    if (key === DMG && object)
+      late.rule = { enabled: true, stop: true, blocked: [] };
     return object;
   };
   await assert.rejects(late.publish(first), /stopped/u);
@@ -299,7 +302,9 @@ test('a list that somebody else wrote during an offer stays', async () => {
   const other = Buffer.from(liveLists('1.1.9').latest);
   world.store(LISTS.latest, other);
   await assert.rejects(world.publish(first), /other-lists/u);
+  // The withdrawal says so too, after the list that it knows has gone back.
   await assert.rejects(world.withdraw('1.1.3'), /other-lists/u);
+  assert.equal((await world.shown())[0], '1.1.2');
   assert.ok(world.objects.get(LISTS.latest).bytes.equals(other));
 });
 
@@ -430,7 +435,7 @@ test('each run reaches its own steps, and the old and private numbers are closed
   const world = await setup();
   await world.record(first);
   const { length } = world.writes;
-  const headers = { 'x-signing-run': '10' };
+  const headers = { 'x-signing-run': '10', 'x-clock': 'true' };
   const refused = async (wanted, method, path, body = {}, more = headers) => {
     const answer = await world.ask(
       method,
@@ -442,8 +447,13 @@ test('each run reaches its own steps, and the old and private numbers are closed
   };
   const steps = {
     record: ['/record/1.1.3'],
-    publish: ['/files/1.1.3/zip', '/ask/1.1.3', '/offer/1.1.3'],
-    withdraw: ['/withdraw/1.1.3'],
+    publish: [
+      '/files/1.1.3/zip',
+      '/ask/1.1.3',
+      '/offer/1.1.3',
+      '/confirm/1.1.3',
+    ],
+    withdraw: ['/withdraw/1.1.3', '/stop'],
   };
   for (const [owner, paths] of Object.entries(steps))
     for (const action of Object.keys(steps).filter((one) => one !== owner)) {

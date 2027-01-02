@@ -1,13 +1,18 @@
 // Usage: by-hand.mjs stable|test state
-//        by-hand.mjs stable|test import WITHDRAWN...
+//        by-hand.mjs stable|test import OLDER WITHDRAWN...
 //        by-hand.mjs stable|test withdraw VERSION [RECEIPT]
+//        by-hand.mjs stable|test stop | start | restore COPY
 // The way back without GitHub and without the gateway, for the release authority.
 // It needs CLOUDFLARE_ACCOUNT_ID, and as JSON on standard input a key for this one
 // bucket that lasts for hours. It goes through the same rules as the gateway, so
 // the version is withdrawn for good. RECEIPT is the copy that the publishing run
 // has kept, for the case that the one in the bucket is gone. `import` starts the
-// state from the release that people have, once, and names the versions that
-// nobody may get again. Nothing is published by hand here.
+// state from the release that people have, once. OLDER is a JSON file with both
+// lists of the releases before it, [{"feed", "latest"}] as text, so that the first
+// one can be taken back as well. WITHDRAWN are the versions that
+// nobody may get again. `start` lifts the stop that the gateway itself can only set.
+// `restore` brings back a lost state from a copy that a run has kept, and leaves
+// publishing stopped. Nothing is published by hand here.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { text } from 'node:stream/consumers';
@@ -21,7 +26,10 @@ import {
   importOnce,
   isVersion,
   LISTS,
+  restore,
+  resume,
   stateOf,
+  stop,
   withdraw,
 } from './publication.mjs';
 
@@ -63,7 +71,12 @@ export async function shownBy(bucket) {
 async function main([place, step, ...given], env) {
   const fits = {
     state: given.length === 0,
-    import: given.every((version) => /^1\.1\.\d{1,2}$/u.test(version)),
+    stop: given.length === 0,
+    start: given.length === 0,
+    restore: given.length === 1,
+    import:
+      given.length > 0 &&
+      given.slice(1).every((version) => /^1\.1\.\d{1,2}$/u.test(version)),
     withdraw: [1, 2].includes(given.length) && isVersion(given[0]),
   };
   if (!Object.hasOwn(BUCKETS, place ?? '') || fits[step] !== true)
@@ -77,10 +90,20 @@ async function main([place, step, ...given], env) {
   );
   if (step === 'state')
     return console.log(JSON.stringify(await stateOf(bucket), null, 2));
-  if (step === 'import') {
-    const context = { bucket, run: 'by-hand', now: Date.now };
-    return console.log(await importOnce(context, { withdrawn: given }));
+  const context = { bucket, run: 'by-hand', now: Date.now };
+  if (step === 'import')
+    return console.log(
+      await importOnce(context, {
+        older: JSON.parse(await readFile(given[0], 'utf8')),
+        withdrawn: given.slice(1),
+      })
+    );
+  if (step === 'stop') return console.log(await stop(context));
+  if (step === 'restore') {
+    const kept = JSON.parse(await readFile(given[0], 'utf8'));
+    return console.log(await restore(context, kept));
   }
+  if (step === 'start') return console.log(await resume(bucket));
   const [version, file] = given;
   const copy = file && JSON.parse(await readFile(file, 'utf8'));
   const whole = copy

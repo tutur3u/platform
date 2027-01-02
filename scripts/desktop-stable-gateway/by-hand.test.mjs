@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handBucket } from '../desktop-nightly-gateway/hand-bucket.mjs';
 import { shownBy, withReceipt } from './by-hand.mjs';
-import { setup, signedRelease } from './gateway.fixture.mjs';
+import { OTHER, setup, signedRelease } from './gateway.fixture.mjs';
 import { LISTS, stateOf, withdraw } from './publication.mjs';
 
 const first = signedRelease('1.1.3');
-const second = signedRelease('1.1.4');
+const second = signedRelease('1.1.4', OTHER);
 
 /** The S3 side of the same bucket in memory, as far as by-hand.mjs uses it. */
 function s3(world) {

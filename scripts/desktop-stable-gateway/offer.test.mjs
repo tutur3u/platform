@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import expressions from '../ci/github-expression-test-helper.js';
 import { audienceOf } from '../desktop-nightly-gateway/connect.mjs';
 import { settingsOf as nightly } from '../desktop-nightly-gateway/build.mjs';
@@ -93,10 +96,10 @@ test('only a green first run of the timer is offered', async () => {
 test('the release is opened after the yes, and no job has a key and a sign-in', () => {
   assert.match(jobOf('ask'), /needs: find\n/u);
   assert.match(jobOf('open'), /needs: \[find, ask\]\n/u);
-  assert.match(jobOf('publish'), /needs: \[find, open\]\n/u);
-  for (const id of ['ask', 'open', 'publish'])
+  assert.match(jobOf('publish'), /needs: \[find, ask, open\]\n/u);
+  for (const id of ['ask', 'open', 'publish', 'confirm'])
     assert.match(jobOf(id), /^ {4}if: github\.run_attempt == 1\b/mu);
-  for (const id of ['ask', 'publish']) {
+  for (const id of ['ask', 'publish', 'confirm']) {
     assert.match(jobOf(id), /environment: desktop-stable-publish\n/u);
     assert.match(jobOf(id), /id-token: write\n/u);
     assert.doesNotMatch(jobOf(id), /secrets\./u);
@@ -110,60 +113,86 @@ test('the release is opened after the yes, and no job has a key and a sign-in', 
   assert.doesNotMatch(offer, /successor-\$|stable-candidate-successor/u);
   assert.doesNotMatch(offer, /continue-on-error|secrets: inherit/u);
   for (const [, reference] of offer.matchAll(/uses: (\S+)/gu))
-    assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+    assert.match(
+      reference,
+      /^(?:actions\/[\w-]+@[0-9a-f]{40}|\.\/\.github\/workflows\/desktop-nightly-installed-update\.yaml)$/u
+    );
   for (const [command] of offer.matchAll(/^ {8}run: .+$/gmu))
     assert.doesNotMatch(command, /\$\{\{/u);
 });
 
-test('anything but a green offer is taken back', () => {
+test('anything but a confirmed offer is taken back', () => {
   const [, rule] = /^ {4}if: always\(\) && (.+)$/mu.exec(jobOf('withdraw'));
-  for (const publish of ['success', 'failure', 'cancelled', 'skipped'])
-    assert.equal(
-      expressions.evaluateExpression(rule, {
-        needs: { find: { result: 'success' }, publish: { result: publish } },
-      }),
-      ['failure', 'cancelled'].includes(publish),
-      publish
-    );
+  const states = ['success', 'failure', 'cancelled', 'skipped'];
+  const takesBack = (results) =>
+    expressions.evaluateExpression(rule, {
+      needs: Object.fromEntries(
+        Object.entries({ find: 'success', ...results }).map(
+          ([name, result]) => [name, { result }]
+        )
+      ),
+    });
+  for (const publish of states)
+    for (const update of states)
+      for (const confirmed of states)
+        assert.equal(
+          takesBack({ publish, update, confirm: confirmed }),
+          publish !== 'skipped' &&
+            [publish, update, confirmed].some((one) => one !== 'success'),
+          `${publish}, ${update}, ${confirmed}`
+        );
+  assert.match(jobOf('update'), /needs: \[find, ask, publish\]\n/u);
+  assert.match(jobOf('confirm'), /needs: \[find, update\]\n/u);
+  assert.match(
+    jobOf('forget'),
+    /needs: \[open, publish\]\n {4}if: always\(\)/u
+  );
 });
 
-test('a withdrawal is asked for until neither list names the version', async () => {
-  const back = async (answers) => {
-    let starts = 0;
+test('taken back means a green withdrawal and two lists that say so', async () => {
+  const title = 'Withdraw Tuturuuu Stable 1.1.3';
+  const run = (display_title, conclusion = 'success') => ({
+    ...{ display_title, conclusion },
+    status: conclusion ? 'completed' : 'in_progress',
+  });
+  const back = async ([feed, latest], runs = [run(`${title} 77`)]) => {
     const send = async (url, { method, body } = {}) => {
-      if (method === 'POST') {
-        assert.ok(url.endsWith(`/workflows/${WITHDRAWAL}/dispatches`));
-        assert.deepEqual(JSON.parse(body).inputs, { version: '1.1.3' });
-        starts++;
-        return new Response(null, { status: 204 });
-      }
-      const [feed, latest] = answers.length > 1 ? answers[0] : answers.at(-1);
-      if (!url.endsWith('native/releases.json')) {
-        if (answers.length > 1) answers.shift();
-        return Response.json(latest);
-      }
-      return Response.json(feed);
+      if (url.endsWith('native/releases.json')) return Response.json(feed);
+      if (url.endsWith('latest.json')) return Response.json(latest);
+      assert.ok(url.includes(`/workflows/${WITHDRAWAL}/`));
+      if (method !== 'POST') return Response.json({ workflow_runs: runs });
+      const inputs = { version: '1.1.3', asked: '77' };
+      assert.deepEqual(JSON.parse(body).inputs, inputs);
+      return new Response(null, { status: 204 });
     };
     const quiet = { wait: async () => {}, log() {} };
-    await takeBack('1.1.3', { token: 'none', send, ...quiet });
-    return starts;
+    await takeBack('1.1.3', { token: 'none', asked: '77', send, ...quiet });
   };
   const shows = (feed, latest) => [
     { currentRelease: feed },
     { version: latest },
   ];
-  assert.equal(await back([shows('1.1.2', '1.1.2')]), 1);
-  assert.equal(
-    await back([shows('1.1.2', '1.1.3'), shows('1.1.2', '1.1.2')]),
-    1
-  );
+  const fine = shows('1.1.2', '1.1.2');
+  await back(fine);
   for (const answer of [
     shows('1.1.3', '1.1.2'),
     shows('1.1.2', '1.1.3'),
+    shows('1.1.3', '1.1.3'),
     [{}, { version: '1.1.2' }],
   ])
-    await assert.rejects(back([answer]), /MAY STILL BE OFFERED/u);
+    await assert.rejects(back(answer), /MAY STILL BE OFFERED/u);
+  for (const runs of [
+    [],
+    [run(`${title} 77`, null)],
+    [run(`${title} 77`, 'failure')],
+    [run(`${title} 76`)],
+  ])
+    await assert.rejects(back(fine, runs), /MAY STILL BE OFFERED/u);
   await assert.rejects(takeBack('1.1.99', { token: 'none' }), /No version/u);
+  assert.match(
+    await text(`../../.github/workflows/${WITHDRAWAL}`),
+    /^run-name: Withdraw Tuturuuu Stable \$\{\{ inputs\.version \}\} \$\{\{ inputs\.asked \}\}$/mu
+  );
 });
 
 test('the proof passes with a test bucket, twice', async () => {
@@ -171,7 +200,7 @@ test('the proof passes with a test bucket, twice', async () => {
   world.action = 'withdraw';
   const late = {
     ...world.history.releases[0],
-    ...{ version: '1.1.27030901', build: 27030901 },
+    ...{ version: '1.1.27030901', build: 27030901, source: 'c'.repeat(40) },
     published: new Date(NOW - DAY).toISOString(),
   };
   world.history.releases.unshift(late);
@@ -270,14 +299,63 @@ test('the public lists and files are read again after an offer', async () => {
   await assert.rejects(confirm(kept, send), /another one/u);
 });
 
-test('the job asks main itself whether publishing goes on', async () => {
-  const may = (answer) =>
-    mayPublishWith({ GITHUB_TOKEN: 'none' }, async () => answer)();
-  await may(Response.json({ stop: false, blocked: [NIGHTLY] }));
+test('the job asks main itself, and GitHub for the signature of the Nightly', async () => {
+  const about = { nightly: NIGHTLY, source: 'a'.repeat(40) };
+  const signed = {
+    display_title: `nightly-sign 27030701 ${about.source}`,
+    ...{ head_branch: 'main', run_attempt: 1, conclusion: 'success' },
+    created_at: new Date(Date.now() - 73 * 3_600_000).toISOString(),
+  };
+  const fine = { enabled: true, stop: false, blocked: [] };
+  const may = (rule, run = signed) =>
+    mayPublishWith({ GITHUB_TOKEN: 'none' }, about, async (url) =>
+      String(url).includes('/runs?')
+        ? Response.json({ workflow_runs: run ? [run] : [] })
+        : rule.clone()
+    )();
+  await may(Response.json(fine));
   for (const answer of [
-    Response.json({ stop: true }),
+    Response.json({ ...fine, stop: true }),
+    Response.json({ ...fine, enabled: false }),
+    Response.json({ ...fine, blocked: [NIGHTLY] }),
     Response.json({}),
     new Response(null, { status: 404 }),
   ])
     await assert.rejects(may(answer));
+  for (const change of [
+    { display_title: `nightly-sign 27030701 ${'b'.repeat(40)}` },
+    { display_title: `nightly-sign 27030702 ${about.source}` },
+    { head_branch: 'other' },
+    { run_attempt: 2 },
+    { conclusion: 'failure' },
+    { created_at: new Date(Date.now() - 71 * 3_600_000).toISOString() },
+  ])
+    await assert.rejects(
+      may(Response.json(fine), { ...signed, ...change }),
+      /72 hours ago/u
+    );
+  await assert.rejects(may(Response.json(fine), null), /72 hours ago/u);
+});
+
+test('the older way writes nothing without its decision and its key', () => {
+  const older = fileURLToPath(
+    new URL('../desktop-publish/run.mjs', import.meta.url)
+  );
+  // It goes once this gateway publishes.
+  if (!existsSync(older)) return;
+  for (const step of ['admit', 'verify', 'open', 'publish', 'restore'])
+    for (const MODE of ['publish', 'rollback']) {
+      const { status, stderr } = spawnSync(process.execPath, [older, step], {
+        encoding: 'utf8',
+        env: {
+          ...{ PATH: process.env.PATH, RUNNER_TEMP: tmpdir(), MODE },
+          ...{ DESKTOP_PUBLICATION: '', DESKTOP_DOWNLOADS_WRITER: '' },
+          ...{ APPROVAL: 'a'.repeat(64), GITHUB_SHA: 'a'.repeat(40) },
+          ...{ CLAIM: 'claim', ORIGIN_RUN: '1', CHECKED_RUN: '' },
+          PUBLICATION_STARTED: String(Math.floor(Date.now() / 1000)),
+        },
+      });
+      assert.notEqual(status, 0, `${step} ${MODE}`);
+      assert.doesNotMatch(stderr, /ERR_MODULE_NOT_FOUND|Cannot find/u);
+    }
 });

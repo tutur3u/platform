@@ -40,6 +40,10 @@ export const buildOf = (version) =>
   10_100 + Number(ANY_VERSION.exec(version)[1]);
 
 const HOUR = 3_600_000;
+/** An offer that no installed app could update to in this time is withdrawn. */
+export const PROOF = 3 * HOUR;
+/** So many numbers above the highest one may be blocked before they exist. */
+const AHEAD = 10;
 /** So long people had the same commit as a Nightly, and nobody took it back. */
 export const LIVED = 72 * HOUR;
 
@@ -47,7 +51,8 @@ export const LIVED = 72 * HOUR;
  * Keeps what a signing run has made. A rehearsal may sign a number again, so a
  * record belongs to one run. `event` is how GitHub says that the run started.
  */
-export async function record({ bucket, run, tools, event }, version, made) {
+export async function record(context, version, made) {
+  const { bucket, run, tools, event, assertTools } = context;
   need(made.app === APP, 409, 'channel');
   need(
     made.schema === 1 &&
@@ -62,6 +67,7 @@ export async function record({ bucket, run, tools, event }, version, made) {
     400,
     'record'
   );
+  await assertTools({ tools });
   const only = ({ size, sha256 }) => ({ size, sha256 });
   const { kind, build, source, nightly, macos, zip, dmg } = made;
   const text = JSON.stringify({
@@ -231,30 +237,50 @@ async function readLists(bucket) {
 }
 
 /**
- * Spaces at the end that differ from turn to turn. So a list that is put back has
- * another ETag than before, and a slower writer of an older turn can't replace it.
+ * The turn as spaces and tabs at the end, which no reader sees. So a list that is
+ * put back never has an ETag of before, and a slower writer of any older turn can't
+ * replace it.
  */
-const ending = (turn) => `\n${' '.repeat(turn % 8)}`;
+const ending = (turn) =>
+  `\n${turn.toString(2).replaceAll('0', ' ').replaceAll('1', '\t')}`;
+
+/** What a list names, whoever has written it. */
+function versionIn(text) {
+  try {
+    const list = JSON.parse(text);
+    return list.currentRelease ?? list.version;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Brings both lists to what the state says, whoever began it. It looks at the
  * state after it has read a list and before it writes, so a change that came in
- * between always wins.
+ * between always wins. A withdrawal looks at the lists even if all seems done, and
+ * also replaces one of somebody else that names a withdrawn version.
  */
-export async function settle(bucket) {
+export async function settle(bucket, isBack = false) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const { state, etag } = await snapshot(bucket);
     const { after } = await receiptOf(bucket, currentOf(state));
     let isOvertaken = false;
-    if (state.seen.length === 1) return state;
+    let isChanged = false;
+    let isUnknown = false;
+    if (state.seen.length === 1 && !isBack) return state;
     for (const [name, key] of Object.entries(LISTS)) {
       const list = await bucket.get(key);
       const text = list && (await list.text());
-      need(
-        list && state.seen.some((one) => one[name] === text.trimEnd()),
-        409,
-        'other-lists'
-      );
+      const isKnown =
+        list &&
+        (state.seen.some((one) => one[name] === text.trimEnd()) ||
+          (isBack && state.withdrawn.includes(versionIn(text))));
+      if (!isKnown) {
+        // The other list may still name what was withdrawn.
+        need(isBack, 409, 'other-lists');
+        isUnknown = true;
+        continue;
+      }
       const wanted = after[name] + ending(state.turn);
       if (text === wanted) continue;
       isOvertaken = (await bucket.head(STATE))?.httpEtag !== etag;
@@ -265,8 +291,11 @@ export async function settle(bucket) {
       });
       isOvertaken = !made;
       if (isOvertaken) break;
+      isChanged = true;
     }
     if (isOvertaken) continue;
+    need(!isUnknown, 409, 'other-lists');
+    if (state.seen.length === 1 && !isChanged) return state;
     const done = { ...state, seen: [after] };
     if (await write(bucket, done, { 'If-Match': etag })) return done;
   }
@@ -298,15 +327,20 @@ export function assertLived(history, { nightly, source }, now, lived = LIVED) {
   );
 }
 
+/** Only a rule that is switched on and not stopped lets anything out. */
+export const isOn = (rule) => rule?.enabled === true && rule.stop === false;
+
 /** The rule of the weekly release on main can stop all, or one Nightly. */
 function assertRule(rule, { nightly }) {
-  need(rule?.stop === false && Array.isArray(rule.blocked), 423, 'stopped');
+  need(isOn(rule) && Array.isArray(rule.blocked), 423, 'stopped');
   need(!rule.blocked.includes(nightly), 409, 'nightly-blocked');
 }
 
 /** What has to hold before anything is opened, and again before the offer. */
-async function assertMayMoveUp({ readRule, readNightly, now }, signed) {
+async function assertMayMoveUp(context, signed) {
+  const { readRule, readNightly, now, assertTools } = context;
   need(signed.event === 'schedule', 403, 'rehearsal');
+  await assertTools(signed);
   const [rule, history] = await Promise.all([readRule(), readNightly()]);
   assertRule(rule, signed);
   assertLived(history, signed, now());
@@ -317,7 +351,18 @@ async function decide(context, version, { signing_run, clock }) {
   need(typeof clock === 'boolean', 400, 'offer');
   const signed = await signedOf(bucket, version, signing_run);
   const { state, etag } = await snapshot(bucket);
+  need(!state.stopped, 423, 'stopped');
   need(!state.withdrawn.includes(version), 409, 'withdrawn');
+  // What was taken back does not come again under a higher number.
+  need(
+    !state.offers.some(
+      ({ version: one, source, nightly }) =>
+        state.withdrawn.includes(one) &&
+        (source === signed.source || nightly === signed.nightly)
+    ),
+    409,
+    'taken-back'
+  );
   const known = state.offers.find((entry) => entry.version === version);
   if (known) {
     // The answer to the first call was lost, or its run broke off.
@@ -325,8 +370,16 @@ async function decide(context, version, { signing_run, clock }) {
     need(known === currentOf(state), 409, 'overtaken');
     return { signed, state, etag, known };
   }
-  need(signed.build > state.highest, 409, 'overtaken');
+  need(
+    [state.highest, ...state.withdrawn.map(buildOf)].every(
+      (build) => signed.build > build
+    ),
+    409,
+    'overtaken'
+  );
   need(state.seen.length === 1, 409, 'unfinished');
+  // The one before has to be shown to work, or go back, before a next one.
+  need(!state.unproven, 409, 'unproven');
   const shown = await readLists(bucket);
   need(
     shown.feed === state.seen[0].feed && shown.latest === state.seen[0].latest,
@@ -340,8 +393,10 @@ async function decide(context, version, { signing_run, clock }) {
 
 /** Writes nothing. The job that opens the files waits for this answer. */
 export async function ask(context, version, wanted) {
-  const { known } = await decide(context, version, wanted);
-  return { fine: version, repeated: Boolean(known) };
+  const { known, signed } = await decide(context, version, wanted);
+  const { zip, dmg, nightly, source } = signed;
+  const about = { nightly, source, zip, dmg };
+  return { fine: version, repeated: Boolean(known), ...about };
 }
 
 /** Kept before anybody sees the release. The way back by hand starts from it. */
@@ -376,7 +431,7 @@ async function keepReceipt({ bucket, run, now }, signed, before) {
 
 /** Offers a recorded release whose files are stored, once. */
 export async function offer(context, version, wanted) {
-  const { bucket, digestOf } = context;
+  const { bucket, digestOf, now, run } = context;
   const { signed, state, etag, known } = await decide(context, version, wanted);
   if (!known) {
     for (const kind of Object.keys(FILES)) {
@@ -400,6 +455,10 @@ export async function offer(context, version, wanted) {
       highest: build,
       offers: [entry, ...state.offers],
       seen: [...state.seen, receipt.after],
+      unproven: {
+        ...{ version, run },
+        until: new Date(now() + PROOF).toISOString(),
+      },
     };
     need(
       await write(bucket, next, { 'If-Match': etag }),
@@ -417,9 +476,10 @@ export async function offer(context, version, wanted) {
  * Ends the offer of a release. It is on the list of withdrawn ones before an
  * older release comes back, so nothing can offer it again. Installed copies stay.
  */
-export async function withdraw(bucket, version) {
+export async function withdraw(bucket, version, isWanted = () => true) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { state, etag } = await snapshot(bucket);
+    if (!isWanted(state)) return { withdrawn: null };
     const repeated = state.withdrawn.includes(version);
     if (!repeated) {
       const next = {
@@ -427,20 +487,110 @@ export async function withdraw(bucket, version) {
         turn: state.turn + 1,
         withdrawn: [...state.withdrawn, version],
       };
+      // A slip must not use up every number there is.
+      need(buildOf(version) <= state.highest + AHEAD, 403, 'number');
+      if (next.unproven?.version === version) delete next.unproven;
       const left = currentOf(next);
       need(left, 409, 'nothing-before');
       if (left.version !== currentOf(state).version)
         next.seen = [...state.seen, (await receiptOf(bucket, left)).after];
       if (!(await write(bucket, next, { 'If-Match': etag }))) continue;
     }
-    const { version: shown } = currentOf(await settle(bucket));
+    const { version: shown } = currentOf(await settle(bucket, true));
     return { withdrawn: version, shown, repeated };
   }
   need(false, 412, 'changed-meanwhile');
 }
 
-/** Starts from the release that both lists name, once. */
-export async function importOnce({ bucket, run, now }, { withdrawn }) {
+/** Changes the state, and looks again if somebody was faster. */
+async function change(bucket, edit) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { state, etag } = await snapshot(bucket);
+    const isNew = edit(state);
+    if (!isNew || (await write(bucket, state, { 'If-Match': etag })))
+      return !isNew;
+  }
+  need(false, 412, 'changed-meanwhile');
+}
+
+/** An installed app has updated itself to it. Only the workflow that offers says so. */
+export async function confirm({ bucket }, version) {
+  const repeated = await change(bucket, (state) => {
+    need(currentOf(state).version === version, 409, 'not-offered');
+    need(state.seen.length === 1, 409, 'unfinished');
+    const isNew = Boolean(state.unproven);
+    delete state.unproven;
+    return isNew;
+  });
+  return { confirmed: version, repeated };
+}
+
+/**
+ * Ends publishing in the same object as the offers, so an offer that runs at this
+ * moment fails as well. Only `start` of by-hand.mjs lifts it.
+ */
+export async function stop({ bucket, run, now }) {
+  const repeated = await change(bucket, (state) => {
+    if (state.stopped) return false;
+    state.stopped = { at: new Date(now()).toISOString(), run };
+    return true;
+  });
+  return { stopped: true, repeated };
+}
+export async function resume(bucket) {
+  const repeated = await change(bucket, (state) => {
+    const wasStopped = Boolean(state.stopped);
+    delete state.stopped;
+    return wasStopped;
+  });
+  return { stopped: false, repeated };
+}
+
+/**
+ * The timer of the Worker. It needs no run of GitHub that may have died. It also ends
+ * a change that broke off after the state was written, such as a withdrawal.
+ */
+export async function endUnproven({ bucket, now }) {
+  if (!(await bucket.head(STATE))) return { withdrawn: null };
+  const { unproven, seen } = await stateOf(bucket);
+  if (!unproven || now() < Date.parse(unproven.until)) {
+    if (seen.length > 1) await settle(bucket, true);
+    return { withdrawn: null };
+  }
+  return withdraw(bucket, unproven.version, (state) => Boolean(state.unproven));
+}
+
+/** The whole state, for a copy outside the bucket. It has nothing secret. */
+export const copyOf = async ({ bucket }) => ({ copy: await stateOf(bucket) });
+
+/**
+ * Brings back a lost state from such a copy, and replaces none. What happened after
+ * the copy is missing in it. So nothing is offered until a person has looked, and the
+ * turn goes far beyond every one that there was.
+ */
+export async function restore({ bucket, run, now }, copy) {
+  const state = {
+    ...copy,
+    turn: copy.turn + 1_000_000,
+    stopped: { at: new Date(now()).toISOString(), run },
+  };
+  need(
+    await write(bucket, state, { 'If-None-Match': '*' }),
+    409,
+    'still-there'
+  );
+  return { restored: true, stopped: true };
+}
+
+/**
+ * Starts from the release that both lists name, once. `older` has both lists of
+ * releases before it, the newest first, as they were public. Without one, the first
+ * release could not be taken back.
+ */
+export async function importOnce(
+  { bucket, run, now },
+  { withdrawn, older = [] }
+) {
   need(
     Array.isArray(withdrawn) && withdrawn.every((one) => ANY_VERSION.test(one)),
     400,
@@ -449,14 +599,27 @@ export async function importOnce({ bucket, run, now }, { withdrawn }) {
   need(!(await bucket.head(OLD_LIST)), 409, 'old-list');
   need(!(await bucket.head(STATE)), 409, 'imported-before');
   const after = await readLists(bucket);
-  const { version, build, published } = releaseIn(after);
-  const key = `publication-receipts/${version}/import.json`;
-  const value = { schema: 1, app: APP, version, published, run, after };
-  await keepOnce(bucket, key, JSON.stringify(value), 'other-receipt');
+  const { version } = releaseIn(after);
+  const offers = [];
+  for (const { feed, latest } of [after, ...older]) {
+    const lists = { feed: feed.trimEnd(), latest: latest.trimEnd() };
+    const { version: one, build, published } = releaseIn(lists);
+    const key = `publication-receipts/${one}/import.json`;
+    const about = { version: one, published, run, after: lists };
+    const value = JSON.stringify({ schema: 1, app: APP, ...about });
+    offers.push({ version: one, build, published, receipt: key });
+    // Its files have to be there, or nobody could get it again.
+    for (const { name, size } of Object.values(JSON.parse(latest).files)) {
+      const file = await bucket.head(`fixed/${one}/${name}`);
+      need(file?.size === size, 409, 'files');
+    }
+    await keepOnce(bucket, key, value, 'other-receipt');
+  }
+  const [{ build }] = offers;
   const highest = Math.max(build, ...withdrawn.map(buildOf));
   const state = {
     ...{ schema: 1, app: APP, turn: 0, highest, withdrawn },
-    offers: [{ version, build, published, receipt: key }],
+    offers,
     seen: [after],
     imported: new Date(now()).toISOString(),
   };

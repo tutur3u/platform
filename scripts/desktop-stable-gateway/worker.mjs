@@ -1,7 +1,8 @@
 // Publishes and withdraws Tuturuuu for three workflows of this repository. Nobody
 // has a key: GitHub signs who calls, and this Worker alone writes to the bucket.
 // README.md has the whole list of what it can do. It has its own name, bucket,
-// tokens and rules, so nothing of Nightly's gateway can reach it.
+// tokens and rules, so nothing of Nightly's gateway can reach it. Its timer withdraws
+// an offer that nobody has confirmed.
 import { identityFor } from '../desktop-nightly-gateway/github-identity.mjs';
 import {
   complete,
@@ -16,15 +17,22 @@ import {
   need,
   readJson,
   readPublic,
+  wantedIn,
 } from '../desktop-nightly-gateway/requests.mjs';
+import { stableTools } from './approved.mjs';
 import {
   ask,
+  confirm,
+  copyOf,
+  endUnproven,
   fileOf,
+  isOn,
   isVersion,
   offer,
   record,
   signedOf,
   stateOf,
+  stop,
   withdraw,
 } from './publication.mjs';
 
@@ -67,8 +75,11 @@ const ROUTES = [
   ['POST', at(`${FILE}/complete`), 'publish', 'complete'],
   ['POST', at(`/ask/${V}`), 'publish', 'ask'],
   ['POST', at(`/offer/${V}`), 'publish', 'offer'],
+  ['POST', at(`/confirm/${V}`), 'publish', 'confirm'],
+  ['POST', at('/stop'), 'withdraw', 'stop'],
   ['POST', at(`/withdraw/${V}`), 'withdraw', 'withdraw'],
   ['GET', at('/state'), null, 'state'],
+  ['GET', at('/copy'), null, 'copy'],
 ];
 const RECORD = [
   ...['schema', 'app', 'kind', 'version', 'build', 'source'],
@@ -86,6 +97,7 @@ export function gateway({
   }),
   readRule = () => readPublic(RULE),
   readNightly = () => readPublic(NIGHTLY),
+  assertTools = stableTools(),
   digestOf = digestStream,
   partSize = PART,
   now = Date.now,
@@ -107,13 +119,20 @@ export function gateway({
     const context = {
       ...{ bucket, now, digestOf, partSize, readRule, readNightly },
       ...{ run: identity.run, tools: identity.tools, event: identity.event },
+      // A proof signs nothing, so there are no tools to compare.
+      assertTools: isTest ? async () => {} : assertTools,
     };
     if (operation === 'withdraw') return withdraw(bucket, version);
+    if (operation === 'stop') return stop(context);
+    // Also while publishing is stopped: it only says that the offer works.
+    if (operation === 'confirm') return confirm(context, version);
+    if (operation === 'copy') return copyOf(context);
     if (operation === 'state') {
-      const { seen, ...state } = await stateOf(bucket);
+      const { seen, stopped, unproven, ...state } = await stateOf(bucket);
       return {
         ...{ action: identity.action, place, claims: identity.claims },
-        stopped: (await readRule()).stop !== false,
+        stopped: Boolean(stopped) || !isOn(await readRule()),
+        unproven: unproven ?? null,
         isDone: seen.length === 1,
         ...state,
       };
@@ -127,15 +146,21 @@ export function gateway({
       if (isTest) context.event = made.event ?? context.event;
       return record(context, version, made);
     }
-    need((await readRule()).stop === false, 423, 'stopped');
+    need(isOn(await readRule()), 423, 'stopped');
+
     if (operation === 'ask' || operation === 'offer')
       return (operation === 'ask' ? ask : offer)(
         context,
         version,
         await readJson(request, ['signing_run', 'clock'])
       );
-    const signing = request.headers.get('X-Signing-Run') ?? '';
-    const file = fileOf(await signedOf(bucket, version, signing), kind);
+    const wanted = wantedIn(request);
+    const file = fileOf(
+      await signedOf(bucket, version, wanted.signing_run),
+      kind
+    );
+    // A file is public as soon as it is complete, so the same question comes first.
+    if (operation !== 'part') await ask(context, version, wanted);
     if (operation === 'start') return start(context, file, request);
     if (operation === 'part') return part(context, file, number, request);
     return complete(context, file, request);
@@ -149,6 +174,17 @@ export function gateway({
       run,
       log,
     }),
+    async scheduled() {
+      const { withdrawn } = await endUnproven({ bucket, now });
+      if (withdrawn)
+        log(
+          JSON.stringify({
+            event: 'stable-publication',
+            operation: 'unproven',
+            version: withdrawn,
+          })
+        );
+    },
   };
 }
 
@@ -165,5 +201,10 @@ export default {
     return gateway({ bucket: env[PLACES[place].binding], place }).fetch(
       request
     );
+  },
+  async scheduled(_, env) {
+    const place = placeOf(env);
+    if (place)
+      await gateway({ bucket: env[PLACES[place].binding], place }).scheduled();
   },
 };

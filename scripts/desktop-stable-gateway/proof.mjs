@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import {
   audienceOf,
+  callFor,
   connect,
   json,
   readList,
@@ -16,7 +17,7 @@ import {
   tokensFrom,
 } from '../desktop-nightly-gateway/connect.mjs';
 import { about, madeUp } from '../desktop-nightly-gateway/proof.mjs';
-import { state, withdraw, WORKER } from './client.mjs';
+import { confirmOffer, state, withdraw, WORKER } from './client.mjs';
 import { APP, LIVED } from './publication.mjs';
 
 const ZIP = 178_000_000;
@@ -38,11 +39,16 @@ export async function write(
   assert.equal(before.place, 'test', 'This is not the test bucket');
   const isFine = ({ version, withdrawn }) =>
     !withdrawn && !history.blocked.includes(version);
+  // A proof takes its release back, so each one needs another Nightly.
+  const isNew = ({ version, source }) =>
+    !before.offers.some(
+      (one) => one.nightly === version || one.source === source
+    );
   const age = ({ published }) => now() - Date.parse(published);
   const lived = history.releases.find(
-    (entry) => isFine(entry) && age(entry) >= LIVED
+    (entry) => isNew(entry) && isFine(entry) && age(entry) >= LIVED
   );
-  assert.ok(lived, 'No Nightly was public for 72 hours yet');
+  assert.ok(lived, 'No new Nightly was public for 72 hours yet');
   const number = before.highest - 10_100 + 1;
   const version = `1.1.${number}`;
   const files = { zip: madeUp(`zip ${number}`, zip), dmg: madeUp('dmg', dmg) };
@@ -54,9 +60,7 @@ export async function write(
   };
   const wanted = { signing_run: run, clock: false };
   const place = (kind, of = version) => `/files/${of}/${kind}`;
-  const headers = { 'x-signing-run': run };
-  const toFiles = (step, method, path, { headers: more, body } = {}) =>
-    call(step, method, path, { headers: { ...more, ...headers }, body });
+  const toFiles = callFor(call, wanted);
   const keep = (change = {}) => {
     const value = { ...made, ...change };
     return call('record', 'POST', `/record/${value.version}`, json(value));
@@ -105,10 +109,10 @@ export async function write(
   const late = `1.1.${number + 1}`;
   const refused = [
     ...history.releases
-      .filter((entry) => !isFine(entry))
+      .filter((entry) => isNew(entry) && !isFine(entry))
       .map((entry) => [entry, 'nightly-withdrawn']),
     ...history.releases
-      .filter((entry) => isFine(entry) && age(entry) < LIVED)
+      .filter((entry) => isNew(entry) && isFine(entry) && age(entry) < LIVED)
       .map((entry) => [entry, 'nightly-too-new']),
   ];
   const [[bad, reason] = []] = refused;
@@ -128,6 +132,8 @@ export async function write(
   assert.equal(offered.offers[0].version, version);
   assert.equal(offered.isDone, true);
   log('offered once');
+  await confirmOffer(call, version);
+  assert.equal((await state(call)).unproven, null);
   const back = await withdraw(call, version);
   const [older] = before.offers.filter(
     (entry) => !before.withdrawn.includes(entry.version)
@@ -135,6 +141,10 @@ export async function write(
   assert.equal(back.shown, older.version);
   assert.equal((await withdraw(call, version)).repeated, true);
   await refuses('withdrawn', offer());
+  await refuses('withdrawn', begin('zip'));
+  const again = `1.1.${number + 2}`;
+  await keep({ version: again, build: made.build + 2 });
+  await refuses('taken-back', offer(again));
   const after = await state(call);
   assert.equal(after.highest, made.build);
   assert.ok(after.withdrawn.includes(version));

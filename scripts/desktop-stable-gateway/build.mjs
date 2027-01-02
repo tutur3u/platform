@@ -10,10 +10,12 @@ import { PLACES } from './worker.mjs';
 /** The names keep the folders, so that the imports stay as they are written. */
 const MODULES = [
   'desktop-stable-gateway/worker.mjs',
+  'desktop-stable-gateway/approved.mjs',
   'desktop-stable-gateway/publication.mjs',
   'desktop-nightly-gateway/github-identity.mjs',
   'desktop-nightly-gateway/parts.mjs',
   'desktop-nightly-gateway/requests.mjs',
+  'desktop-nightly-gateway/tools.mjs',
 ];
 
 export const BUCKETS = {

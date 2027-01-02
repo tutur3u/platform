@@ -28,7 +28,12 @@ const history = {
   ...{ schema: 1, app: 'com.tuturuuu.desktop.nightly' },
   ...{ complete: true, blocked: [] },
   releases: [
-    { version: '1.1.27030901', build: 27030901, source, published: day(1) },
+    {
+      version: '1.1.27030901',
+      build: 27030901,
+      source: 'e'.repeat(40),
+      published: day(1),
+    },
     { version: NIGHTLY, build: 27030701, source, published: day(4) },
   ],
 };
@@ -46,7 +51,7 @@ export default {
       actor: '81307469', tools: '${'c'.repeat(40)}', claims: {},
     }),
     stopped: async () => false,
-    readRule: async () => ({ stop: false, blocked: [] }),
+    readRule: async () => ({ enabled: true, stop: false, blocked: [] }),
     readNightly: async () => history,
   }).fetch(request),
 };`;
@@ -125,6 +130,8 @@ test('Stable: all of the proof passes with a real runtime', async () => {
     const { importOnce } = await import('./publication.mjs');
     await world.bucket.put('native/releases.json', feed);
     await world.bucket.put('current/latest.json', latest);
+    for (const { name } of Object.values(JSON.parse(latest).files))
+      await world.bucket.put(`fixed/1.1.2/${name}`, 'x'.repeat(9));
     const bucket = {
       get: (key) => world.bucket.get(key),
       head: (key) => world.bucket.head(key),

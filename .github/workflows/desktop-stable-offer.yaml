@@ -65,8 +65,14 @@ jobs:
     environment: desktop-stable-publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      zip: ${{ steps.ask.outputs.zip }}
+      dmg: ${{ steps.ask.outputs.dmg }}
+      nightly: ${{ steps.ask.outputs.nightly }}
+      source: ${{ steps.ask.outputs.source }}
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,6 +83,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Ask the publication service
+        id: ask
         env:
           GITHUB_TOKEN: ${{ github.token }}
           STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
@@ -137,13 +144,14 @@ jobs:
   # The service compares both files with what the signing run has recorded.
   publish:
     name: Offer it
-    needs: [find, open]
+    needs: [find, ask, open]
     if: github.run_attempt == 1
     environment: desktop-stable-publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,8 +172,19 @@ jobs:
           SIGNING_RUN: ${{ needs.find.outputs.run }}
           CLOCK: ${{ inputs.clock }}
           VERSION: ${{ needs.find.outputs.version }}
+          NIGHTLY: ${{ needs.ask.outputs.nightly }}
+          SOURCE: ${{ needs.ask.outputs.source }}
           RECEIPT: ${{ runner.temp }}/stable-receipt.json
+          COPY: ${{ runner.temp }}/publication-state.json
         run: node scripts/desktop-stable-gateway/client.mjs publish "$VERSION" "$RUNNER_TEMP/offer"
+      # A copy of the state outside the bucket, for the day it is lost.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stable-state-publish-${{ github.run_id }}
+          path: ${{ runner.temp }}/publication-state.json
+          if-no-files-found: ignore
+          retention-days: 90
       # A copy outside the bucket, for the way back by hand.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -175,11 +194,83 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # The release that people have updates itself to this one on fresh Macs.
+  update:
+    name: Installed update
+    needs: [find, ask, publish]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-nightly-installed-update.yaml
+    with:
+      app: stable
+      version: ${{ needs.find.outputs.version }}
+      zip_sha256: ${{ needs.ask.outputs.zip }}
+      dmg_sha256: ${{ needs.ask.outputs.dmg }}
+
+  # Without this, the service itself withdraws the release after three hours, also if
+  # this run is gone by then.
+  confirm:
+    name: It stays offered
+    needs: [find, update]
+    if: github.run_attempt == 1
+    environment: desktop-stable-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tell the service that the update works
+        env:
+          STABLE_GATEWAY: ${{ vars.DESKTOP_STABLE_GATEWAY }}
+          VERSION: ${{ needs.find.outputs.version }}
+          COPY: ${{ runner.temp }}/publication-state.json
+        run: node scripts/desktop-stable-gateway/client.mjs confirm "$VERSION"
+      # A copy of the state outside the bucket, for the day it is lost.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stable-state-confirm-${{ github.run_id }}
+          path: ${{ runner.temp }}/publication-state.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # The opened files were only for the job above, whatever came of it.
+  forget:
+    name: Delete the opened files
+    needs: [open, publish]
+    if: always() && needs.open.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Delete them from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENED: stable-offer-${{ github.run_id }}
+        run: node scripts/desktop-nightly-gateway/forget.mjs "$OPENED"
+
   # Also after a stop by hand, and if nobody knows whether the offer went out.
   withdraw:
     name: Take it back
-    needs: [find, publish]
-    if: always() && needs.find.result == 'success' && needs.publish.result != 'skipped' && needs.publish.result != 'success'
+    needs: [find, publish, update, confirm]
+    if: always() && needs.find.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || needs.update.result != 'success' || needs.confirm.result != 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
