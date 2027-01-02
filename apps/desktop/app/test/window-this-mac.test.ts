@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { OwnPages } from '../src/main/pages/own-pages.ts';
 import { FakeCover } from './covers-help.ts';
-import { type FakeContents, seen, signIn } from './fake-electron.ts';
-import { at, openWindow, tick } from './window-help.ts';
+import {
+  app as electron,
+  type FakeContents,
+  seen,
+  signIn,
+} from './fake-electron.ts';
+import { at, openWindow, sidebar, tick } from './window-help.ts';
 
 const signedOut = (t: test.TestContext, link: string | null = null) =>
   openWindow(t, link, undefined, null);
@@ -312,6 +317,56 @@ test('moving the mouse stops only an update that nobody asked for', async (t) =>
     await update;
     assert.equal(app.window.isDestroyed(), isAsked);
   }
+});
+
+test('text that comes without a key while it asks the engine is saved', async (t) => {
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<boolean>();
+  sidebar.mayClose = () => {
+    asked.resolve();
+    return answer.promise;
+  };
+  t.after(() => {
+    sidebar.mayClose = undefined;
+  });
+  let text = '';
+  let saved: string | null = null;
+  const pages = Object.assign(new FakeCover('apps'), {
+    save: async () => {
+      saved = text;
+      return true;
+    },
+  });
+  const { app } = await openWindow(
+    ...([t, null, undefined, null, undefined, null, undefined] as const),
+    pages as unknown as OwnPages
+  );
+  const update = app.quitForUpdate?.(() => true, undefined, true);
+  await asked.promise;
+  text = 'pasted';
+  answer.resolve(true);
+  await update;
+  assert.equal(saved, 'pasted');
+  assert.equal(app.window.isDestroyed(), true);
+});
+
+test('a fault while the window closes never keeps the app', async (t) => {
+  let installs = 0;
+  for (const install of [undefined, () => void (installs += 1)]) {
+    const { app } = await signedOut(t);
+    const quit = t.mock.method(electron, 'quit', () => {});
+    const broken = t.mock.method(electron, 'removeListener', () => {
+      throw new Error('made up');
+    });
+    await app.quitForUpdate?.(() => true, install, true);
+    assert.equal(app.window.isDestroyed(), true);
+    assert.ok(broken.mock.callCount() > 0);
+    broken.mock.restore();
+    await tick();
+    assert.equal(quit.mock.callCount(), install ? 0 : 1);
+    quit.mock.restore();
+  }
+  assert.equal(installs, 1);
 });
 
 test('an update can be vetoed at the last moment without arming a later quit', async (t) => {

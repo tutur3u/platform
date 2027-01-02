@@ -431,7 +431,8 @@ export function privateUpdates(plain: boolean, host: Host) {
     const staged = existsSync(folder);
     if (!staged && !prefs.prompt) return;
     if (existsSync(join(folder, 'attempted')) || (await host.refused())) return;
-    if (!manual && isPutOff(folder)) return;
+    // Whoever quits again and again must get out, so only a press skips this.
+    if (intent !== 'install' && isPutOff(folder)) return;
     const window = host.current();
     if (!window) return;
     stays.begin(manual ? (intent === 'quit' ? 'quit' : 'press') : 'idle');

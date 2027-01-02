@@ -11,11 +11,11 @@ import { tasks } from '../src/main/places/apps/tasks.ts';
 import {
   COPY_LASTS_MS,
   keyFrom,
-  LastCopy,
   opened,
 } from '../src/main/places/last-copy.ts';
 import { LastReads } from '../src/main/places/last-reads.ts';
 import { session } from './fake-electron.ts';
+import { aCopy, rest } from './settled-copies.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -33,7 +33,6 @@ const SCHOOL = '11111111-1111-4111-8111-222222222222';
 const BOARD = '22222222-2222-4222-8222-222222222222';
 const LIST = '33333333-3333-4333-8333-333333333333';
 const TASK = '44444444-4444-4444-8444-444444444444';
-const rest = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The app has believed a change of the cookie, also a sign-out. */
 const believed = () => rest(800);
 
@@ -130,7 +129,7 @@ async function aMac(t: TestContext) {
     account.use(SESSION_PARTITION);
   });
   const start = async () => {
-    const copy = new LastCopy(folder, quick);
+    const copy = aCopy(folder, quick);
     const window = {
       openAt() {},
       window: {

@@ -284,6 +284,7 @@ test('an expired offer is no failure, and is never installed', async (t) => {
     LumenDataFormat: '23',
   });
   const fake = {
+    isPutOff: false,
     quietFor: (seconds: number) => idle >= seconds,
     app: {
       isPackaged: true,
@@ -359,7 +360,7 @@ test('an expired offer is no failure, and is never installed', async (t) => {
     './helper.ts':
       'export const {prepare}=offerApp, receipt=null, STAYED="STAYED"',
     './recover.ts':
-      'export const awaitConfirmed=null, discardLeft=()=>{}, goBack=null, pendingSwap=()=>null, isPutOff=()=>false, isUnderWay=isPutOff',
+      'export const awaitConfirmed=null, discardLeft=()=>{}, goBack=null, pendingSwap=()=>null, isPutOff=()=>offerApp.isPutOff, isUnderWay=()=>false',
   });
   t.mock.timers.enable({ apis: ['Date'], now });
   t.mock.method(globalThis, 'setTimeout', (fn: () => void) => {
@@ -518,6 +519,17 @@ test('an expired offer is no failure, and is never installed', async (t) => {
   // It is asking something, so it has to be seen again.
   await delay(1_600);
   assert.equal(log.at(-1), 'shown');
+
+  // Put off, it holds nobody who quits, and only a press tries at once.
+  fake.isPutOff = true;
+  log.length = 0;
+  quits({ preventDefault() {} });
+  await settled();
+  assert.deepEqual(log, ['hidden', 'plain quit']);
+  await delay(1_600);
+  assert.equal(await driver!.install(), false);
+  assert.equal(log.at(-1), 'quit');
+  fake.isPutOff = false;
 
   // One that was tried here is neither offered again nor called the newest.
   writeFileSync(join(folder, 'attempted'), '48', { mode: 0o600 });

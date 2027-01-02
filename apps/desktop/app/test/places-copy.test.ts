@@ -11,9 +11,9 @@ import {
   COPY_LASTS_MS,
   type Copied,
   keyFrom,
-  LastCopy,
   opened,
 } from '../src/main/places/last-copy.ts';
+import { aCopy, rest } from './settled-copies.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -25,7 +25,6 @@ registerHooks({
 const { account } = await import('../src/main/active-account.ts');
 const TEAM = '11111111-1111-4111-8111-111111111111';
 const BOARD = '22222222-2222-4222-8222-222222222222';
-const rest = (ms = 40) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The cookies of one account, as far as the key needs them. */
 function aKey() {
   const state = { value: null as string | null, isHidden: true };
@@ -77,7 +76,7 @@ test('what was kept comes back, and the file says nothing by itself', async (t) 
   const { folder } = await aFolder(t);
   const { key, state } = aKey();
   const steps: string[] = [];
-  const copy = new LastCopy(folder, {
+  const copy = aCopy(folder, {
     exclude: async () =>
       void steps.push(`out of the backups, ${filesIn(folder)}`),
     wait: 1,
@@ -97,7 +96,7 @@ test('what was kept comes back, and the file says nothing by itself', async (t) 
   }
   assert.equal(statSync(join(folder, name)).mode & 0o777, 0o600);
   assert.equal(statSync(folder).mode & 0o777, 0o700);
-  const next = new LastCopy(folder, quick);
+  const next = aCopy(folder, quick);
   assert.deepEqual(await next.open(key, 'anna'), copied);
 });
 
@@ -136,7 +135,7 @@ test('a copy that is not exactly right is deleted with its key', async (t) => {
   for (const [about, change] of Object.entries(kinds)) {
     const { folder } = await aFolder(t);
     const { key, state } = aKey();
-    const copy = new LastCopy(folder, quick);
+    const copy = aCopy(folder, quick);
     const copied = copiedAt(Date.now());
     copy.keep(key, 'anna', () => copied);
     await rest();
@@ -152,7 +151,7 @@ test('a copy that is not exactly right is deleted with its key', async (t) => {
 test('one that was read more than seven days ago stays out', async (t) => {
   const { folder } = await aFolder(t);
   const { key } = aKey();
-  const copy = new LastCopy(folder, quick);
+  const copy = aCopy(folder, quick);
   const old = copiedAt(Date.now() - COPY_LASTS_MS);
   copy.keep(key, 'anna', () => ({ ...old, at: Date.now() }));
   await rest();
@@ -164,7 +163,7 @@ test('what gets too old while it waits to be written stays out as well', async (
   const { key, state } = aKey();
   const now = Date.now();
   const then = now + COPY_LASTS_MS;
-  const copy = new LastCopy(folder, quick);
+  const copy = aCopy(folder, quick);
   copy.keep(key, 'anna', () => ({ ...copiedAt(now), at: then }));
   t.mock.method(Date, 'now', () => then);
   await rest();
@@ -183,7 +182,7 @@ test('names that get too old at any step leave no new file', async (t) => {
     const { key } = aKey();
     let asked = 0;
     const date = t.mock.method(Date, 'now', () => now);
-    const copy = new LastCopy(folder, quick);
+    const copy = aCopy(folder, quick);
     copy.keep(key, 'anna', () => {
       if (asked === last)
         date.mock.mockImplementation(() => now + COPY_LASTS_MS);
@@ -202,7 +201,7 @@ test('nothing is written if the key could be read or the folder is in the backup
   const { folder } = await aFolder(t);
   const { key, state } = aKey();
   state.isHidden = false;
-  new LastCopy(folder, quick).keep(key, 'anna', () => copiedAt(Date.now()));
+  aCopy(folder, quick).keep(key, 'anna', () => copiedAt(Date.now()));
   await rest();
   assert.deepEqual(filesIn(folder), []);
   assert.equal(state.value, null);
@@ -210,7 +209,7 @@ test('nothing is written if the key could be read or the folder is in the backup
   const exclude = async () => {
     throw new Error('It is in the backups');
   };
-  const backedUp = new LastCopy(folder, { exclude, wait: 1 });
+  const backedUp = aCopy(folder, { exclude, wait: 1 });
   backedUp.keep(key, 'anna', () => copiedAt(Date.now()));
   await rest();
   assert.deepEqual(filesIn(folder), []);
@@ -234,7 +233,7 @@ test('the key counts as hidden only if the right file does not show it', async (
 test('a lock or a deletion while it is written leaves no file', async (t) => {
   const { folder } = await aFolder(t);
   const { key, state } = aKey();
-  const copy = new LastCopy(folder, quick);
+  const copy = aCopy(folder, quick);
   let asked = 0;
   // It may still be written at first, and no longer once the file is there.
   copy.keep(key, 'anna', () => {
@@ -257,7 +256,7 @@ test('a system that never answers holds back no deletion', async (t) => {
   const { folder } = await aFolder(t);
   const { key, state } = aKey();
   const exclude = () => new Promise<void>(() => {});
-  const copy = new LastCopy(folder, { exclude, wait: 1, limit: 20 });
+  const copy = aCopy(folder, { exclude, wait: 1, limit: 20 });
   copy.keep(key, 'anna', () => copiedAt(Date.now()));
   await rest(10);
   assert.notEqual(state.value, null);
@@ -270,7 +269,7 @@ test('nobody waits while the system takes the folder out of the backups', async 
   const { folder } = await aFolder(t);
   const { key } = aKey();
   const { promise, resolve } = Promise.withResolvers<void>();
-  const copy = new LastCopy(folder, { exclude: () => promise, wait: 1 });
+  const copy = aCopy(folder, { exclude: () => promise, wait: 1 });
   copy.keep(key, 'anna', () => copiedAt(Date.now()));
   await rest(10);
   const late = rest(200).then(() => 'late');
@@ -290,7 +289,7 @@ test('a folder that was made anew meanwhile gets no file before it is out', asyn
     seen.push(filesIn(folder));
     if (seen.length === 1) await promise;
   };
-  const copy = new LastCopy(folder, { exclude, wait: 1 });
+  const copy = aCopy(folder, { exclude, wait: 1 });
   copy.keep(key, 'anna', () => copiedAt(Date.now()));
   await rest(10);
   await copy.drop();
@@ -308,7 +307,7 @@ test('a folder that somebody deleted is taken out of the backups again', async (
   const { key } = aKey();
   let times = 0;
   const exclude = async () => void (times += 1);
-  const copy = new LastCopy(folder, { exclude, wait: 1 });
+  const copy = aCopy(folder, { exclude, wait: 1 });
   for (const expected of [1, 1, 2]) {
     if (expected === 2) await rm(folder, { recursive: true });
     copy.keep(key, 'anna', () => copiedAt(Date.now()));
@@ -321,7 +320,7 @@ test('a folder that somebody deleted is taken out of the backups again', async (
 test('one that is too large is not written, and the one before stays', async (t) => {
   const { folder } = await aFolder(t);
   const { key } = aKey();
-  const copy = new LastCopy(folder, quick);
+  const copy = aCopy(folder, quick);
   copy.keep(key, 'anna', () => copiedAt(Date.now(), 'Small'));
   await rest();
   const large = 'x'.repeat(13 * 1024 * 1024);
@@ -334,13 +333,13 @@ test('one that is too large is not written, and the one before stays', async (t)
 test('at the start, files without their key go, also half written ones', async (t) => {
   const { folder } = await aFolder(t);
   const { key, state } = aKey();
-  const copy = new LastCopy(folder, quick);
+  const copy = aCopy(folder, quick);
   copy.keep(key, 'anna', () => copiedAt(Date.now()));
   await rest();
   const [own = ''] = filesIn(folder);
   await writeFile(join(folder, `${own}.new`), 'half');
   await writeFile(join(folder, `${'0'.repeat(32)}.copy`), 'of an old account');
-  const next = new LastCopy(folder, quick);
+  const next = aCopy(folder, quick);
   await next.tidy(key);
   assert.deepEqual(filesIn(folder), [own]);
   state.value = null;

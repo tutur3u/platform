@@ -245,8 +245,25 @@ export function attachWindow(
   };
   app.on('before-quit', onQuit);
   goesOn();
+  let finish = () => {};
+  // First of all, because a fault in any of the listeners skips the rest, and
+  // the app would go on without a window.
+  window.prependListener('closed', () => {
+    const { installer, quitting } = state;
+    if (!installer && !quitting) return;
+    endsQuietly();
+    let isFinished = false;
+    finish = () => {
+      if (isFinished) return;
+      isFinished = true;
+      // It quits and opens the new version. A quit of our own could overtake it.
+      if (installer) installer();
+      // Closing the pages held the quit back; go on with it.
+      else app.quit();
+    };
+    setImmediate(finish);
+  });
   window.on('closed', () => {
-    if (state.installer || state.quitting) endsQuietly();
     apps.stop();
     stopSignIn();
     state.offline.end(true);
@@ -256,10 +273,7 @@ export function attachWindow(
     bar.close();
     desk.close();
     if (state.closing) clearTimeout(state.closing);
-    // It quits and opens the new version. A quit of our own could overtake it.
-    if (state.installer) state.installer();
-    // Closing the pages held the quit back; go on with it.
-    else if (state.quitting) app.quit();
+    finish();
   });
 
   /** Whoever presses Restart in Settings has it open, so it only saves. */
@@ -343,6 +357,9 @@ export function attachWindow(
         return;
       state.asking = true;
       try {
+        // This can wait for the engine, and text can come without a key
+        // meanwhile. So the pages save after it, right before the end.
+        if ((await options.mayClose?.(true)) === false || !quiet()) return;
         const isSaved =
           ((await over.isDone()) && (await desk.save(!!arm))) ||
           stays.because('unsaved');
@@ -350,7 +367,6 @@ export function attachWindow(
         if (ownPages && !(await ownPages.save(!!arm)))
           return void stays.because('unsaved');
         if (!quiet()) return;
-        if ((await options.mayClose?.(true)) === false || !quiet()) return;
         if (arm && !arm()) return;
         state.ownSaved = true;
         state.installer = install ?? null;
