@@ -57,6 +57,9 @@ const CAMERA_LAYERS = [
   { scale: 2, share: 0.25 },
   { scale: 4, share: 0.1 },
 ];
+/** A share that is optimized for video, on a link and device that can send it. */
+const SMOOTH_SCREEN_FPS = 30;
+
 /** Index of an encoding's layer in `CAMERA_LAYERS` under either RID scheme. */
 function cameraLayerIndex(
   encodings: RTCRtpEncodingParameters[],
@@ -256,6 +259,8 @@ export function watchSenderBandwidth({
 }) {
   let active = true;
   let running = false;
+  /** Something changed during a pass, which may have been past it already. */
+  let again = false;
   let ladder = initialVideoLadder();
   let constrained = false;
   let healthy = 0;
@@ -266,7 +271,11 @@ export function watchSenderBandwidth({
   let sent: { bytes: number; at: number } | null = null;
   const applied = new WeakMap<RTCRtpSender, string>();
   const update = async () => {
-    if (running || !active) return;
+    if (!active) return;
+    if (running) {
+      again = true;
+      return;
+    }
     const pc = readPeer();
     if (pc?.connectionState !== 'connected' || pc.signalingState !== 'stable') {
       // A publisher that is gone has nothing to report.
@@ -435,9 +444,14 @@ export function watchSenderBandwidth({
           degradationPreference?: string;
         };
         if (!parameters.encodings?.length) continue;
-        // Screens keep text legible by giving up frame rate before resolution.
+        // Screens keep text legible by giving up frame rate before resolution,
+        // unless the person optimizes the share for video.
+        const smooth =
+          kind === 'screen' && sender.track.contentHint === 'motion';
         if (kind === 'screen')
-          parameters.degradationPreference = 'maintain-resolution';
+          parameters.degradationPreference = smooth
+            ? 'maintain-framerate'
+            : 'maintain-resolution';
         const target = clampToStreamCap(
           planSenderEncodings(
             kind,
@@ -450,6 +464,10 @@ export function watchSenderBandwidth({
             ladder.step,
             cpu.limited,
             captureHeight(sender.track)
+          ).map((encoding) =>
+            smooth && currentMode !== 'saver' && !cpu.limited
+              ? { ...encoding, maxFramerate: SMOOTH_SCREEN_FPS }
+              : encoding
           ),
           streamCapFor(streamLimits?.(), kind),
           captureHeight(sender.track)
@@ -487,6 +505,10 @@ export function watchSenderBandwidth({
       // Transient stats errors leave the existing sender running.
     } finally {
       running = false;
+      if (again) {
+        again = false;
+        void update();
+      }
     }
   };
   const timer = setInterval(() => void update(), 3000);
@@ -554,7 +576,11 @@ export function useAdaptiveSenderBandwidth({
     mode.current = next;
     refresh.current();
   }, []);
-  return { setBandwidthMode, getBandwidthMode: () => mode.current };
+  return {
+    setBandwidthMode,
+    getBandwidthMode: () => mode.current,
+    refresh: useCallback(() => refresh.current(), []),
+  };
 }
 
 export function addLocalTransceiver(
@@ -565,7 +591,7 @@ export function addLocalTransceiver(
   rids: readonly string[] = MEET_CAMERA_RIDS,
   limits?: MeetStreamEntitlement
 ) {
-  source.contentHint = contentHintFor(kind);
+  source.contentHint = contentHintFor(kind, source);
   // Encoders start within the signed ceiling, before the first watcher pass.
   const capped = (encodings: RTCRtpEncodingParameters[]) =>
     clampToStreamCap(

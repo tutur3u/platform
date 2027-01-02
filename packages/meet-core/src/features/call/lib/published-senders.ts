@@ -59,7 +59,7 @@ async function updateSenders({
       continue;
     }
     // Disabled device tracks send silence/black frames, preventing SFU expiry.
-    source.contentHint = contentHintFor(plan.kind);
+    source.contentHint = contentHintFor(plan.kind, source);
     await sender?.replaceTrack(source);
     remaining.push(plan);
   }
