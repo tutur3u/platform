@@ -113,7 +113,8 @@ jobs:
       - name: This Mac has the real github.com
         if: always() && matrix.part == 'exchange'
         timeout-minutes: 2
-        run: node -e "import('./scripts/desktop-canary-update/feed.mjs').then(({ stopFeed }) => process.exit(stopFeed() ? 0 : 1))"
+        run: |
+          node -e "import('./scripts/desktop-canary-update/feed.mjs').then(({ stopFeed }) => process.exit(stopFeed() ? 0 : 1))"
       - name: Network is there
         id: network
         if: always()
