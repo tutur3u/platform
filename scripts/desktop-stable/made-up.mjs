@@ -367,8 +367,9 @@ export async function askFirst(started) {
   could(started.hands('menu', PRODUCT, 'Settings…'), 'Settings');
   could(started.hands('press', '^Updates$'), 'press Updates');
   need(started.shows('^Install updates$', 30), 'The choice is not there');
-  could(started.hands('press', '^On next quit$'), 'open Install updates');
-  could(started.hands('press', '^Ask first$'), 'press Ask first');
+  // The app keeps this choice only after a click of the mouse or a key.
+  could(started.hands('click', '^On next quit$'), 'open Install updates');
+  could(started.hands('click', '^Ask first$'), 'click Ask first');
   need(
     await until(10, () => updateChoice()?.when === 'ask'),
     'The choice was not kept'
