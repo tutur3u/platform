@@ -35,7 +35,7 @@ import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
 import { createUpdateControl, type UpdateControl } from './control.ts';
-import { hasEngineWork } from './engine-work.ts';
+import { hasEngineWork, whyEngineStays } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
 import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
@@ -200,7 +200,7 @@ export const leaveFor = (host: Pick<Host, 'window' | 'blocked' | 'engine'>) =>
  * packaged Dev, neither reads it nor loads the updater of macOS.
  */
 export function startPublic(
-  host: Pick<Host, 'window' | 'blocked'>,
+  host: Pick<Host, 'window' | 'blocked' | 'engine'>,
   control: Pick<UpdateControl, 'attach'>,
   channel: Channel = CHANNEL,
   feedUrl = UPDATE_FEED_URL
@@ -259,12 +259,26 @@ export function startPublic(
   const installAsked = async () => {
     // It offers what this button does, so it must not hold the button back.
     await offer.close();
-    if (isLocked() || hasQuestion()) return stays.because('question');
-    const block = host.blocked();
-    if (!mayCloseFor(block)) return stays.blocked(block);
+    const isHeld = () => {
+      if (isLocked() || hasQuestion()) return !stays.because('question');
+      const block = host.blocked();
+      // Without a window, nobody can be asked about unsent text.
+      const mayGo = host.window() ? mayCloseFor(block) : !block;
+      return !mayGo && !stays.blocked(block);
+    };
+    if (isHeld()) return false;
+    const engine = host.window() ? null : host.engine();
+    if (engine) {
+      const why = await whyEngineStays(engine);
+      if (why) return stays.because(why);
+      // Something may have begun while the engine was asked.
+      if (isHeld()) return false;
+      const current = host.window() ? null : host.engine();
+      if (current && current !== engine) return stays.because('starting');
+    }
     const window = host.window();
     if (window) return window.closeForUpdate?.(install) ?? false;
-    return stays.blocked(block) && updater.install();
+    return updater.install();
   };
   const updates = createPublicUpdates({
     updater,

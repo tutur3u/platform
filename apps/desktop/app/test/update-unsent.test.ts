@@ -5,6 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import type { Session } from '../src/main/engine/contract.ts';
 import type { UpdateBlock } from '../src/main/private-update/enrollment.ts';
 import { firstBlock } from '../src/main/updates/blocks.ts';
 import type { UpdateDriver } from '../src/shared/updates.ts';
@@ -12,12 +13,15 @@ import { app, autoUpdater, net, seen } from './fake-electron.ts';
 import { temporary } from './this-mac-help.ts';
 import { openWindow, sidebar, tick } from './window-help.ts';
 
+const { beginAnswer, nativeSession } =
+  await import('../src/main/engine/answers.ts');
 const { hasUnsent, unsentTexts } = await import('../src/main/chat/account.ts');
 const { guardUnsent } = await import('../src/main/chat/unsent-question.ts');
 const { BUNDLE_ID, UPDATE_RELEASES_URL } =
   await import('../src/main/config.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
 const { startPublic } = await import('../src/main/updates/start.ts');
+const { stays } = await import('../src/main/updates/stays.ts');
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const STAYS = 0;
@@ -32,7 +36,10 @@ type Opened = Awaited<ReturnType<typeof openWindow>>['app'];
 /** A Mac on which a new version is ready, and text in Chat isn't sent. */
 async function ready(t: TestContext) {
   setLocked(false);
-  const state = { window: null as Opened | null };
+  const state = {
+    window: null as Opened | null,
+    engine: null as Session | null,
+  };
   sidebar.mayClose = guardUnsent(
     () => state.window,
     () => {},
@@ -94,6 +101,7 @@ async function ready(t: TestContext) {
     {
       window: () => state.window,
       blocked: () => firstBlock({ ...others, draft: hasUnsent() }),
+      engine: () => state.engine,
     },
     {
       attach(driver) {
@@ -171,6 +179,52 @@ test('without a window, or by the clock, it waits and asks nobody', async (t) =>
   assert.deepEqual(seen.boxes, []);
   assert.deepEqual(installs, []);
   assert.equal(opened.window.isDestroyed(), false);
+});
+
+test('without a window, an answer that only the engine knows of holds it back', async (t) => {
+  const { opened, state, others, installs, press } = await ready(t);
+  await type('');
+  opened.window.destroy();
+  state.window = null;
+  const engine = { origin: 'http://127.0.0.1:1', secret: 'made-up' };
+  state.engine = engine as Session;
+  nativeSession(engine);
+  const now = { held: [] as object[], asked: 0, during() {} };
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, `${engine.origin}/api/held`);
+    now.asked += 1;
+    now.during();
+    return Response.json(now.held);
+  });
+  // The connection broke off, and the engine goes on with the answer.
+  beginAnswer(engine)?.failed(false);
+  now.held = [{ why: 'answering' }];
+  assert.equal(await press(), false);
+  assert.equal(stays.last, 'writing');
+  now.held = [{}];
+  assert.equal(await press(), false);
+  assert.equal(stays.last, 'silent');
+
+  // Something else begins while the engine is asked.
+  now.held = [];
+  now.during = () => {
+    others.computer = true;
+  };
+  assert.equal(await press(), false);
+  assert.equal(stays.last, 'computer');
+  others.computer = false;
+  now.during = () => {
+    state.engine = { ...engine } as Session;
+  };
+  assert.equal(await press(), false);
+  assert.equal(stays.last, 'starting');
+  state.engine = engine as Session;
+  now.during = () => {};
+  assert.deepEqual(installs, []);
+
+  assert.equal(await press(), true);
+  assert.equal(now.asked, 5);
+  assert.deepEqual(installs, [false]);
 });
 
 test('unsent text is named only when nothing else holds an update back', () => {

@@ -85,7 +85,7 @@ async function start(t: TestContext) {
   } as unknown as AppWindow;
   const drivers: UpdateDriver[] = [];
   startPublic(
-    { window: () => window, blocked: () => false },
+    { window: () => window, blocked: () => false, engine: () => null },
     {
       attach(driver) {
         drivers.push(driver);

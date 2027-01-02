@@ -154,7 +154,7 @@ test(
   }
 );
 
-test('a download of a model holds it, and so does an engine without an answer', async (t) => {
+test('a download or an answer holds it, and so does an engine without an answer', async (t) => {
   const now: { status: number; held: unknown } = { status: 200, held: [] };
   const server = createServer((request, response) => {
     assert.equal(request.headers['x-lumen-token'], 'made-up');
@@ -174,6 +174,8 @@ test('a download of a model holds it, and so does an engine without an answer', 
   now.held = [{ why: 'download', project: 'another' }];
   assert.equal(await ask(), true);
   now.held = [{ why: 'answering', project: null }];
+  assert.equal(await ask(), true);
+  now.held = [{ why: 'reading', project: null }];
   assert.equal(await ask(), false);
   for (const odd of [{}, null, [null], [{ project: null }]]) {
     now.held = odd;
