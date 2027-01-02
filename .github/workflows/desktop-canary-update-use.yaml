@@ -57,15 +57,17 @@ jobs:
     name: ${{ matrix.part }}
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.main_sha
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.part == 'exchange' && 40 || 25 }}
     environment: canary-signature-check
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        part: [update, control]
+        part: [update, control, exchange]
     outputs:
       update: ${{ steps.word.outputs.update }}
       control: ${{ steps.word.outputs.control }}
+      exchange: ${{ steps.word.outputs.exchange }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,10 +106,15 @@ jobs:
         run: node scripts/desktop-canary-update/open.mjs check
       - name: Update
         id: use
-        timeout-minutes: 15
+        timeout-minutes: ${{ matrix.part == 'exchange' && 29 || 15 }}
         env:
           PART: ${{ matrix.part }}
         run: node scripts/desktop-canary-update/update.mjs "$PART"
+      - name: This Mac has the real github.com
+        if: always() && matrix.part == 'exchange'
+        timeout-minutes: 2
+        run: |
+          node -e "import('./scripts/desktop-canary-update/feed.mjs').then(({ stopFeed }) => process.exit(stopFeed() ? 0 : 1))"
       - name: Network is there
         id: network
         if: always()
@@ -154,10 +161,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Judge both jobs
+      - name: Judge the jobs
         env:
           UPDATE: ${{ needs.use.outputs.update }}
           CONTROL: ${{ needs.use.outputs.control }}
+          EXCHANGE: ${{ needs.use.outputs.exchange }}
           JOBS: ${{ needs.use.result }}
           ATTEMPT: ${{ github.run_attempt }}
           BEFORE_BUILD: ${{ inputs.before_build }}

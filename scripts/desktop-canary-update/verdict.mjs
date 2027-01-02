@@ -1,4 +1,4 @@
-// Usage: verdict.mjs job update|control | verdict.mjs run
+// Usage: verdict.mjs job update|control|exchange | verdict.mjs run
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -26,10 +26,11 @@ if (mode === 'run') {
   isGood =
     E.UPDATE === GREEN &&
     E.CONTROL === LOSS_SEEN &&
+    E.EXCHANGE === GREEN &&
     E.JOBS === 'success' &&
     E.ATTEMPT === '1';
   const what = `build ${E.BEFORE_BUILD} (${E.BEFORE_COMMIT}) to ${E.AFTER_BUILD} (${E.AFTER_COMMIT})`;
-  const text = `Update test ${what}: ${isGood ? 'GREEN' : 'NOT GREEN'} (update: ${E.UPDATE || 'none'}, control: ${E.CONTROL || 'none'})`;
+  const text = `Update test ${what}: ${isGood ? 'GREEN' : 'NOT GREEN'} (update: ${E.UPDATE || 'none'}, control: ${E.CONTROL || 'none'}, exchange: ${E.EXCHANGE || 'none'})`;
   console.log(text);
   if (E.GITHUB_STEP_SUMMARY) appendFileSync(E.GITHUB_STEP_SUMMARY, `${text}\n`);
 }

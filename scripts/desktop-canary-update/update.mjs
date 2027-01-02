@@ -1,11 +1,12 @@
-// Usage: update.mjs update|control, on a hosted Mac only.
+// Usage: update.mjs update|control|exchange, on a hosted Mac only.
 // Installs the older signed Canary, writes made-up entries, replaces it by hand
 // with the newer one (two renames, the old one is kept) and reads the entries.
 // A made-up key that the older app saved has to be found by the newer one, and one
 // that the newer app saved, after a new start. Then it removes both, and they have
 // to stay gone after one more start.
 // `update` then writes once more and puts the older app back. `control` moves
-// the data folder away at the update, and that has to be noticed.
+// the data folder away at the update, and that has to be noticed. `exchange` lets
+// the exchange program do it: exchange.mjs.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -48,6 +49,7 @@ import {
   OLDER_KEY,
 } from '../desktop-nightly/key-check.mjs';
 import { call } from '../desktop-nightly/lumen-use.mjs';
+import { exchange } from './exchange.mjs';
 import { isGone, judgeControl, judgeUpdate, ofTheApp } from './look.mjs';
 import { step, updated } from './report.mjs';
 import { MADE_UP, only, row, SCREEN } from './screen.mjs';
@@ -64,7 +66,7 @@ const [NEXT, OLD, NEW_KEPT, DATA_COPY, DATA_LATER, DATA_GONE] = [
 ].map((name) => join(work, name));
 const staged = (side) => join(PATHS.root, `${side}-app`, `${CANARY.name}.app`);
 const LOST = `“${SCREEN.start.text}” is back: the entries are gone`;
-const MINUTES = 14;
+const MINUTES = { update: 14, control: 14, exchange: 27 };
 const keys = createKeyCheck({
   keychain: PATHS.keychain,
   security: (...args) => run('security', ...args),
@@ -495,11 +497,22 @@ setTimeout(
     step('time', () => {
       throw new Stop(NOT_TESTED, 'this took too long');
     }),
-  MINUTES * 60_000
+  (MINUTES[part] ?? 1) * 60_000
 ).unref();
-could(part === 'update' || part === 'control', 'there is no such part');
+could(Object.hasOwn(MINUTES, part ?? ''), 'there is no such part');
 await prepare();
-const word = await (part === 'update' ? update() : control());
+const PARTS = {
+  update,
+  control,
+  exchange: () =>
+    exchange({
+      ...{ arrive, assertClosed, assertLive },
+      next: NEXT,
+      older: staged('before'),
+      readAll: (started) => readAll(started, [MADE_UP.task]),
+    }),
+};
+const word = await PARTS[part]();
 writeFileSync(PATHS.word, word);
 console.log('PASS end');
 process.exit(0);
