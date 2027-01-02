@@ -346,6 +346,7 @@ test('only listed scripts for hosted Macs have a command that ends programs by n
     )
     .toSorted();
   assert.deepEqual(found, [
+    'desktop-canary-update/feed.mjs',
     'desktop-canary/signed-use/mac.mjs',
     'desktop-nightly/lumen-check.mjs',
     'desktop-nightly/offline-check.mjs',
@@ -355,8 +356,8 @@ test('only listed scripts for hosted Macs have a command that ends programs by n
   for (const path of found) {
     const text = readFileSync(new URL(path, scripts), 'utf8');
     const guard = text.search(GUARD);
-    // This one has no guard of its own. It needs the commands of `mac.mjs`.
-    if (path === 'desktop-stable/address.mjs')
+    // These have no guard of their own. They need the commands of `mac.mjs`.
+    if (/\/(?:address|feed)\.mjs$/u.test(path))
       assert.match(text, /from '\.\.\/desktop-canary\/signed-use\/mac\.mjs'/u);
     else assert.ok(guard > 0 && guard < text.search(BY_NAME), path);
   }
