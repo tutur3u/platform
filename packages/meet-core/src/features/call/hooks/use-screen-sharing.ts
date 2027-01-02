@@ -17,24 +17,30 @@ export function useScreenSharing(
   const busy = !!busyDevices.screen;
   const run: Parameters<typeof callDevicePresses>[2] = (...action) =>
     void runMediaAction(...action);
-  const [switching, setSwitching] = useState(false);
-  // A picker for something else does not outlive the share it replaces.
-  const shareWindow = useShareWindow(
-    !left && (room.media.screenEnabled || (busy && !switching))
-  );
-  const switchShare = async () => {
-    setSwitching(true);
+  /** The picker of a first choice is open. */
+  const [starting, setStarting] = useState(false);
+  const sharing = room.media.screenEnabled;
+  if (starting && sharing) setStarting(false);
+  // Not while a stop or a switch waits for the server: those keep `busy` on.
+  const shareWindow = useShareWindow(!left && (sharing || starting));
+  const start = async (share: () => Promise<void>) => {
+    setStarting(true);
     try {
-      await room.switchScreenShare();
+      await share();
     } finally {
-      setSwitching(false);
+      setStarting(false);
     }
   };
   return {
     /** For `CallControlDock`, whose button starts a share. */
     dock: {
       busyDevices,
-      runMediaAction: run,
+      runMediaAction: ((action, device, turnsOff) =>
+        run(
+          device === 'screen' && !turnsOff ? () => start(action) : action,
+          device,
+          turnsOff
+        )) satisfies typeof run,
       onShareStart: () => void shareWindow.open(),
     },
     /** For `ScreenShareControls`. */
@@ -43,7 +49,7 @@ export function useScreenSharing(
       busy,
       shareWindow,
       devices: callDevicePresses(room, sharedAudio, run),
-      onSwitch: () => run(switchShare, 'screen'),
+      onSwitch: () => run(room.switchScreenShare, 'screen'),
     },
   };
 }

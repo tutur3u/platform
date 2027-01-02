@@ -259,6 +259,8 @@ export function watchSenderBandwidth({
 }) {
   let active = true;
   let running = false;
+  /** Something changed during a pass, which may have been past it already. */
+  let again = false;
   let ladder = initialVideoLadder();
   let constrained = false;
   let healthy = 0;
@@ -269,7 +271,11 @@ export function watchSenderBandwidth({
   let sent: { bytes: number; at: number } | null = null;
   const applied = new WeakMap<RTCRtpSender, string>();
   const update = async () => {
-    if (running || !active) return;
+    if (!active) return;
+    if (running) {
+      again = true;
+      return;
+    }
     const pc = readPeer();
     if (pc?.connectionState !== 'connected' || pc.signalingState !== 'stable') {
       // A publisher that is gone has nothing to report.
@@ -499,6 +505,10 @@ export function watchSenderBandwidth({
       // Transient stats errors leave the existing sender running.
     } finally {
       running = false;
+      if (again) {
+        again = false;
+        void update();
+      }
     }
   };
   const timer = setInterval(() => void update(), 3000);
@@ -566,7 +576,11 @@ export function useAdaptiveSenderBandwidth({
     mode.current = next;
     refresh.current();
   }, []);
-  return { setBandwidthMode, getBandwidthMode: () => mode.current };
+  return {
+    setBandwidthMode,
+    getBandwidthMode: () => mode.current,
+    refresh: useCallback(() => refresh.current(), []),
+  };
 }
 
 export function addLocalTransceiver(

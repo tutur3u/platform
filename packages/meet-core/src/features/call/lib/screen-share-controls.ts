@@ -56,6 +56,8 @@ export function createScreenShareControls({
   let pending = false;
   /** The share this person ended: with the button or in the browser's own bar. */
   let endedShare: MediaStream | null = null;
+  /** The sound was muted in this share. It holds while a choice has no sound. */
+  let soundMuted = false;
   const publish = (screenEnabled: boolean) =>
     applyMedia({ ...mediaRef.current, screenEnabled }, localStreamRef.current);
 
@@ -94,6 +96,7 @@ export function createScreenShareControls({
   const startScreenShare = async () => {
     const display = await captureScreen();
     if (!activeRef.current || !canCapture()) return stopTracks(display);
+    soundMuted = false;
     adopt(display);
     try {
       await publish(true);
@@ -151,12 +154,12 @@ export function createScreenShareControls({
         const [old] = before.getVideoTracks();
         const [next] = display.getVideoTracks();
         if (old && next) setScreenSmooth(next, isScreenSmooth(old));
-        // Sound that was muted stays muted until this person turns it on.
-        const sounds = before
-          .getAudioTracks()
-          .filter((track) => track.readyState !== 'ended');
-        if (sounds.length && sounds.every((track) => !track.enabled))
-          for (const track of display.getAudioTracks()) track.enabled = false;
+        // Sound that was muted stays muted until this person turns it on, also
+        // after a choice without sound. An ended track still says how it was.
+        const sounds = before.getAudioTracks();
+        if (sounds.length) soundMuted = sounds.every((track) => !track.enabled);
+        for (const track of display.getAudioTracks())
+          track.enabled = !soundMuted;
         adopt(display);
         stopTracks(before);
         try {

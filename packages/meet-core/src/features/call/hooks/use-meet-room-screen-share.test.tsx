@@ -548,7 +548,7 @@ it('opens one picker for two presses', async () => {
 it.each([
   ['on', true, 'live', true],
   ['muted', false, 'live', false],
-  ['muted and then ended', false, 'ended', true],
+  ['muted and then ended', false, 'ended', false],
 ])(
   'starts the sound of the new choice as the old one was left (%s)',
   async (_left, on, readyState, next) => {
@@ -566,6 +566,73 @@ it.each([
     expect(sounds[1].enabled).toBe(next);
   }
 );
+
+it('keeps the sound muted over a choice without sound, until a new share', async () => {
+  const sounds = [1, 2, 3].map(() => new Track('audio'));
+  const [first, second, later] = sounds.map(
+    (sound) => new Stream([new Track(), sound])
+  );
+  getDisplayMedia
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(sharedWindow().stream)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(later);
+  const hook = call();
+  await act(() => hook.result.current.toggleScreenShare());
+  Object.assign(sounds[0] as Track, { enabled: false });
+  await act(() => hook.result.current.switchScreenShare());
+  await act(() => hook.result.current.switchScreenShare());
+  expect(hook.result.current.screenStream).toBe(second);
+  expect(sounds[1]?.enabled).toBe(false);
+
+  await act(() => hook.result.current.toggleScreenShare());
+  await act(() => hook.result.current.toggleScreenShare());
+  expect(hook.result.current.screenStream).toBe(later);
+  expect(sounds[2]?.enabled).toBe(true);
+});
+
+it('keeps a new choice in view and sends it again when sending it fails', async () => {
+  const peers = watchPeers();
+  const { hook, track } = await sharing();
+  const [published] = peers.flatMap(({ transceivers }) => transceivers);
+  Object.assign(published?.sender ?? {}, {
+    replaceTrack: () => Promise.reject(new Error('lost')),
+  });
+  const next = sharedWindow();
+  getDisplayMedia.mockResolvedValueOnce(next.stream);
+  await act(() =>
+    expect(hook.result.current.switchScreenShare()).rejects.toThrow('lost')
+  );
+  expect(track.readyState).toBe('ended');
+  expect(next.track.readyState).toBe('live');
+  expect(hook.result.current.screenStream).toBe(next.stream);
+  expect(hook.result.current.media.screenEnabled).toBe(true);
+  await waitFor(() => expect(requests('sfu.tracks.publish')).toHaveLength(2));
+  expect(sent(peers).at(-1)).toBe(next.track);
+
+  await act(() => hook.result.current.toggleScreenShare());
+  expect(next.track.readyState).toBe('ended');
+  expect(hook.result.current.screenStream).toBeNull();
+  expect(shownToOthers()).toBe(false);
+});
+
+it('fits a taller choice to the plan at once', async () => {
+  const peers = watchPeers();
+  const { hook } = await sharing();
+  const [published] = peers.flatMap(({ transceivers }) => transceivers);
+  const setParameters = vi.fn(async (_: RTCRtpSendParameters) => {});
+  Object.assign(published?.sender ?? {}, { setParameters });
+  Object.assign(peers[0] as Peer, { signalingState: 'stable' });
+  const next = sharedWindow();
+  next.track.getSettings = () => ({ height: 2160, width: 3840 });
+  getDisplayMedia.mockResolvedValueOnce(next.stream);
+  await act(() => hook.result.current.switchScreenShare());
+  // Well before the regular pass, which comes every three seconds.
+  await waitFor(() => expect(setParameters).toHaveBeenCalled());
+  expect(
+    setParameters.mock.lastCall?.[0].encodings[0]?.scaleResolutionDownBy
+  ).toBe(3);
+});
 
 it('reports nothing when a share stops before its new picture is sent', async () => {
   const { hook } = await sharing();

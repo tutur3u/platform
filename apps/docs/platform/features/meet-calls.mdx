@@ -4973,20 +4973,25 @@ has its own, so `isDesktopShell` leaves these out there.
   or a window.
 - **Sound.** The browser's picker decides whether a share has sound. A share
   with sound can be muted and unmuted, and stays muted when the person chooses
-  something else within it. One without it gets sound only by choosing
-  again, and the sound button opens the picker for that.
+  something else within it, also after a choice without sound in between. The
+  sound button then says *Share sound again*. Only a new share starts unmuted.
+  One without sound gets it only by choosing again, and the sound button opens
+  the picker for that.
 - **Optimize for video** is off with each new share and stays as set when the
   person chooses something else within one. The picture then keeps its movement,
   up to 30 frames per second, and gives up sharpness first. The plan's ceiling
   for shared screens, saver mode and a busy processor keep the lower rate.
 - **Something else to share.** The others see the old picture until the new one
   is chosen, and closing the picker keeps the old one. The new picture takes the
-  place of the old one in the same publication.
+  place of the old one in the same publication, within the plan's height limit.
+  If sending it fails, the person sees an error, the new picture stays the
+  current share with its controls, and the room sends it again.
 
 A browser opens the floating window only shortly after a press, and a picker can
 stay open for longer. `useShareWindow` therefore opens it in the press that asks
-for the share, and closes it if nothing is chosen. Where the browser refuses,
-the bar still has every control.
+for the share, and closes it if nothing is chosen and as soon as the share ends,
+without waiting for the server. Where the browser refuses, the bar still has
+every control.
 
 Regression coverage: `screen-share-controls.test.tsx`,
 `use-meet-room-screen-share.test.tsx` and `bandwidth.test.ts` in `meet-core`.

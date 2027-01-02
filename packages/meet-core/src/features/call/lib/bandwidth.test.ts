@@ -67,6 +67,46 @@ describe('media bandwidth budgets', () => {
     }
   });
 
+  test('looks again when a picture changes during a pass', async () => {
+    const applied: RTCRtpSendParameters[] = [];
+    let height = 720;
+    let finish = () => {};
+    const sender = {
+      track: { kind: 'video', getSettings: () => ({ height }) },
+      getParameters: () => ({ encodings: [{}] }),
+      setParameters: (parameters: RTCRtpSendParameters) => {
+        applied.push(parameters);
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    } as unknown as RTCRtpSender;
+    const peer = {
+      connectionState: 'connected',
+      signalingState: 'stable',
+      getStats: async () => new Map(),
+    } as unknown as RTCPeerConnection;
+    const watcher = watchSenderBandwidth({
+      readPeer: () => peer,
+      readSenders: () => new Map([['screen', sender]]),
+      mode: () => 'auto',
+      hasAudience: () => true,
+    });
+    try {
+      await settle();
+      height = 2160;
+      watcher.refresh();
+      finish();
+      await settle();
+      expect(
+        applied.map(({ encodings }) => encodings[0]?.scaleResolutionDownBy)
+      ).toEqual([1, 3]);
+    } finally {
+      finish();
+      watcher.dispose();
+    }
+  });
+
   test('shares constrained capacity across video senders, floors instead of pausing, and restores gradually', async () => {
     let available: number | undefined = 220000;
     const camera: RTCRtpSendParameters[] = [];

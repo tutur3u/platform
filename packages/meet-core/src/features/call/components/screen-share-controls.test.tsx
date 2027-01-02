@@ -77,9 +77,10 @@ const person = (userId: string, displayName: string, camera: boolean) => ({
   media: { ...media, videoEnabled: camera },
 });
 
-function call(withSound = true) {
+function call(withSound = true, soundOn = true) {
   const picture = new Track('video');
   const sound = new Track('audio');
+  sound.enabled = soundOn;
   const stream = new Stream(withSound ? [picture, sound] : [picture]);
   const room = {
     localStream: null,
@@ -119,6 +120,13 @@ function call(withSound = true) {
   return {
     ...{ picture, room, sound, view },
     open: () => act(() => share.controls.shareWindow.open()),
+    /** The press on the share button of the dock. */
+    start: async () => {
+      await act(async () =>
+        share.dock.runMediaAction(room.toggleScreenShare, 'screen', false)
+      );
+      await act(async () => share.dock.onShareStart());
+    },
     set: (shares: boolean, left?: boolean) =>
       act(async () => view.rerender(show(shares, left))),
   };
@@ -139,6 +147,15 @@ it('changes the sound and the picture while sharing', () => {
   expect(optimize.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(optimize);
   expect(picture.contentHint).toBe('detail');
+});
+
+it('shows that the sound of a new choice is still muted, and turns it on', () => {
+  const { sound, view } = call(true, false);
+  fireEvent.click(view.getByRole('button', { name: words.share_sound_on }));
+  expect(sound.enabled).toBe(true);
+  expect(
+    view.getByRole('button', { name: words.share_sound_off })
+  ).toBeTruthy();
 });
 
 it('offers a new choice where the share has no sound', async () => {
@@ -177,6 +194,52 @@ it('closes the floating window with the share and with the call', async () => {
   await open();
   await set(true, true);
   expect(opened.close).toHaveBeenCalled();
+});
+
+/** An action that waits until the returned function is called. */
+function waiting(action: ReturnType<typeof vi.fn<() => Promise<void>>>) {
+  let done!: () => void;
+  action.mockReturnValueOnce(
+    new Promise((resolve) => {
+      done = resolve;
+    })
+  );
+  return () => act(async () => done());
+}
+
+it('closes the floating window while a stop still waits for the server', async () => {
+  const { open, room, set, view } = call();
+  await open();
+  const answer = waiting(room.toggleScreenShare);
+  await act(async () =>
+    fireEvent.click(view.getByRole('button', { name: words.stop_sharing }))
+  );
+  await set(false);
+  expect(opened.close).toHaveBeenCalled();
+  await answer();
+});
+
+it('keeps the floating window while the first picker is open', async () => {
+  const { room, set, start } = call();
+  await set(false);
+  const close = waiting(room.toggleScreenShare);
+  await start();
+  expect(inWindow().getByText(words.share_choosing)).toBeTruthy();
+  expect(opened.close).not.toHaveBeenCalled();
+  await close();
+  expect(opened.close).toHaveBeenCalled();
+});
+
+it('closes the floating window with a share that ends while it is being sent', async () => {
+  const { room, set, start } = call();
+  await set(false);
+  const answer = waiting(room.toggleScreenShare);
+  await start();
+  await set(true);
+  expect(opened.close).not.toHaveBeenCalled();
+  await set(false);
+  expect(opened.close).toHaveBeenCalled();
+  await answer();
 });
 
 it('leaves no window behind when the picker was closed first', async () => {
