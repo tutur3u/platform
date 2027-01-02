@@ -5,6 +5,9 @@
 // Shows that macOS marks the download, that the installed app has the mark
 // nowhere, and that it opens by itself. A mark that nobody saw before the
 // install says nothing about its removal, so that is NOT TESTED.
+// The app offers its website for any version that is more than a day old, and
+// installs nothing while that notice is open. It also shows it after a fault of
+// the updater, so the notice of a younger version ends this red.
 import { spawn } from 'node:child_process';
 import {
   appendFileSync,
@@ -44,6 +47,11 @@ const MARK = 'com.apple.quarantine';
 const CACHE = join(homedir(), 'Library/Caches', `${PUBLIC.id}.ShipIt`);
 const OFFER = '^An update is ready$';
 const QUESTION = '^Before you use this new version$';
+const LATE = [
+  'A new version is ready',
+  'Tuturuuu couldn’t install it by itself\\. Download it from our website and replace this app with it\\. Your data stays\\.',
+];
+const DAY = 24 * 60 * 60_000;
 const PUT_THERE = '^Put There and Restart$';
 
 const { UPDATE_FROM, UPDATE_TO, UPDATE_FEED, RUNNER_TEMP } = process.env;
@@ -167,6 +175,27 @@ function lookBefore() {
   need(marked > 0 && program, 'Nothing inside had a mark', NOT_TESTED);
 }
 
+/** A person presses Later here. No other notice is closed. */
+async function closeLate(started, published) {
+  const hours = ((Date.now() - published) / 3_600_000).toFixed(1);
+  console.log(`BEFORE the list names ${to.version} since ${hours} hours`);
+  if (!LATE.every((words) => started.shows(words, 5)))
+    return console.log('SEEN no notice that offers the website');
+  console.log(`SEEN notice: ${LATE.join(' | ').replaceAll('\\', '')}`);
+  picture('notice');
+  need(UPDATE_FEED === 'website', 'The updater reports a fault');
+  need(Date.now() - published >= DAY, 'The updater reports a fault');
+  const isGone = () => {
+    if (!started.shows(LATE[1], 0)) return true;
+    started.hands('press', '^Later$');
+    return false;
+  };
+  need(await until(20, isGone), 'The notice does not go away', NOT_TESTED);
+  // The app hears of the answer a moment after the notice has gone.
+  await sleep(2000);
+  picture('notice-closed');
+}
+
 /** The new version comes by itself. Any question of macOS ends this red. */
 async function opensItself(old) {
   const pid = await until(300, () => {
@@ -188,6 +217,7 @@ async function update() {
   console.log(`APP ${nameOf(from)}`);
   console.log(`BECOMES ${nameOf(to)}, offered by ${UPDATE_FEED}`);
   let started;
+  let published;
   await step(`install public ${from.version}`, () => {
     assertFresh(TARGET);
     newKeychain();
@@ -199,6 +229,8 @@ async function update() {
     const folder = folderOf(to.version);
     const list = JSON.parse(readFileSync(join(folder, 'releases.json')));
     need(list.currentRelease === to.version, 'Another release', NOT_TESTED);
+    published = Date.parse(list.releases[0].updateTo.pub_date);
+    need(Number.isFinite(published), 'The list has no time', NOT_TESTED);
     const hosts = readFileSync('/etc/hosts', 'utf8');
     need(!hosts.includes('tuturuuu.com'), 'Another address', NOT_TESTED);
     if (UPDATE_FEED === 'this-mac')
@@ -224,6 +256,9 @@ async function update() {
     need(versionNow() === from.version, 'Installed too early', NOT_TESTED);
   });
   await step('before the install, the download has the mark', lookBefore);
+  await step('the notice of a version that is not new', () =>
+    closeLate(started, published)
+  );
   await step('the new version is installed and opens by itself', async () => {
     const old = started.pid;
     if (isFirst && started.shows(OFFER, 1))
