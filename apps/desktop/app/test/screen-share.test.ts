@@ -289,6 +289,7 @@ test('a shared screen is hidden as the panel shows, and comes back', async (t) =
   const { choose, contents, inPanel, page, press, share, window } = all;
   const small = window();
   choose(null);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   press('change');
   await tick();
   const panel = window();
@@ -307,7 +308,6 @@ test('a shared screen is hidden as the panel shows, and comes back', async (t) =
   await tick();
   assert.equal(panel?.hidden, false);
   assert.equal(page.last.has('share:show'), false);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
   await inPanel();
   await tick();
   assert.equal(window(), small);

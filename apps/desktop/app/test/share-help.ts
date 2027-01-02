@@ -18,6 +18,15 @@ macOS.windows = async () =>
   ]);
 
 export const ROOM = at('/meet/r/abc');
+/**
+ * A timer that nobody ends keeps this process alive, and then the whole run
+ * waits for it. This one holds up nothing by itself.
+ */
+setTimeout(() => {
+  console.error('Still open:', process.getActiveResourcesInfo());
+  process.exit(1);
+}, 60_000).unref();
+
 type Streams = Electron.Streams | null;
 /** Lets the app go on, also while the clock of the test stands still. */
 export const tick = async () => {
@@ -139,7 +148,10 @@ export async function meet(t: test.TestContext, url = ROOM) {
   };
 }
 
-/** A share that is on, with the toolbar as the person's hand. */
+/**
+ * A share that is on, with the toolbar as the person's hand. A test that stops
+ * the clock does so in `before`: no later clock can end a timer of this one.
+ */
 export async function sharing(
   t: test.TestContext,
   choice: object = {},
@@ -148,8 +160,8 @@ export async function sharing(
   const all = await meet(t);
   const { contents, newWay, page, share, start, toolbar } = all;
   all.choose({ id: 'window:7:0', ...choice });
-  await newWay();
   before();
+  await newWay();
   const words = start();
   const press = (act: string) =>
     toolbar()?.webContents.ipc.emit('share-toolbar:press', {}, act);
