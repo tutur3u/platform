@@ -28,6 +28,10 @@ App Lock can wait up to 24 hours, or any time you type. It still locks at once w
 
 “Show thinking and tool details” stays as you set it after a restart, an update or a change of account.
 
+## Going back to 1.1.1
+
+If you go back to 1.1.1 and your planner has ever had subtasks, you get back the planner as it was before your first subtask. You have to make later planner changes again, or install 1.1.2 again, which still has them. The steps are on the download page.
+
 ## Trước khi cập nhật lên Tuturuuu 1.1.2 cho Mac
 
 Bạn có thể trò chuyện, quản lý dự án, thêm tệp và thêm, sửa hoặc xóa bản ghi, ghi nhớ. Bạn chưa thể nhập thư viện, khôi phục thư viện từ bản sao lưu, tạo hoặc thay đổi bộ dữ liệu, thay đổi hồ sơ hay chạy Autopilot trong nền. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.
@@ -57,3 +61,7 @@ Khóa ứng dụng có thể chờ tối đa 24 giờ, hoặc bất kỳ khoản
 ## Những gì đã sửa
 
 “Hiện chi tiết suy nghĩ và công cụ” giữ nguyên như bạn đã chọn sau khi khởi động lại, cập nhật hoặc đổi tài khoản.
+
+## Quay lại bản 1.1.1
+
+Nếu bạn quay lại bản 1.1.1 và sổ kế hoạch của bạn từng có việc con, bạn sẽ nhận lại sổ như trước khi tạo việc con đầu tiên. Bạn phải thực hiện lại các thay đổi về sau trong sổ, hoặc cài lại bản 1.1.2, nơi vẫn còn giữ chúng. Các bước có trên trang tải Tuturuuu.
