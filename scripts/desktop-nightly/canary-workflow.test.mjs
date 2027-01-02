@@ -587,6 +587,7 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
 test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
   for (const job of [admit, sign, approval]) {
     assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
+    assert.ok(job.includes('CANARY_FIXED_SOURCE: ${{ inputs.canary_source }}'));
     assert.ok(
       job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
     );

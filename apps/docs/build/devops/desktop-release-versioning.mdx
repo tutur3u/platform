@@ -695,6 +695,33 @@ never set `CANARY_FEED_BOOTSTRAP` for this: that would lose the memory. The feed
 may have no second branch and no tag, because every release refuses then. A withdrawal
 still works.
 
+### Build a Canary from a chosen commit
+
+A manual Canary builds main's newest commit, which has to be green at that moment. Main
+doesn't have to stand still for it: `canary_source` names an older commit instead.
+
+```bash
+main=$(gh api repos/tutur3u/platform/commits/main --jq .sha)
+gh workflow run desktop-nightly-release.yaml -R tutur3u/platform --ref main \
+  -f canary=true -f expected_sha="$main" -f canary_source=<full SHA of the chosen commit>
+```
+
+`expected_sha` stays main's newest commit, because the workflow file comes from there. If
+main moves between the two lines, the run ends at its first step. Start it again.
+
+The chosen commit has to
+
+- be one of the last 100 that main itself has stood at, not one from a merged branch,
+- have its own green checks,
+- hold the same release inputs as the newest commit (`ci-green.mjs`). After a change to
+  one of them, choose a commit that contains it,
+- pass the security register as for the clock, because main may have a repair that this
+  commit lacks.
+
+Signing and approval check this again. What main receives after the start doesn't matter.
+All rules for an offer stay: it has to be newer than the last one and, after a withdrawal,
+contain the repair.
+
 ### Private Canary clock
 
 The GitHub cron checks at :13 and :43. It runs admission only with

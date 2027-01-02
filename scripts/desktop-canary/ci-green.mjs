@@ -122,6 +122,25 @@ async function releaseInputs(read, commit, trees) {
   );
 }
 
+/**
+ * A commit that a person has named. It has to be one that main itself has stood
+ * at, not one from a merged branch, and its own checks have to be green. What
+ * main has received since doesn't matter.
+ */
+export async function fixedSource(read, source, tip) {
+  assert.match(source, sha);
+  assert.match(tip, sha);
+  const commits = await read('commits?sha=' + tip + '&per_page=100');
+  assert.equal(commits[0].sha, tip);
+  const parents = new Map(
+    commits.map((commit) => [commit.sha, commit.parents[0]?.sha])
+  );
+  let commit = tip;
+  while (commit && commit !== source) commit = parents.get(commit);
+  assert.equal(commit, source, 'Not among the last commits of main itself');
+  return greenSource(read, source, true);
+}
+
 // The workflow file comes from the tip, everything it runs from the source.
 // Both must hold the same release inputs. Otherwise the tip needs checks of
 // its own. Identities are compared, because a list of changes is cut off at

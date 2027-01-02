@@ -11,6 +11,7 @@ import {
 import { admit, checkMain } from './ci-main.mjs';
 import {
   checks,
+  fixedSource,
   greenSource,
   execution,
   sameReleaseInputs,
@@ -56,6 +57,7 @@ test('clock pins the newest verified first parent and checks publication history
     markers = [marker],
     current = tip,
     registerConclusion = 'success',
+    exact = false,
   } = {}) => {
     const checksAtTip = fixture((run) => {
       if ((pending && run.id === 1) || (noGreen && run.head_sha === base))
@@ -64,7 +66,7 @@ test('clock pins the newest verified first parent and checks publication history
     return async (path) => {
       const register = registerFixture(
         path,
-        pending ? base : tip,
+        pending || exact ? base : tip,
         Date.now(),
         registerConclusion
       );
@@ -119,7 +121,7 @@ test('clock pins the newest verified first parent and checks publication history
         };
       }
       if (path.startsWith('actions/workflows/'))
-        assert.ok(!path.includes('&head_sha='));
+        assert.equal(path.includes('&head_sha='), exact);
       return checksAtTip(path);
     };
   };
@@ -189,6 +191,38 @@ test('clock pins the newest verified first parent and checks publication history
     admit({ ...env, CANARY_CLOCK: 'false' }, assert.fail),
     /configured clock/
   );
+  const manual = {
+    ...env,
+    CANARY_CLOCK: 'false',
+    CANARY_CLOCK_ENABLED: 'false',
+    CANARY_FIXED_SOURCE: base,
+  };
+  // A chosen commit, also when the newest one is green.
+  for (const state of [{}, { pending: true }, { current: side }])
+    assert.deepEqual(await admit(manual, history({ ...state, exact: true })), {
+      source: base,
+      build: true,
+      decision: 'selected',
+    });
+  assert.deepEqual(
+    await admit(manual, history({ registerConclusion: 'failure' })),
+    { build: false, decision: 'security-hold' }
+  );
+  await assert.rejects(
+    admit(manual, history({ noGreen: true, exact: true })),
+    /No verified main/u
+  );
+  for (const change of [
+    { CANARY_CLOCK: 'true', CANARY_CLOCK_ENABLED: 'true' },
+    { GITHUB_EVENT_NAME: 'schedule', CANARY_SCHEDULE_ENABLED: 'true' },
+    { CANARY_OWNER_RECEIVER: 'false', CANARY_OWNER_ENABLED: 'false' },
+    { CANARY_FIXED_SOURCE: base.slice(1) },
+    { CANARY_FIXED_SOURCE: 'main' },
+  ])
+    await assert.rejects(
+      admit({ ...manual, ...change }, assert.fail),
+      /full source commit/u
+    );
   const selected = await admit(env, history({ pending: true, current: side }));
   assert.equal(selected.source, base);
   for (const [index, job] of [
@@ -236,6 +270,21 @@ test('select the newest complete main push, ignoring green side branches', async
     assert.equal(await greenSource(read, tip), base);
     await assert.rejects(greenSource(read, tip, true));
   }
+});
+test('a chosen commit has to be one that main itself stood at, with green checks', async () => {
+  const pending = fixture((run) => {
+    if (run.head_sha === tip) run.status = 'in_progress';
+  });
+  assert.equal(await fixedSource(pending, base, tip), base);
+  assert.equal(await fixedSource(fixture(), tip, tip), tip);
+  await assert.rejects(fixedSource(pending, tip, tip), /No verified main/u);
+  // Its checks are green too, but it came from a merged branch.
+  await assert.rejects(fixedSource(fixture(), side, tip), /main itself/u);
+  await assert.rejects(fixedSource(fixture(), 'd'.repeat(40), tip), /itself/u);
+  const red = fixture((run) => {
+    if (run.head_sha === base) run.conclusion = 'failure';
+  });
+  await assert.rejects(fixedSource(red, base, tip), /No verified main/u);
 });
 test('a missing, skipped, stale or foreign job cannot qualify', async () => {
   for (const change of [
