@@ -160,7 +160,6 @@ test('a row holds the title and its end, and nothing else of the chat', () => {
 test('a title of which nothing may be shown is called a new chat', () => {
   const row = side([chat('a', { title: '\u202e\u200e' })]).groups[0]?.rows[0];
   expect(row?.text).toBe('New chat');
-  expect(row?.letters).toBeUndefined();
   expect(row?.icon).toBe('conversation');
 });
 

@@ -24,19 +24,19 @@ test('a long title is cut and never in the middle of a character', () => {
   expect(text.length).toBeLessThanOrEqual(SIDE_LIMITS.text);
   expect(NOT_IN_SIDE_TEXT.test(text)).toBe(false);
 });
-test('two letters stay two, also with accents typed apart', () => {
-  expect(rowOf({ letters: 'Ễn'.normalize('NFD') })?.letters).toBe('Ễn');
-  expect(rowOf({ letters: 'ABC' })?.letters).toBe('AB');
+test('two initials stay two, also with accents typed apart', () => {
+  expect(rowOf({ initials: 'Ễn'.normalize('NFD') })?.initials).toBe('Ễn');
+  expect(rowOf({ initials: 'ABC' })?.initials).toBe('AB');
 });
 test('a text of which nothing is left is never sent empty', () => {
   const row = rowOf({
     text: '\u202e\n',
     line: '\u200e',
-    letters: '\n',
+    initials: '\n',
     end: { shown: ' ', said: '\u0000' },
   });
   expect(row?.text).toBe('…');
-  expect([row?.line, row?.letters, row?.end?.shown]).toEqual([
+  expect([row?.line, row?.initials, row?.end?.shown]).toEqual([
     undefined,
     undefined,
     undefined,

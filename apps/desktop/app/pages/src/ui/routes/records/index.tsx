@@ -13,9 +13,11 @@ import {
 import { type Panel, useModuleChoice, usePanel } from '../chat/module-panel';
 import { ChangeNotice } from '../../components/change-notice';
 import { useI18n } from '../../i18n';
+import { datasetIcon } from '../../lib/dataset-icons';
 import { type Notices, useNotices } from '../../lib/use-notices';
 import { onChange, onClear } from '../../this-mac';
 import type { Collection } from '../../types';
+import type { Icon } from '../../../../../src/page/icons';
 import {
   bringBack,
   type Catalogue,
@@ -152,7 +154,7 @@ function Records({
     const rows = catalogue.collections.map((item) => ({
       id: 'kind-' + item.id,
       text: collectionName(item),
-      letters: Array.from(collectionName(item))[0],
+      icon: datasetIcon(item).name as Icon,
     }));
     return {
       part: 'records',
@@ -173,7 +175,7 @@ function Records({
             {
               id: 'records-all',
               text: t('graph.allCollections'),
-              letters: '∞',
+              icon: 'Layers' as const,
             },
             ...rows,
           ],

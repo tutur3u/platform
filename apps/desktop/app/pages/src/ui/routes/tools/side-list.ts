@@ -15,8 +15,8 @@ export function toolsList(
       {
         id: 'tools',
         rows: [
-          { id: 'qr', text: t('tools.qr'), letters: 'QR' },
-          { id: 'random', text: t('tools.random'), letters: '1?' },
+          { id: 'qr', text: t('tools.qr'), icon: 'QrCode' },
+          { id: 'random', text: t('tools.random'), icon: 'Dices' },
         ],
       },
     ],

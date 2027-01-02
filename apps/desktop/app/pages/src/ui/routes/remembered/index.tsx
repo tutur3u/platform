@@ -121,18 +121,18 @@ function OpenMemory({ notices }: { notices: Notices<Back> }) {
   const panel = useMemo<Panel | undefined>(() => {
     if (gone) return;
     const rows = [
-      { id: 'all', text: t('settings.tab.memory'), letters: '∞' },
-      { id: 'saved', text: t('memory.saved'), letters: 'S' },
+      { id: 'all', text: t('settings.tab.memory'), icon: 'memory' as const },
+      { id: 'saved', text: t('memory.saved'), icon: 'Bookmark' as const },
       ...(isLearning
         ? [
             {
               id: 'waiting',
               text: t('memory.waiting'),
-              letters: '?',
+              icon: 'Clock' as const,
             },
           ]
         : []),
-      { id: 'usage', text: t('memory.chats'), letters: 'C' },
+      { id: 'usage', text: t('memory.chats'), icon: 'conversation' as const },
     ];
     return {
       part: 'memory',

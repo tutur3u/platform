@@ -43,7 +43,7 @@ export function cmsList(
               return {
                 id,
                 text: title.trim() || t('cms.untitled'),
-                letters: Array.from(title.trim() || t('cms.untitled'))[0],
+                icon: chosen ? 'FileText' : 'folder',
                 line,
                 end: chosen ? undefined : { shown: count, said: count },
               };

@@ -1,5 +1,8 @@
+import { NAMED_ICONS } from './named-icons.ts';
+
 /** Shapes from Lucide 1.61.0 (ISC licence), the icon set of the web apps. */
 export const ICONS = {
+  ...NAMED_ICONS,
   conversation:
     '<path d="M21 11.5a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.4-5a9 9 0 1 1 16.6-4.5Z"/>',
   records:

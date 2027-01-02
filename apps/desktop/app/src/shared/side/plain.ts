@@ -41,9 +41,9 @@ const plainRow = (row: SideRow, most: number): SideRow => ({
   ...row,
   text: given(row.text, most),
   line: maybe(row.line, most),
-  letters:
-    Array.from(plain(row.letters).normalize('NFC'))
-      .slice(0, SIDE_LIMITS.letters)
+  initials:
+    Array.from(plain(row.initials).normalize('NFC'))
+      .slice(0, SIDE_LIMITS.initials)
       .join('') || undefined,
   end: row.end && plainEnd(row.end, most),
 });
