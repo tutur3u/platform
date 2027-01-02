@@ -423,3 +423,19 @@ test('the next build is the newest Canary that is ready, with a free number', as
   ])
     assert.match((await next(change)).wait ?? '', new RegExp(reason, 'u'));
 });
+
+test('every job that proves the rule may read what Canary offered', () => {
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/desktop-preview-release.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  for (const id of ['admit', 'sign', 'verify'])
+    assert.match(
+      workflow.split(`\n  ${id}:\n`)[1].split(/\n {2}[\w-]+:\n/u)[0],
+      /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}deployments: read\n/u,
+      id
+    );
+});

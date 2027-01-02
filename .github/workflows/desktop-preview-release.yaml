@@ -41,6 +41,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     steps:
       - name: Only the first try by hand on protected main
         env:
@@ -167,6 +168,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     outputs:
       zip_sha256: ${{ steps.seal.outputs.zip_sha256 }}
       dmg_sha256: ${{ steps.seal.outputs.dmg_sha256 }}
@@ -250,6 +252,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      deployments: read
     steps:
       - name: Read the tools from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
