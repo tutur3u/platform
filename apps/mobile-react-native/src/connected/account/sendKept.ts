@@ -35,6 +35,7 @@ export async function sendKept(
       keptAdds.workspacesOf(userId),
       keptEntries.workspacesOf(userId),
     ]);
+    if (run.signal.aborted) return null;
     if (adds.length + entries.length > 0) {
       onSending();
       const access = workspaceAccess(server, {
@@ -48,7 +49,6 @@ export async function sendKept(
         ...adds.map((id) => sendAdd(access, id)),
       ]);
       const stopped = new Promise<void>((resolve) => {
-        if (run.signal.aborted) resolve();
         run.signal.addEventListener('abort', () => resolve());
       });
       await Promise.race([sent, stopped]);

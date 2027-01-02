@@ -75,6 +75,20 @@ test('a server that does not answer is not waited for without end', async () => 
   }
 });
 
+test('a cancel while the phone is read sends nothing', async () => {
+  const { server, access } = await withEntry();
+  const fetch = jest.fn(access.fetch);
+  const sending = jest.fn();
+  const cancel = new AbortController();
+  const left = sendKept({ ...access, fetch }, ME, cancel.signal, sending);
+  cancel.abort();
+  expect(await left).toBeNull();
+  expect(sending).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(server.entries).toEqual([]);
+  expect(await access.keptEntries.for(ME, WS).read()).toHaveLength(1);
+});
+
 test('a running timer cannot be sent, and is named', async () => {
   const access = new HabitsServer().access();
   await access.keptEntries

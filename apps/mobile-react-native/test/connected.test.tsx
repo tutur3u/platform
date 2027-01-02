@@ -305,6 +305,42 @@ describe('signed in', () => {
     expect(await keptEntries.unsaved(userId)).toEqual(['habitsEntriesKept']);
   });
 
+  test('a cancel while the phone is read keeps the question closed', async () => {
+    const entry = new FakeEntry();
+    const keptEntries = new KeptEntries(entry);
+    const auth = signedIn();
+    const userId = auth.currentUser?.id ?? '';
+    await keptEntries.for(userId, 'team').add({
+      key: 'id-1',
+      habitId: 'habit-1',
+      content: {
+        entryDate: '2027-01-04',
+        values: { value: 1 },
+        note: null,
+        tags: [],
+      },
+      loggedAt: '2027-01-04T02:00:00.000Z',
+    });
+    const backend = twoWorkspaces();
+    const fetch = jest.spyOn(backend, 'fetch');
+    await renderApp({ auth, backend, keptEntries });
+    await screen.findByText('Task t-mine');
+    await press('openAccount');
+    fetch.mockClear();
+    const value = entry.value;
+    let answer = (_: string | null) => {};
+    const read = jest
+      .spyOn(entry, 'get')
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await press('signOutItem');
+    expect(read).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByText('Cancel'));
+    await act(async () => answer(value));
+    expect(screen.queryByText('Sign out?')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await keptEntries.unsaved(userId)).toEqual(['habitsEntriesKept']);
+  });
+
   test.each([
     ['confirmsSignOut', /server could not be reached/],
     ['forgetsSession', /could not delete the saved sign-in/],

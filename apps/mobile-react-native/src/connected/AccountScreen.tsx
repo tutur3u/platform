@@ -63,7 +63,11 @@ export function AccountScreen({
     sending.current = run;
     setLost([]);
     setStep('reading');
-    void sendUnsaved(run.signal, () => setStep('sending')).then((left) => {
+    // A cancelled run must not open the question again.
+    const onSending = () => {
+      if (!run.signal.aborted) setStep('sending');
+    };
+    void sendUnsaved(run.signal, onSending).then((left) => {
       if (run.signal.aborted) return;
       setLost(left);
       setStep('ready');
