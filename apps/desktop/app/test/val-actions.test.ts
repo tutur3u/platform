@@ -12,8 +12,12 @@ import {
   type ValService,
 } from '../src/main/val/actions.ts';
 import { startVal } from '../src/main/val/start.ts';
+import type { SavedKey } from '../src/shared/ai-models.ts';
 import type { Turn } from '../src/shared/val/conversation.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
+
+const KEY_1: SavedKey = { id: 'default', label: 'Key 1', state: 'saved' };
+const ONE = { active: 'default', keys: [KEY_1] };
 
 function fixture(t: test.TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'val-actions-'));
@@ -27,6 +31,8 @@ function fixture(t: test.TestContext) {
     sent: 0,
     generation: 1,
     current: true,
+    active: 'default' as string | null,
+    keys: [KEY_1] as SavedKey[],
   };
   const session = {
     keys: 'all' as const,
@@ -40,6 +46,12 @@ function fixture(t: test.TestContext) {
     session: () => session,
     hasKey: () => state.saved,
     removeKey: async () => {
+      state.removed++;
+      if (state.keep) return false;
+      state.saved = false;
+      return true;
+    },
+    removeOne: async () => {
       state.removed++;
       if (state.keep) return false;
       state.saved = false;
@@ -61,6 +73,21 @@ function fixture(t: test.TestContext) {
       if (!current()) return 'cancelled';
       state.saved = true;
       return 'saved';
+    },
+    keys: () => ({
+      active: state.saved ? state.active : null,
+      keys: state.saved ? state.keys : [],
+    }),
+    use: (_, key) => {
+      state.active = key;
+      state.generation += 1;
+      return true;
+    },
+    rename: (_, key, label) => {
+      state.keys = state.keys.map((one) =>
+        one.id === key ? { ...one, label } : one
+      );
+      return true;
     },
     async confirm(action) {
       asked.push(action);
@@ -138,7 +165,7 @@ function fixture(t: test.TestContext) {
     const round = gate.context()!.round;
     assert.deepEqual(await call('val.enroll', { round }), {
       ok: true,
-      value: { kind: 'done', connected: true },
+      value: { kind: 'done', answer: 'accepted', connected: true },
     });
     assert.deepEqual(await call('val.list', { round }), {
       ok: true,
@@ -171,6 +198,8 @@ test('Settings and Chat each have only their own controls', () => {
     'val.remove',
     'val.enroll',
     'val.keyState',
+    'val.use',
+    'val.rename',
   ]) {
     assert.ok(mayAsk('settings', 'settings', name, {}));
     assert.equal(mayAsk('apps', 'chat', name, {}), false);
@@ -392,27 +421,30 @@ test('consent can recover during confirmation without a misleading removal resul
 test('a new key takes the place of a saved one, and a no from Val keeps it', async (t) => {
   const { call, enable, gate, service, state } = fixture(t);
   const round = await enable();
-  const asked: (boolean | undefined)[] = [];
-  service.enroll = async (_session, _current, _signal, replace) => {
-    asked.push(replace);
+  const asked: (string | undefined)[] = [];
+  service.enroll = async (_session, _current, _signal, how) => {
+    asked.push(how?.replace);
     state.generation += 1;
     return 'saved';
   };
-  // Without the word there is one key already, and any other word is refused.
-  assert.equal((await call('val.enroll', { round })).ok, false);
+  // Only a key that is there can be replaced, and any other word is refused.
+  assert.equal(
+    (await call('val.enroll', { round, replace: '0123abcd' })).ok,
+    false
+  );
   assert.equal((await call('val.enroll', { round, replace: 1 })).ok, false);
   assert.equal((await call('val.enroll', { round, key: 'x' })).ok, false);
   assert.deepEqual(asked, []);
   service.exchange = async () => ({ kind: 'refused', code: 'access' });
-  assert.deepEqual(await call('val.enroll', { round, replace: true }), {
+  assert.deepEqual(await call('val.enroll', { round, replace: 'default' }), {
     ok: true,
-    value: { kind: 'done', connected: false },
+    value: { kind: 'done', answer: 'refused', connected: false },
   });
-  assert.deepEqual(asked, [true]);
+  assert.deepEqual(asked, ['default']);
   assert.ok(gate.context()?.saved);
   assert.deepEqual(await call('val.keyState'), {
     ok: true,
-    value: { on: true, saved: true, connected: false, round },
+    value: { on: true, saved: true, connected: false, round, ...ONE },
   });
 });
 
@@ -463,7 +495,10 @@ test('unconfirmed enrollment cannot be repeated without fresh authenticated abse
   assert.equal(writes, 1);
   assert.deepEqual(await call('val.keyState'), {
     ok: true,
-    value: { on: true, saved: true, connected: false, round },
+    value: {
+      ...{ on: true, saved: true, connected: false, round },
+      ...{ active: null, keys: [] },
+    },
   });
   status = 'absent';
   service.enroll = async () => {

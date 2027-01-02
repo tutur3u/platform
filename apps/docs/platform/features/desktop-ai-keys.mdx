@@ -1,0 +1,36 @@
+---
+title: "Desktop AI Keys"
+description: "How the desktop app saves, checks and chooses the keys of AI services."
+updatedAt: 2027-01-02
+audience: users
+---
+
+**Settings → API Keys** has one list for each AI service, and every list works
+the same way. An app that can't save keys yet shows the list without its
+buttons. RMIT Val is there only in the apps that offer it.
+
+## Several keys
+
+- A service can have several keys, each with a name. One of them is in use.
+- Only a person changes which key is used. The app never switches by itself,
+  also not when the key in use is deleted.
+- The same key isn't saved twice for one service.
+- RMIT Val keys belong to the account that is signed in. The key from before
+  there were several is **Key 1**.
+
+## What the page says
+
+- **Key saved** means only that. It says nothing about whether the service takes
+  the key.
+- **Check key** asks the service of that key for its list of models, which costs
+  nothing. It says what came of it: accepted, not accepted, no credit, too many
+  requests, no connection, or that the answer isn't clear.
+- For most services this is the only way a key is checked. RMIT Val is also
+  asked once after a key was added, as the window for the key says.
+- A saved key is shown as saved even if a later step fails. That step gets a
+  sentence of its own.
+- No page, message or log shows a key, a part of one, or the words of a service.
+
+Tests: `ai-models-check.test.ts`, `val-keyring.test.ts` and `val-several.test.ts`
+in `apps/desktop/app/test`, `ai-models-key-left.test.tsx` in
+`apps/desktop/app/pages/test`, and `key-check.test.ts` in `apps/lumen/app/test`.

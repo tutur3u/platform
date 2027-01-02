@@ -70,7 +70,10 @@ function makeHarness(
     confirm: async () => true,
     permitted: () => personal.api.permitted(),
     generation: () => personal.api.generation(),
-    readKeyStatus: (s, sig) => personal.api.readKeyStatus(s, sig),
+    readKeyStatus: personal.api.readKeyStatus,
+    keys: personal.api.keys,
+    use: personal.api.use,
+    rename: personal.api.rename,
     enroll: enrollment(() => ({}) as never, personal.api),
     verify: personal.api.verify,
     exchange: personal.api.exchange,
@@ -163,7 +166,7 @@ test('signed-out profile works end to end and persists across restart', async (t
   const r2 = await first.currentRound();
   assert.deepEqual(await first.call('val.enroll', { round: r2 }), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.ok(existsSync(first.localConsent));
   assert.ok(existsSync(first.localKey));
@@ -234,7 +237,7 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   const localRound1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: localRound1 }), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
 
   // Sign in to Account A: must start off with no key; stale signed-out round refused.
@@ -259,7 +262,7 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   const roundA1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: roundA1 }), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.deepEqual(await h.call('val.list', { round: roundA1 }), {
     ok: true,
@@ -381,7 +384,7 @@ test('a session that ends while it is being followed never mixes two profiles', 
   h.setKey('a');
   assert.deepEqual(
     await h.call('val.enroll', { round: await h.currentRound() }),
-    { ok: true, value: { kind: 'done', connected: true } }
+    { ok: true, value: { kind: 'done', answer: 'accepted', connected: true } }
   );
   assert.deepEqual(seenAuth.splice(0), [`Bearer ${accountASecret}`]);
   h.val.follow(h.personal.follow(null, Number.NaN));
@@ -469,7 +472,10 @@ test('a restart keeps all four files apart, also when the key files were exchang
   const seenAuth: string[] = [];
   mockValHttps(t, randomUUID(), seenAuth);
   const done = { ok: true, value: { kind: 'done' } };
-  const connected = { ok: true, value: { kind: 'done', connected: true } };
+  const connected = {
+    ok: true,
+    value: { kind: 'done', answer: 'accepted', connected: true },
+  };
   const until = Date.now() + 60_000;
   const start = (person: string | null | undefined, end: number) => {
     const h = makeHarness(t, root, { keys });
@@ -629,7 +635,7 @@ test('profile switch cancels an in-flight request and never delivers its reply t
   const r1 = await h.currentRound();
   assert.deepEqual(await h.call('val.enroll', { round: r1 }), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.deepEqual(await h.call('val.list', { round: r1 }), {
     ok: true,

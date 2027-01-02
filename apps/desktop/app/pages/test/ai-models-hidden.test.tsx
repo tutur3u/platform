@@ -7,6 +7,10 @@ import { ModelControls } from '../src/ui/app/settings/models';
 import { I18nProvider } from '../src/ui/i18n';
 
 const asked: string[] = [];
+const VAL = {
+  ...{ on: false, saved: true, round: 1, active: 'default' },
+  keys: [{ id: 'default', label: '', state: 'saved' }],
+};
 let disabled = false;
 let starts = 0;
 const firstStart = Promise.withResolvers<boolean>();
@@ -34,7 +38,7 @@ Object.assign(window, {
           value: ++starts === 1 ? await firstStart.promise : starts === 2,
         };
       if (name === 'val.keyState')
-        return { ok: true, value: { on: false, saved: true, round: 1 } };
+        return { ok: true, value: VAL };
       if (check && name === 'models.local')
         return { ok: true, value: { value: PENDING } };
       if (check && name === 'models.state') return { ok: true, value: check };

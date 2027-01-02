@@ -279,7 +279,8 @@ the whole provider. Removing the key in use leaves the provider with no key in u
 until you choose another; Lumen never switches to a different key by itself. Names
 are unique per provider, and **Default** is kept for the key saved before keys had
 names, which keeps working unchanged. `bun run lumen keys` lists the named keys and
-any removal still waiting. Names live in `~/.lumen/key-slots.json`, which holds
+any removal still waiting. A key that a provider already has is not saved a second
+time under another name. Names live in `~/.lumen/key-slots.json`, which holds
 names only, never a key. If that file is damaged, no AI key is used at all, rather
 than a different one, until you restore or remove it.
 

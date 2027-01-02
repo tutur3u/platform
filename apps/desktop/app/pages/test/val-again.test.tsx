@@ -4,22 +4,29 @@ import { Event, parseHTML } from 'linkedom';
 import { ValKey } from '../src/ui/app/settings/val-key';
 import { I18nProvider } from '../src/ui/i18n';
 
-/** Adds a key, gets this answer, and then presses "Try again". */
-async function pressAgain(first: object) {
+/** Adds a key, gets this answer, and then presses the first button again. */
+async function pressAgain(first: object, saves = true) {
   const { window, document } = parseHTML(
     '<!doctype html><html><body><div id="root"></div></body></html>'
   );
   const calls: unknown[][] = [];
+  let said = '';
   let saved = false;
   const tuturuuu = {
     async call(name: string, value?: unknown) {
       if (name === 'val.keyState')
         return {
           ok: true,
-          value: { on: true, saved, connected: false, round: 1 },
+          value: {
+            ...{ on: true, saved, connected: false, round: 1 },
+            ...{
+              active: saved ? 'default' : null,
+              keys: saved ? [{ id: 'default', label: 'Key 1', state: 'saved' }] : [],
+            },
+          },
         };
       calls.push([name, value]);
-      saved = true;
+      saved = saves;
       return { ok: true, value: calls.length === 1 ? first : { kind: 'done' } };
     },
   };
@@ -52,6 +59,7 @@ async function pressAgain(first: object) {
       );
       for (let press = 0; press < 2; press++) {
         await Bun.sleep(200);
+        said = document.querySelector('[role=status]')?.textContent ?? '';
         document
           .querySelector('button')
           ?.dispatchEvent(new Event('click', { bubbles: true }) as never);
@@ -66,19 +74,23 @@ async function pressAgain(first: object) {
     client.clear();
     for (const undo of restore.reverse()) undo();
   }
-  return calls;
+  return { calls, said };
 }
 
-test('after a key that was not saved, "Try again" asks for the key again', async () => {
-  expect(await pressAgain({ kind: 'save-changed' })).toEqual([
-    ['val.enroll', { round: 1 }],
-    ['val.enroll', { round: 1, replace: true }],
+test('after a key that was not saved, the same button asks for it again', async () => {
+  const { calls } = await pressAgain({ kind: 'save-changed' }, false);
+  expect(calls).toEqual([
+    ['val.enroll', { round: 1, label: 'Key 1' }],
+    ['val.enroll', { round: 1, label: 'Key 1' }],
   ]);
 });
 
-test('after a saved key without models, "Try again" asks only for the models', async () => {
-  expect(await pressAgain({ kind: 'done', connected: false })).toEqual([
-    ['val.enroll', { round: 1 }],
-    ['val.list', { round: 1 }],
+test('after a saved key that could not be checked, "Try again" asks about it only', async () => {
+  const first = { kind: 'done', answer: 'no_connection', connected: false };
+  const { calls, said } = await pressAgain(first);
+  expect(said).toStartWith('Key 1 is saved. There is no connection');
+  expect(calls).toEqual([
+    ['val.enroll', { round: 1, label: 'Key 1' }],
+    ['val.list', { round: 1, id: 'default' }],
   ]);
 });

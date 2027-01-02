@@ -77,12 +77,15 @@ export const SETTINGS: readonly string[] = [
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
+  ...['val.use', 'val.rename'],
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
   STAGE_CHECK,
   // A key is typed in a window of the app itself, and no answer holds one.
   ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
   ...['keys.add', 'keys.replace', 'keys.use', 'keys.rename', 'keys.remove'],
+  // Sends a saved key to its own service, and only after a click.
+  'keys.check',
   // Models on this Mac. They name a service and a model, and never a place.
   ...['localModels.state', 'localModels.jobs', 'localModels.load'],
   ...['localModels.unload', 'localModels.download', 'localModels.pause'],

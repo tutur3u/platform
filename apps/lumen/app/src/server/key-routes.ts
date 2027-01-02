@@ -1,5 +1,8 @@
 import { LumenError } from '../errors';
 import { askedKey } from '../generate/asked-key';
+import { GENERATION_LIMITS, withinBound } from '../generate/limits';
+import { canCheck, checkKey } from '../llm/key-check';
+import type { Fetch } from '../net/pinned-fetch';
 import { macViewer, type NativeKeyViewer, viewKey } from '../secrets/key-viewer';
 import { labeledKeys } from '../secrets/labeled-keys';
 import { storageName } from '../secrets/key-slots';
@@ -15,7 +18,7 @@ import type { Route } from './router';
  * Every project that uses a key is told before it is removed, so nothing goes on with a key saved later.
  * When one of them throws, no key is removed. `keys` says whose keys the project uses: its own or the ones for all.
  */
-export function keyRoutes(keys: ProjectKeys, viewer: NativeKeyViewer = macViewer, notice?: SignedNotice, copies?: KeyCopies): Route[] {
+export function keyRoutes(keys: ProjectKeys, viewer: NativeKeyViewer = macViewer, notice?: SignedNotice, copies?: KeyCopies, fetcher?: Fetch): Route[] {
   const provider = (params: Record<string, string | undefined>) => params.provider as string;
   const slot = (params: Record<string, string | undefined>) => params.slot as string;
   /** Before a removal: `takes` says whether it takes `used`, the key in use for provider `name`. Another key changes nothing. */
@@ -129,6 +132,19 @@ export function keyRoutes(keys: ProjectKeys, viewer: NativeKeyViewer = macViewer
       method: 'POST',
       path: '/api/keys/:provider/slots/:slot/view',
       handle: ({ params, body }) => viewKey(keys.of(provider(params)), viewer, provider(params), slot(params), body.language),
+    },
+    {
+      // The person asks whether the provider takes this key. Only this reads it for that and sends it, to that provider
+      // alone. The answer is one fixed word.
+      method: 'POST',
+      path: '/api/keys/:provider/slots/:slot/check',
+      optionalBody: true,
+      handle: async ({ params, signal }) => {
+        const name = provider(params);
+        if (!canCheck(name) || !keys.definitions.some((definition) => definition.name === name)) throw new LumenError('unknown_provider', 404);
+        const { value, still } = await withinBound(keys.one(name, slot(params)), GENERATION_LIMITS.answerMs, signal);
+        return { answer: await checkKey(name, value, { still, signal, fetcher }) };
+      },
     },
     {
       method: 'PUT',

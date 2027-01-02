@@ -42,7 +42,8 @@ const LUMEN = [
 ];
 /** What the service on this Mac keeps itself, such as Ollama. */
 const SERVICE = ['localModels.pause', 'localModels.delete'];
-const KEYCHAIN = ['val.enroll', 'val.remove'];
+/** With the names of the Val keys in a list beside them. */
+const KEYCHAIN = ['val.enroll', 'val.remove', 'val.use', 'val.rename'];
 const ACCOUNT = ['choices.set', 'notices.set'];
 /** These read, open or do something once. Nothing of them has to stay. */
 const NOTHING_TO_KEEP = [
@@ -59,7 +60,7 @@ const NOTHING_TO_KEEP = [
   ...['choices.state', 'choices.load', 'appLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'labs.state', 'labs.team'],
   ...['val.keyState', 'val.verify', 'val.list', 'val.switch', 'val.retry'],
-  ...['models.local', 'models.state'],
+  ...['models.local', 'models.state', 'keys.check'],
   ...['localModels.state', 'localModels.jobs', 'localModels.openService'],
   ...['localModels.start', 'localModels.load', 'localModels.unload'],
   ...['dictation.state', 'dictation.cancel'],

@@ -7,30 +7,36 @@ import type { AiModelsState } from '../../src/shared/ai-models';
 const MENU = '../src/ui/components/single-line-menu';
 const LEFT = 'it isn’t certain that it is deleted';
 const key = { id: 'default', label: 'Key 1', state: 'saved' as const };
-const state = (isReady: boolean): AiModelsState => ({
+const state: AiModelsState = {
   isOff: false,
-  models: isReady
-    ? [{ provider: 'openai', label: 'OpenAI', model: 'm', place: 'cloud' }]
-    : [],
+  models: [],
   ...{ more: [], chat: null, background: false, isPaused: false },
   jobs: { ask: null, suggest: null, connect: null },
   keys: 'keychain',
   providers: [],
-});
+};
 let removed = false;
-let isReady = true;
+let isUsed = true;
+let answer: string = 'accepted';
+/** Replaces the answer to a call. */
+const other = new Map<string, object>();
+const asked: string[] = [];
 const { window, document } = parseHTML(
   '<!doctype html><html><body><div id="root"></div></body></html>'
 );
 Object.assign(window, {
   tuturuuu: {
     onClear: () => () => {},
-    call: async (name: string) => ({
-      ok: true,
-      value: {
-        value: name.startsWith('keys.') ? { removed } : state(isReady),
-      },
-    }),
+    call: async (name: string) => {
+      asked.push(name);
+      const value =
+        name === 'keys.check'
+          ? answer
+          : name.startsWith('keys.')
+            ? { id: '0123abcd', isUsed, removed }
+            : state;
+      return other.get(name) ?? { ok: true, value: { value } };
+    },
   },
 });
 const page = {
@@ -70,13 +76,98 @@ afterAll(() => {
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
+const button = (words: string) => {
+  const found = [
+    ...document.querySelectorAll<HTMLButtonElement>('button'),
+  ].find(
+    (one) =>
+      one.textContent === words || one.getAttribute('aria-label') === words
+  );
+  expect([words, !!found]).toEqual([words, true]);
+  return found;
+};
+const said = () => document.querySelector('[role=status]')?.textContent ?? '';
+const press = async (words: string) => {
+  button(words)?.click();
+  await settle();
+};
+
+test('a saved key shows as saved, whatever this page may ask after it', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const { KeyControls } = await import('../src/ui/app/settings/api-keys');
+  const { en } = await import('../src/ui/app/texts/models');
+  const { I18nProvider } = await import('../src/ui/i18n');
+  const client = new QueryClient();
+  const root = createRoot(document.getElementById('root') as never);
+  const service = { provider: 'openai', label: 'OpenAI', refused: false };
+  const list = (active: string | null, keys: object[]) => ({
+    ok: true,
+    value: {
+      value: { ...state, providers: [{ ...service, active, keys }] },
+    },
+  });
+  const refuses = { ok: false, why: 'failed' };
+  // Only Settings, Models may look for models again.
+  other.set('models.state', refuses);
+  other.set('val.keyState', refuses);
+  other.set('models.local', list('default', [key]));
+  asked.length = 0;
+  try {
+    root.render(
+      <I18nProvider>
+        <QueryClientProvider client={client}>
+          <KeyControls />
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+    await settle();
+    expect(said()).toBe('Key saved');
+
+    // Not even the list can be read again: what the answer said stays.
+    other.set('models.local', refuses);
+    await press('Add a key for OpenAI');
+    expect(said()).toBe('2 keys saved');
+    expect(document.querySelectorAll('[data-saved-key]')).toHaveLength(2);
+    expect(document.body.textContent).toContain('Key 2');
+    expect(document.body.textContent).not.toContain('Nothing was changed');
+
+    // The key is there, and the step after it has words of its own.
+    isUsed = false;
+    await press('Replace key');
+    expect(said()).toBe(en['aiModels.savedNotUsed']);
+    isUsed = true;
+
+    other.set('keys.add', { ok: true, value: { code: 'key_already_saved' } });
+    await press('Add a key for OpenAI');
+    expect(said()).toBe(en['aiModels.key_already_saved']);
+
+    for (const one of ['refused', 'no_credit', 'no_connection'] as const) {
+      answer = one;
+      await press('Check key');
+      expect(said()).toBe(
+        en[`aiModels.answer.${one}`]
+          .replaceAll('{service}', 'OpenAI')
+          .replaceAll('{name}', 'Key 1')
+      );
+    }
+    // Only what may help is offered.
+    await press('Try again');
+    expect(asked).not.toContain('models.state');
+  } finally {
+    answer = 'accepted';
+    other.clear();
+    root.unmount();
+    await settle();
+    client.clear();
+  }
+});
+
 test('a key that may remain is said after replacing and removing, whatever the check says', async () => {
   const { createRoot } = await import('react-dom/client');
   const { ServiceKeys } = await import('../src/ui/app/settings/model-keys');
   const { I18nProvider } = await import('../src/ui/i18n');
   const client = new QueryClient();
   const root = createRoot(document.getElementById('root') as never);
-  const said = () => document.querySelector('[role=status]')?.textContent ?? '';
   const choose = async (words: string) => {
     const item = [
       ...document.querySelectorAll<HTMLButtonElement>('[data-item]'),
@@ -94,7 +185,7 @@ test('a key that may remain is said after replacing and removing, whatever the c
               ...{ provider: 'openai', label: 'OpenAI' },
               ...{ active: 'default', refused: false, keys: [key] },
             }}
-            state={state(true)}
+            state={state}
           />
         </QueryClientProvider>
       </I18nProvider>
@@ -108,15 +199,14 @@ test('a key that may remain is said after replacing and removing, whatever the c
     await choose('Check key');
     expect(said()).toContain(LEFT);
 
-    isReady = false;
-    await choose('Replace key');
-    expect(said()).toContain('no models came back');
+    answer = 'refused';
+    await choose('Check key');
+    expect(said()).toContain('didn’t accept Key 1');
     expect(said()).toContain(LEFT);
 
-    isReady = true;
     removed = true;
     await choose('Replace key');
-    expect(said()).toBe('Connected');
+    expect(said()).toBe('Key saved');
     removed = false;
     await choose('Delete key');
     expect(said()).toContain(LEFT);

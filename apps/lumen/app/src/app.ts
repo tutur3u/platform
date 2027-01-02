@@ -410,7 +410,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     ...coreRoutes({ store, generation, version: VERSION, dataDir: home, features, logger, choices }),
     ...embeddingRoutes(embeddings),
     ...scopeRoutes(store, keys, embeddings),
-    ...keyRoutes(keys, options.keyViewer ?? (options.keychain ? noViewer : macViewer), new SignedNotice(keys.shared, first?.store ?? store), copies),
+    ...keyRoutes(keys, options.keyViewer ?? (options.keychain ? noViewer : macViewer), new SignedNotice(keys.shared, first?.store ?? store), copies, toCloud),
     ...localRoutes(store, options.localFetch, proof),
     ...memoryRoutes(store, studio, guard, options.localFetch),
     ...modelSettingsRoutes(store, studio, jobs, ollama),

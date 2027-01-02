@@ -152,7 +152,7 @@ test('escaped echoes in unused catalogue fields invalidate the list', async (t) 
     }).replace('synthetic', '\\u0073ynthetic')
   );
   f.response.emit('end');
-  assert.deepEqual(await result, { kind: 'failed' });
+  assert.deepEqual(await result, { kind: 'failed', why: 'unclear' });
 });
 
 test('preflight abort sends nothing', async (t) => {
@@ -177,7 +177,7 @@ test('in Offline mode nothing is sent, and what is under way ends', async (t) =>
     assert.equal(f.request.destroy.mock.callCount(), 1);
     assert.equal(f.response.destroy.mock.callCount(), 1);
     f.data(frame('late', 'stop') + done);
-    assert.deepEqual(await result, { kind: ended });
+    assert.equal((await result).kind, ended);
     assert.deepEqual(f.progress, []);
 
     const next = fixture(t);
@@ -208,7 +208,7 @@ test('absolute deadline covers a request stalled before headers', async (t) => {
   const f = fixture(t);
   const result = f.start(list);
   t.mock.timers.tick(30_000);
-  assert.deepEqual(await result, { kind: 'failed' });
+  assert.deepEqual(await result, { kind: 'failed', why: 'no_answer' });
   assert.equal(f.request.destroy.mock.callCount(), 1);
 });
 
@@ -228,6 +228,25 @@ for (const [status, expected] of [
     assert.deepEqual(f.progress, []);
   });
 }
+
+test('a list that does not come says why, and passes on nothing else', async (t) => {
+  const failing = (code: string) => (f: ReturnType<typeof fixture>) =>
+    f.request.emit('error', Object.assign(new Error(token), { code }));
+  const saying = (status: number) => (f: ReturnType<typeof fixture>) =>
+    f.headers(status, 'text/plain');
+  for (const [happens, why] of [
+    [failing('ENOTFOUND'), 'no_connection'],
+    [failing('ENETUNREACH'), 'no_connection'],
+    [failing('ECONNRESET'), 'no_answer'],
+    [saying(503), 'service_down'],
+    [saying(404), 'unclear'],
+  ] as const) {
+    const f = fixture(t);
+    const result = f.start(list);
+    happens(f);
+    assert.deepEqual(await result, { kind: 'failed', why });
+  }
+});
 
 for (const [name, raw] of [
   ['truncated', frame('partial', 'stop')],

@@ -91,10 +91,14 @@ export function accountServices(
     confirm: confirmVal(window),
     permitted: () => keys.permitted(),
     generation: () => keys.generation(),
-    readKeyStatus: (session, signal) => keys.readKeyStatus(session, signal),
+    readKeyStatus: (session, signal, key) =>
+      keys.readKeyStatus(session, signal, key),
+    keys: keys.keys,
+    use: keys.use,
+    rename: keys.rename,
     enroll: enrollment(window, keys),
     keptModels: (session) => keys.keptModels?.(session) ?? null,
-    keepModels: (session, ids) => keys.keepModels?.(session, ids),
+    keepModels: (session, ids, key) => keys.keepModels?.(session, ids, key),
     verify: keys.verify,
     exchange: keys.exchange,
   });

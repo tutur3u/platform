@@ -37,7 +37,10 @@ const { aiModels, aiModelsHost, chatModelIn } =
 
 const KEY = { service: 'OpenAI', works: false };
 const DONE = Promise.resolve();
-const REMOVAL = { service: 'OpenAI', label: 'Shop', isUsed: true };
+const REMOVAL = {
+  ...{ service: 'OpenAI', label: 'Shop', isUsed: true },
+  others: ['', 'Shop'],
+};
 const TYPED = { key: 'fixture!1' };
 const SESSION = {
   origin: 'http://127.0.0.1:1',

@@ -1,6 +1,8 @@
 import {
   type AiModelsState,
+  KEY_ANSWERS,
   KEY_PROVIDERS,
+  type KeyAnswer,
   type KeyProvider,
   OWN_JOBS,
   type OwnJob,
@@ -41,6 +43,7 @@ export const FROM_PAGE = {
   'keys.use': exactly({ provider, id }),
   'keys.rename': exactly({ provider, id, label }),
   'keys.remove': exactly({ provider, id }),
+  'keys.check': exactly({ provider, id }),
 } satisfies Record<string, Check>;
 export type Name = keyof typeof FROM_PAGE;
 export type Given = {
@@ -189,6 +192,13 @@ const meta = only({ background: maybe(yesNo) }) as Check<{
 }>;
 export const isPaused = (answer: unknown): boolean =>
   meta(answer).background === false;
+
+/** One fixed word. A word that is not known here says nothing for sure. */
+const answer = only({ answer: words(40) });
+export const answered = (reply: unknown): KeyAnswer => {
+  const said = answer(reply).answer;
+  return KEY_ANSWERS.find((one) => one === said) ?? 'unclear';
+};
 
 export const added = only({ id }) as Check<{ id: string }>;
 export const removed = only({
