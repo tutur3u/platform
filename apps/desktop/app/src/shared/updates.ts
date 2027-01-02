@@ -66,6 +66,11 @@ export type UpdateNews = {
   when: UpdateWhen | null;
   /** What this app can really do. */
   modes: readonly UpdateWhen[];
+  /**
+   * Copies of the data from before an update that are still here, and the most
+   * room that they take. Only from an updater that keeps some.
+   */
+  copies?: { count: number; bytes: number };
   /** Null where no Mac has to be enrolled. */
   enrollment: 'enrolled' | 'needed' | 'unknown' | null;
 };

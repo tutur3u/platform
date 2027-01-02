@@ -41,6 +41,8 @@ export type Updater = {
    */
   leave(slot: string, offer: Offer): Promise<boolean>;
   changed(): void;
+  /** The copies of the data that are kept, once they have been counted. */
+  copies?(): UpdateNews['copies'];
   now?(): number;
   free?(root: string): Promise<number>;
 };
@@ -191,10 +193,12 @@ export function createUpdates(host: Updater) {
       const ended = is === 'ready' || is === 'available' ? isOver() : false;
       const hasFailed = is === 'failed';
       const end = ended ? offer?.expires : endedAt;
+      const copies = host.copies?.();
       return {
         is: isLeaving ? 'installing' : ended ? 'unoffered' : is,
         progress: is === 'loading' ? progress : null,
         ...((ended || is === 'unoffered') && end && { offerEndedAt: end }),
+        ...(copies && { copies }),
         current: build,
         available: offer && !ended ? offer.build : null,
         failed: hasFailed ? step : null,

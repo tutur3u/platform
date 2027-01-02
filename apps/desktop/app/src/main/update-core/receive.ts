@@ -85,6 +85,20 @@ async function nearest<T>(
 const isFull = (error: unknown) =>
   (error as NodeJS.ErrnoException | null)?.code === 'ENOSPC';
 
+/** What an earlier attempt has left here, and whether it is still right. */
+async function isPiece(path: string, hash: string, size: number) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info?.isFile() || info.size !== size) return false;
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const bytes = Buffer.alloc(size);
+    const { bytesRead } = await file.read(bytes, 0, size, 0);
+    return bytesRead === size && sha256(bytes) === hash;
+  } finally {
+    await file.close();
+  }
+}
+
 /** Loads what is missing. A piece that is here stays for the next attempt. */
 async function load(
   job: Job,
@@ -92,10 +106,12 @@ async function load(
   missing: ReadonlyMap<string, number>,
   check: () => void
 ): Promise<void> {
-  const left = [...missing].filter(([hash, size]) => {
-    const info = lstatSync(join(folder, hash), { throwIfNoEntry: false });
-    return !(info?.isFile() && info.size === size);
-  });
+  const left: [string, number][] = [];
+  for (const [hash, size] of missing) {
+    check();
+    if (!(await isPiece(join(folder, hash), hash, size)))
+      left.push([hash, size]);
+  }
   const sum = (sizes: number[]) => sizes.reduce((all, size) => all + size, 0);
   const total = sum([...missing.values()]);
   const meter = createMeter(total, job.progress);

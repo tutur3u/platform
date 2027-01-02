@@ -7,6 +7,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { brotliCompressSync } from 'node:zlib';
+import { copiesIn } from '../src/main/update-core/copies.ts';
 import { createUpdates } from '../src/main/update-core/driver.ts';
 import {
   type Offer,
@@ -228,4 +230,24 @@ test('it asks before it loads once the person has turned it off', async (t) => {
   driver.accept?.('101');
   await until('ready');
   assert.deepEqual([driver.read().auto, state.left.length], [false, 0]);
+});
+
+test('only kept copies of the data are counted, and links are not followed', async (t) => {
+  const { root } = setUp(t);
+  assert.deepEqual(await copiesIn(root), { count: 0, bytes: 0 });
+  const slot = join(root, `stage-${'a'.repeat(40)}`);
+  mkdirSync(join(slot, 'data', 'folder'), { recursive: true });
+  writeFileSync(
+    join(slot, 'data', 'folder', 'notes'),
+    Buffer.alloc(100_000, 1)
+  );
+  const only = await copiesIn(root);
+  assert.equal(only.count, 1);
+  assert.ok(only.bytes >= 100_000 && only.bytes < 200_000, String(only.bytes));
+  // An app that was set aside without a copy, and something else.
+  mkdirSync(join(root, `stage-${'b'.repeat(40)}`));
+  mkdirSync(join(root, 'pieces', 'data'), { recursive: true });
+  symlinkSync(root, join(slot, 'data', 'link'));
+  assert.equal((await copiesIn(root)).count, 1);
+  assert.ok((await copiesIn(root)).bytes < 200_000);
 });

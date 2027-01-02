@@ -642,11 +642,17 @@ test('a refusal does not make it load everything again', async (t) => {
   const { size } = lstatSync(damaged);
   writeFileSync(damaged, noise(size, 'damaged'));
   asked.length = 0;
-  await assert.rejects(go(), why('refused'));
-  assert.equal(asked.filter((path) => path.startsWith('/pieces/')).length, 0);
-  // Only the piece that the disk has damaged is loaded once more.
-  await go();
+  // Only the piece that the disk has damaged is loaded once more, and until it
+  // is here and right, nobody is told that everything is.
+  const steps = [];
+  await go({ progress: (now) => steps.push(now) });
   assert.equal(asked.filter((path) => path.startsWith('/pieces/')).length, 1);
+  const last = steps.at(-1);
+  assert.equal(last.done, last.total);
+  assert.ok(
+    steps.slice(0, -1).every(({ done, total }) => done <= total - size),
+    'the damaged piece was counted'
+  );
 });
 
 test('an unchanged file that changes while it is copied is not taken', async (t) => {

@@ -109,7 +109,7 @@ export async function awaitConfirmed(
 }
 
 /** Null: no exchange that can go back. Throws if that can't be told. */
-function journal(folder: string): Swap | null {
+export function journal(folder: string): Swap | null {
   let found: unknown;
   try {
     found = read(join(folder, 'attempted'));
