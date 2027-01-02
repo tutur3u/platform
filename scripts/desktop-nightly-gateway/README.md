@@ -129,6 +129,8 @@ Each step needs the release authority. Do all of it for the test place first.
 6. Start `desktop-nightly-withdraw.yaml` with `proof: read`, and for the test place
    then with `proof: write`. It sends files as large as the app and tries all that
    the gateway has to refuse.
+7. For the test place, start it with `proof: leave`. It leaves an offer that nobody
+   confirms. After three hours `proof: read` has to say that it was withdrawn.
 
 The Worker for downloads has to know the longer history before `MOST` in
 `publication.mjs` is raised above 50.

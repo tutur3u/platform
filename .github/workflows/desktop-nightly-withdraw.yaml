@@ -22,13 +22,14 @@ on:
         default: ''
         type: string
       proof:
-        description: Try the service instead, reading only or with its test bucket
+        description: Try the service instead, reading only or with its test bucket. Leave keeps an offer for its timer
         default: none
         type: choice
         options:
           - none
           - read
           - write
+          - leave
 
 permissions: {}
 
@@ -82,3 +83,8 @@ jobs:
         env:
           NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY_TEST }}
         run: node scripts/desktop-nightly-gateway/proof.mjs write
+      - name: Leave an offer in the test bucket for the timer
+        if: inputs.proof == 'leave'
+        env:
+          NIGHTLY_GATEWAY: ${{ vars.DESKTOP_NIGHTLY_GATEWAY_TEST }}
+        run: node scripts/desktop-nightly-gateway/proof.mjs leave
