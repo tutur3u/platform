@@ -12,6 +12,7 @@ jobs:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')
     permissions:
       actions: read
+      checks: read
       contents: read
     uses: ./.github/workflows/ci-plan.yaml
     with:

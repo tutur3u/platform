@@ -55,10 +55,10 @@ for (const [file, id, depth, jobLimit] of [
           assert.equal(verify.id, 'verify_checkout');
           assert.deepEqual(
             job.steps.slice(4).map((step) => step.id),
-            ['landing', 'main_base', 'select']
+            ['landing', 'workflow_proof', 'main_base', 'select']
           );
           assert.equal(next['continue-on-error'], undefined);
-          for (const step of job.steps.slice(5))
+          for (const step of job.steps.slice(6))
             assert.equal(step.if, "steps.verify_checkout.outcome == 'success'");
         } else {
           // The second attempt may use the rest of the original job budget.

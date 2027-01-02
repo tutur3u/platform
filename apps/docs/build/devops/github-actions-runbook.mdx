@@ -324,6 +324,13 @@ rule first.
    2 and 3. Then add the pull request to the merge queue at once. Direct landing
    stays closed for these files.
 
+Without a valid run, the CI plan fails on the pull request and in the queue, and
+both verdicts with it. Its message names the file, the reason and the command.
+`scripts/ci/queue-workflow-gate.mjs` of the base commit decides. It waits one
+minute for a run that is missing or unfinished. On the pull request it does not
+ask for an unchanged `main`, so those checks stay green until the queue.
+`land-main.mjs` names the files and this section before it pushes anything.
+
 The run computes the list again with the rules of `main`. An empty or another
 fingerprint is red. Start it as `vhpx`, at most once per head commit and commit
 of `main`, and never rerun it. The newest run counts. After a red run, push a new
