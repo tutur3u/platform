@@ -1,11 +1,20 @@
 import type { Cookie, Session } from 'electron';
 import { APP_ORIGIN } from '../config.ts';
-import { identityOf, isAuthCookie, sameIdentity } from '../identity.ts';
+import {
+  emailOf,
+  identityOf,
+  isAuthCookie,
+  sameIdentity,
+} from '../identity.ts';
 
 type Store = Pick<Session, 'cookies'>;
 
 const signInOf = async (store: Store): Promise<Cookie[]> =>
   (await store.cookies.get({ url: APP_ORIGIN })).filter(isAuthCookie);
+
+/** Whose finished sign-in it is. */
+export const accountOf = async (store: Store): Promise<string | null> =>
+  emailOf(await signInOf(store));
 
 const remove = async (store: Store, cookies: readonly Cookie[]) => {
   for (const { name, path } of cookies)

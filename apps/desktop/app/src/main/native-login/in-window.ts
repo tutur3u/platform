@@ -1,5 +1,7 @@
+import { net } from 'electron';
 import { account } from '../active-account.ts';
 import type { Curtain } from '../lock/curtain.ts';
+import { offeredWays, type Way } from './browser.ts';
 import { isCheckThere } from './check-there.ts';
 import { loginForm } from './form.ts';
 import { HAS_OWN_LOGIN } from './on.ts';
@@ -20,9 +22,9 @@ export function ownLogin({ curtain, language, focus, website }: Options) {
   let shown: ReturnType<typeof showLogin> | null = null;
   /** While the website is asked for its check, before the form is there. */
   let asking: AbortController | null = null;
-  const show = (page: string) => {
+  const show = (page: string, ways: readonly Way[]) => {
     shown = showLogin(
-      ...([curtain.stage, curtain.window, page, language] as const),
+      ...([curtain.stage, curtain.window, page, language, ways] as const),
       {
         async accept(finished, signal) {
           const isTaken = await account.takeSignIn(finished, signal);
@@ -49,10 +51,13 @@ export function ownLogin({ curtain, language, focus, website }: Options) {
       if (!form || shown || asking) return;
       const mine = new AbortController();
       asking = mine;
-      const isThere = await isCheckThere(language, mine.signal);
+      const [isThere, ways] = await Promise.all([
+        isCheckThere(language, mine.signal),
+        offeredWays(mine.signal, net as never),
+      ]);
       if (asking === mine) asking = null;
       if (mine.signal.aborted || curtain.window.isDestroyed()) return;
-      if (isThere) show(form);
+      if (isThere) show(form, ways);
       else website();
     },
     close(): void {

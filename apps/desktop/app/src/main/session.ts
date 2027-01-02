@@ -11,6 +11,7 @@ import { openInSystemBrowser } from './computer.ts';
 import { saveDownload } from './downloads.ts';
 import { keepOffLocalNetwork } from './local-network.ts';
 import { isLocked, whileOpen } from './lock/state.ts';
+import { keepSignInSafe } from './native-login/keyring.ts';
 import { isQuiet } from './offline/gate.ts';
 import { shareNotice } from './meet-call.ts';
 import { startScreenShare } from './screen-share/start.ts';
@@ -182,8 +183,10 @@ export function hardenSession(
 }
 
 /** The rules for the store of every account, before a page opens in it. */
-export const prepareAccounts = (text: Strings, foreground: Foreground): void =>
+export function prepareAccounts(text: Strings, foreground: Foreground): void {
+  keepSignInSafe(account);
   account.prepare((web) => {
     keepOffLocalNetwork(web);
     hardenSession(web, text, foreground);
   });
+}

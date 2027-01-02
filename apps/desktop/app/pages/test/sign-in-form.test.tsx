@@ -98,7 +98,7 @@ test('the strip that moves the window is as high as its buttons need', () => {
 test('no way through the browser is there before the website names it', () => {
   for (const html of Object.values(forms)) {
     const { document } = parseHTML(html);
-    for (const id of ['ways', 'waiting'])
+    for (const id of ['ways', 'waiting', 'account', 'unsaved'])
       expect(document.querySelector(`#${id}`)?.hasAttribute('hidden')).toBe(
         true
       );

@@ -109,14 +109,14 @@ export function SignInForm({ t }: { t: SignInWords }) {
           <h2 className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
             {t.inBrowser}
           </h2>
-          <div className="mt-3 grid grid-cols-2 gap-3 max-full:gap-2">
+          <div className="mt-3 flex flex-wrap gap-3 max-full:gap-2">
             {WAYS.map(({ id, mark, name }) => (
               <Button
                 key={id}
                 id={id}
                 type="button"
                 variant="outline"
-                className="h-10 w-full last:odd:col-span-2"
+                className="h-10 flex-[1_1_40%]"
               >
                 {mark}
                 {name ?? t.passkey}
@@ -142,6 +142,29 @@ export function SignInForm({ t }: { t: SignInWords }) {
           >
             {t.openAgain}
           </Button>
+        </section>
+        {/* Only after a sign-in in the browser, before the app takes it over. */}
+        <section id="account" hidden className="mt-4 grid gap-4 text-center">
+          <h1 className="text-balance font-bold text-xl">{t.accountTitle}</h1>
+          <p id="who" className="text-balance text-sm [overflow-wrap:anywhere]" />
+          <div className="mt-2 grid gap-3">
+            <Button
+              id="keep"
+              type="button"
+              aria-describedby="who"
+              className="h-10 w-full"
+            >
+              {t.keep}
+            </Button>
+            <Button
+              id="stranger"
+              type="button"
+              variant="outline"
+              className="h-10 w-full"
+            >
+              {t.stranger}
+            </Button>
+          </div>
         </section>
         <div className="mt-3 grid gap-3 not-has-[>:not([hidden])]:hidden">
           <Button
@@ -178,11 +201,19 @@ export function SignInForm({ t }: { t: SignInWords }) {
             data-offline={t.offline}
             data-unavailable={t.unavailable}
             data-again={t.again}
+            data-ended={t.ended}
           />
         </div>
       </main>
       <p className="text-balance text-center text-muted-foreground text-sm">
         {t.stays}
+      </p>
+      <p
+        id="unsaved"
+        hidden
+        className="max-w-sm text-balance text-center text-muted-foreground text-sm"
+      >
+        {t.unsaved}
       </p>
       <Button
         id="cancel"

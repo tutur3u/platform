@@ -441,6 +441,7 @@ export const started = {
 };
 export const app = Object.assign(new EventEmitter(), {
   isActive: () => true,
+  focus() {},
   quit() {},
   exit() {},
   isPackaged: false,

@@ -93,6 +93,11 @@ body {
   line-height: 1.4;
   letter-spacing: 0.4em;
 }
+@media (height <= 820px) {
+  body:has(#ways:not([hidden])) {
+    padding-bottom: 0.5rem;
+  }
+}
 @media (height <= 600px) {
   body {
     gap: 0.5rem;

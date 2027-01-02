@@ -111,6 +111,16 @@ export class ActiveAccount {
     for (const follower of [...this.#followers]) follower.retry();
   }
 
+  /**
+   * From here on the sign-in lives in memory and ends with the app. One that
+   * is still on the disk goes.
+   */
+  async keepInMemory(): Promise<void> {
+    const kept = this.#open(this.#partition);
+    this.use(this.#partition.replace('persist:', ''));
+    await kept.clearStorageData({ storages: ['cookies'] });
+  }
+
   readonly #onCookie = (_event: unknown, cookie: Cookie): void => {
     for (const follower of [...this.#followers]) follower.changed(cookie);
   };
