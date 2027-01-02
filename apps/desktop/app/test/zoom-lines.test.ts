@@ -189,7 +189,14 @@ test('the row of a website grows with the sidebar that is zoomed in', async (t) 
   folded(t);
   const { stage } = await openWindow(t);
   const bar = seen.contents[0] as FakeContents;
+  const row = part('app-bar-expand') as FakeContents;
+  const style = styleOf(row);
+  row.emit('dom-ready');
   bar.zoomLevel = Math.log(1.5) / Math.log(1.2);
   bar.emit('dom-ready');
-  assert.equal(viewOf(stage(), part('app-bar-expand'))?.bounds.height, 78);
+  await tick();
+  assert.equal(viewOf(stage(), row)?.bounds.height, 78);
+  // The page in the view draws its row and line at that height too.
+  const drawn = style().matchAll(/--top-room: (\d+)px; --top-line: [\d.]+px;/g);
+  assert.equal([...drawn].at(-1)?.[1], '78');
 });

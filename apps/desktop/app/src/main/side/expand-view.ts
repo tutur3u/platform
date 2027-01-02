@@ -143,6 +143,8 @@ export class ExpandView {
       },
     });
     const { webContents: contents } = view;
+    // A website has its title in this view, as high as the sidebar's strip.
+    keepTopRoom(contents);
     const mayAct = () => this.#view === view && this.#isShown && !isLocked();
     contents.ipc.on('expand:press', (_event, byKey: unknown) => {
       if (mayAct()) press(byKey === true);
