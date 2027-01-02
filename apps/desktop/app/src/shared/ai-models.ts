@@ -132,6 +132,8 @@ export const AI_MODELS_CODES = [
   /** Nothing may leave: the app is offline, or the project stays here. */
   ...['offline_on', 'offline_stopped'],
   ...['project_stays_here', 'stays_here_stopped'],
+  /** What came from the web never goes to Tuturuuu's own servers. */
+  'web_ours',
   /** This engine has no way to check a key. */
   'cannot_check',
   /** The app can't say that its own files are as they were. Nothing was sent. */

@@ -106,6 +106,8 @@ export const en = {
     'This project stays on this Mac, so nothing was sent to the service.',
   'aiModels.stays_here_stopped':
     'This project now stays on this Mac, so the request was stopped.',
+  'aiModels.web_ours':
+    'This project has used the web, so nothing from it goes to Tuturuuu AI Studio. The key wasn’t checked and stays saved.',
   'aiModels.cannot_check':
     'This version of the AI engine can’t check keys. The key stays saved. Update Tuturuuu to check it.',
   'aiModels.app_unconfirmed':
@@ -265,6 +267,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Dự án này chỉ ở trên máy Mac này, nên chưa gửi gì tới dịch vụ.',
   'aiModels.stays_here_stopped':
     'Dự án này giờ chỉ ở trên máy Mac này, nên yêu cầu đã bị dừng.',
+  'aiModels.web_ours':
+    'Dự án này đã dùng web, nên không gửi gì từ dự án tới Tuturuuu AI Studio. Khóa chưa được kiểm tra và vẫn được lưu.',
   'aiModels.cannot_check':
     'Phiên bản này của bộ máy AI chưa kiểm tra được khóa. Khóa vẫn được lưu. Hãy cập nhật Tuturuuu để kiểm tra.',
   'aiModels.app_unconfirmed':

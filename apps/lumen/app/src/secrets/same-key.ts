@@ -35,6 +35,8 @@ async function savedDigest(store: SecretStore, name: string): Promise<Buffer | n
   }
   const entry = store.keychainEntry(name);
   if (!entry) return null;
+  // Deleted outside of Lumen, so there is no key to be the same as.
+  if (store.reads.access(name, entry.account) === 'gone') return null;
   const known = made.get(store)?.get(entry.account);
   if (known) return known;
   const read = store.reads.value(name, entry.account);

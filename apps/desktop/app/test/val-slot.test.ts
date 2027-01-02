@@ -2,7 +2,7 @@ import { prepareSlotFolder } from '../src/main/val/private-folder.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
+import fs, {
   chmodSync,
   closeSync,
   existsSync,
@@ -19,6 +19,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { keptModels } from '../src/main/val/kept-models.ts';
@@ -116,6 +117,28 @@ test('refusal, plaintext fallback and revoked saves leave no file', async (t) =>
   fake.encryptStringAsync = async (text) => Buffer.from(text);
   assert.equal(await save(), false);
   assert.ok(!slot.exists());
+});
+
+test('a file that appears while a key is written is not overwritten', async (t) => {
+  const { open, path } = fixture(t);
+  const slot = open();
+  const { linkSync: real } = fs;
+  const mock = t.mock.method(fs, 'linkSync', (from: string, to: string) => {
+    writeFileSync(to, 'of somebody else', { mode: 0o600 });
+    return real(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal(
+      await slot.save('one', Buffer.from('late'), () => true),
+      false
+    );
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(path, 'utf8'), 'of somebody else');
+  assert.deepEqual(readdirSync(dirname(path)), ['slot']);
 });
 
 test('a new key takes the place of the old one in one step, or not at all', async (t) => {

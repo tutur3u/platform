@@ -17,6 +17,8 @@ import { type Encryption, modelsOf, type SlotState, valSlot } from './slot.ts';
 export const FIRST = 'default';
 const MORE = /^[0-9a-f]{8}$/;
 const keyId = words(8, /^(?:default|[0-9a-f]{8})$/);
+/** A new key that a crash kept from taking its place. No list shows it. */
+const LEFT = /^(?:[0-9a-f]{8}\.)?next$/;
 /** A name that shows as it is: nothing hidden, and no other line. */
 const keyName = words(40, /^(?=.*\S)\P{C}+$/u);
 const form = exactly({
@@ -74,11 +76,19 @@ export function valKeyring(path: string, crypto: Encryption) {
       throw error;
     }
   };
+  /** What follows the name of the first key in the names of the others. */
+  const endings = () =>
+    filesHere()
+      .filter((file) => file.startsWith(`${base}.`))
+      .map((file) => file.slice(base.length + 1));
+  /** Saving leaves none behind unless it was cut off, so none is in use. */
+  const clearLeft = () => {
+    for (const ending of endings())
+      if (LEFT.test(ending)) rmSync(`${path}.${ending}`, { force: true });
+  };
   /** The first one comes first, and the others in the order they were added. */
   const ids = (keys: readonly Note[] = []): string[] => {
-    const more = filesHere()
-      .filter((file) => file.startsWith(`${base}.`))
-      .map((file) => file.slice(base.length + 1))
+    const more = endings()
       .filter((id) => MORE.test(id))
       .sort();
     const noted = keys.map(({ id }) => id).filter((id) => more.includes(id));
@@ -89,10 +99,12 @@ export function valKeyring(path: string, crypto: Encryption) {
     ];
   };
   /**
-   * Without a list the only key is the one in use, as it was before there was
-   * one. With several keys and no list nobody can tell, so none of them is.
+   * Before there were several keys there was no list, and the first key was the
+   * one in use. So it still is when it is alone and no list exists. In any other
+   * case without a readable list nobody can tell, so none of them is.
    */
   const notes = (person: string): Notes => {
+    let hasList = true;
     try {
       const info = lstatSync(listPath);
       if (!info.isFile() || info.size > 100_000) throw new Error('No list');
@@ -100,11 +112,12 @@ export function valKeyring(path: string, crypto: Encryption) {
         JSON.parse(readFileSync(listPath, 'utf8'))
       ) as Notes & { owner: string };
       if (owner === mark(person)) return { active, keys };
-    } catch {
+    } catch (error) {
       // Missing, damaged, or not readable. The keys themselves are still there.
+      hasList = (error as NodeJS.ErrnoException).code !== 'ENOENT';
     }
-    const there = ids();
-    return { active: there.length === 1 ? (there[0] ?? null) : null, keys: [] };
+    const isOnlyFirst = !hasList && ids().every((id) => id === FIRST);
+    return { active: isOnlyFirst ? FIRST : null, keys: [] };
   };
   const write = (person: string, { active, keys }: Notes) => {
     const there = ids(keys);
@@ -145,6 +158,7 @@ export function valKeyring(path: string, crypto: Encryption) {
     try {
       const there = new Set([...ids(), ...slots.keys()]);
       const gone = [...there].map((id) => slot(id).remove());
+      clearLeft();
       for (const file of [listPath, `${listPath}.new`])
         rmSync(file, { force: true });
       return gone.every(Boolean) && ids().length === 0;
@@ -197,6 +211,7 @@ export function valKeyring(path: string, crypto: Encryption) {
     settle(person: string | null) {
       if (!person) return true;
       try {
+        clearLeft();
         const there = ids();
         const before = there.length;
         const isDone = there
@@ -238,7 +253,7 @@ export function valKeyring(path: string, crypto: Encryption) {
         const before = slot(id).seal();
         if (!(await slot(id).save(person, key, current, replace !== undefined)))
           // Written, but not confirmed. Only the next look can tell.
-          return slot(id).exists() && slot(id).seal() !== before
+          return slot(id).exists() && (!replace || slot(id).seal() !== before)
             ? 'unknown'
             : 'no';
         const isUsed = replace ? active === id : there.length === 0;
@@ -298,7 +313,7 @@ export function valKeyring(path: string, crypto: Encryption) {
         if (isUsed) revision += 1;
         const isAlone = ids().every((one) => one === id);
         try {
-          // First: with one key left and no list, that one would count as chosen.
+          // First: with only the first key left and no list, it would count as chosen.
           if (!isAlone) write(person, { keys, active: isUsed ? null : active });
         } catch {
           // The person wants it gone, so that goes on without the list.

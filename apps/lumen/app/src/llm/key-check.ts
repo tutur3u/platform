@@ -20,10 +20,29 @@ const QUESTIONS: Record<string, { query: string; headers: (key: string) => Recor
   'tuturuuu-ai': { query: '', headers: (key) => ({ authorization: `Bearer ${key}` }) },
 };
 
-function answerOf(provider: string, status: number): KeyAnswer {
+/** More than the error of a provider needs. */
+const ERROR_BYTES = 16 * 1_024;
+
+/** Whether Google says with its own fixed word that the key is the reason. Nothing else of the answer is kept. */
+async function saysInvalidKey(response: Response) {
+  try {
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of response.body ?? []) {
+      size += part.byteLength;
+      if (size > ERROR_BYTES) return false;
+      parts.push(part);
+    }
+    const details = JSON.parse(Buffer.concat(parts).toString('utf8'))?.error?.details;
+    return Array.isArray(details) && details.some((detail) => detail?.reason === 'API_KEY_INVALID');
+  } catch {
+    return false;
+  }
+}
+
+function answerOf(status: number, isInvalidKey: boolean): KeyAnswer {
   if (status >= 200 && status < 300) return 'accepted';
-  // Google answers 400 to a key that it does not know. The rest of this request is fixed, so nothing else can be wrong with it.
-  if (status === 401 || (status === 400 && provider === 'google')) return 'refused';
+  if (status === 401 || isInvalidKey) return 'refused';
   if (status === 402) return 'no_credit';
   if (status === 403) return 'not_allowed';
   if (status === 429) return 'limited';
@@ -42,15 +61,30 @@ export async function checkKey(provider: string, key: string, { still, signal, f
   if (!found || !canCheck(provider)) throw new LumenError('unknown_provider', 404);
   const question = QUESTIONS[provider]!;
   const { host } = new URL(found.baseURL);
-  const send = pinnedFetch((target) => target === host, fetcher);
+  let isInvalidKey = false;
+  let refusal: LumenError | undefined;
+  // Runs inside the pinned request, which drops the text of an error and every reason for a failure.
+  const send = pinnedFetch((target) => target === host, async (input, init) => {
+    try {
+      const response = await (fetcher ?? fetch)(input, init);
+      // Google answers 400 to a key that it does not know, and to other things as well.
+      if (provider === 'google' && response.status === 400) isInvalidKey = await saysInvalidKey(response);
+      return response;
+    } catch (error) {
+      // A rule of this project stopped it, so nothing was sent.
+      if (error instanceof LumenError) refusal = error;
+      throw error;
+    }
+  });
   const ends = AbortSignal.any([AbortSignal.timeout(LIMIT_MS), ...(signal ? [signal] : [])]);
   still();
   try {
     const response = await send(`${found.baseURL}/models${question.query}`, { headers: question.headers(key), signal: ends });
     // Only the status is used. The names of the models are not read.
     void response.body?.cancel().catch(() => {});
-    return answerOf(provider, response.status);
+    return answerOf(response.status, isInvalidKey);
   } catch (error) {
+    if (refusal) throw refusal;
     if (isStoppedHere(error) || isOfflineOn(error) || error instanceof LumenError) throw error;
     return error instanceof NotConnected ? 'no_connection' : 'no_answer';
   }

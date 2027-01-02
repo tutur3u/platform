@@ -47,6 +47,7 @@ test('each reason of the engine reaches the page as it is', async (t) => {
     [409, 'offline_on', 'offline_on'],
     [409, 'offline_stopped', 'offline_stopped'],
     [403, 'project_stays_here', 'project_stays_here'],
+    [409, 'web_ours', 'web_ours'],
     [403, 'key_denied', 'key_denied'],
     [503, 'key_unavailable', 'key_unavailable'],
     [404, 'not_found', 'cannot_check'],

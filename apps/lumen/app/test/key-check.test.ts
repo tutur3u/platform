@@ -5,11 +5,13 @@ import { openApp } from '../src/app';
 import { LumenError } from '../src/errors';
 import { KEY_ANSWERS } from '../src/llm/key-check';
 import type { Fetch } from '../src/net/pinned-fetch';
+import { storageName } from '../src/secrets/key-slots';
 import { labeledKeys } from '../src/secrets/labeled-keys';
 import type { MacKeychain } from '../src/secrets/mac-keychain';
 import { QuietKeychain } from '../src/secrets/quiet-keychain';
 import { type Keychain, SecretStore } from '../src/secrets/store';
 import { dispatch } from '../src/server/router';
+import { markUsed } from '../src/web/ours';
 import { canaryKey, memoryKeychain, temporaryHome } from './helpers';
 
 let temporary: ReturnType<typeof temporaryHome>;
@@ -20,10 +22,10 @@ const code = (work: Promise<unknown>) => work.then(() => 'none', (error: { code?
 
 describe('checking a key', () => {
   let app: ReturnType<typeof openApp>;
-  let sent: { url: string; method: string; headers: Headers }[];
+  let sent: { url: string; method: string; redirect?: string; headers: Headers }[];
   let reply: () => Response | Promise<Response>;
   const fetcher: Fetch = async (input, init) => {
-    sent.push({ url: String(input), method: init?.method ?? 'GET', headers: new Headers(init?.headers) });
+    sent.push({ url: String(input), method: init?.method ?? 'GET', redirect: init?.redirect, headers: new Headers(init?.headers) });
     return reply();
   };
   const keychain = () => memoryKeychain();
@@ -58,7 +60,8 @@ describe('checking a key', () => {
       expect(sent).toEqual([]);
       // The one that was asked about, also when another one is in use.
       expect(await check(provider, id)).toEqual({ status: 200, text: '{"answer":"accepted"}' });
-      expect(sent.map(({ url, method }) => [url, method])).toEqual([[url, 'GET']]);
+      // A redirect is refused, so the key goes to no other address.
+      expect(sent.map(({ url, method, redirect }) => [url, method, redirect])).toEqual([[url, 'GET', 'error']]);
       expect(sent[0]!.headers.get(header)).toBe(header === 'authorization' ? `Bearer ${other}` : other);
       expect(sent[0]!.url).not.toContain(other);
       sent = [];
@@ -70,16 +73,20 @@ describe('checking a key', () => {
     const ids: Record<string, string> = {};
     for (const provider of ['openai', 'anthropic', 'google']) ids[provider] = (await labeledKeys.add(app.secrets, provider, 'Work', value)).id;
     const seen = new Set<string>(['accepted']);
-    for (const [provider, status, answer] of [
-      ['openai', 401, 'refused'], ['anthropic', 401, 'refused'], ['google', 400, 'refused'],
-      // Only Google says it with a 400. Elsewhere it isn't known to be the key.
-      ['openai', 400, 'unclear'], ['openai', 403, 'not_allowed'], ['anthropic', 402, 'no_credit'],
+    for (const [provider, status, answer, reason] of [
+      ['openai', 401, 'refused'], ['anthropic', 401, 'refused'], ['google', 400, 'refused', 'API_KEY_INVALID'],
+      // A 400 is about the key only when Google says so.
+      ['google', 400, 'unclear'], ['google', 400, 'unclear', 'FAILED_PRECONDITION'], ['openai', 400, 'unclear', 'API_KEY_INVALID'], ['openai', 403, 'not_allowed'], ['anthropic', 402, 'no_credit'],
       ['openai', 429, 'limited'], ['anthropic', 529, 'service_down'], ['google', 404, 'unclear'],
     ] as const) {
-      reply = () => Response.json({ error: { message: `Bad key ${value}` } }, { status });
+      reply = () => Response.json({ error: { message: `Bad key ${value}`, ...(reason && { details: [{ reason }] }) } }, { status });
       const result = await check(provider, ids[provider]!);
       expect(result).toEqual({ status: 200, text: JSON.stringify({ answer }) });
       seen.add(answer);
+    }
+    for (const body of ['', 'no JSON', '{"error":null}', `{"error":{"details":[{"reason":"API_KEY_INVALID"}]},"more":"${'x'.repeat(20_000)}"}`]) {
+      reply = () => new Response(body, { status: 400 });
+      expect((await check('google', ids.google!)).text).toBe('{"answer":"unclear"}');
     }
     const broken = (error: Error) => { reply = () => Promise.reject(error); return check('openai', ids.openai!); };
     expect((await broken(Object.assign(new Error(value), { code: 'ConnectionRefused' }))).text).toBe('{"answer":"no_connection"}');
@@ -99,6 +106,13 @@ describe('checking a key', () => {
     expect(sent).toEqual([]);
   });
 
+  test('a project that used the web sends nothing to Tuturuuu, and says why', async () => {
+    const { id } = await labeledKeys.add(app.secrets, 'tuturuuu-ai', 'Work', canaryKey());
+    markUsed(app.store);
+    expect(await check('tuturuuu-ai', id)).toEqual({ status: 409, text: expect.stringContaining('web_ours') });
+    expect(sent).toEqual([]);
+  });
+
   test('a project that stays on this computer sends nothing', async () => {
     const { id } = await labeledKeys.add(app.secrets, 'openai', 'Work', canaryKey());
     await dispatch(app.routes, new Request('http://localhost/api/ai-scope', {
@@ -110,6 +124,17 @@ describe('checking a key', () => {
 });
 
 describe('the same key twice', () => {
+  test('a key that was deleted outside of Lumen can be saved again', async () => {
+    const keychain = memoryKeychain();
+    const secrets = new SecretStore(temporary.home, keychain);
+    const value = canaryKey();
+    const { id } = await labeledKeys.add(secrets, 'openai', 'Work', value);
+    keychain.entries.clear();
+    expect(await secrets.getStored(storageName('openai', id))).toBeNull();
+    await labeledKeys.add(secrets, 'openai', 'Again', value);
+    expect([...keychain.entries.values()]).toEqual([value]);
+  });
+
   const labels = async (secrets: SecretStore) => (await secrets.status()).providers.find(({ name }) => name === 'openai')!.slots.map(({ label }) => label);
 
   test('it is refused under another name, and adds no entry', async () => {

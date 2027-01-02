@@ -3,6 +3,7 @@ import {
   closeSync,
   constants,
   fstatSync,
+  linkSync,
   lstatSync,
   openSync,
   readFileSync,
@@ -148,8 +149,10 @@ export function valSlot(path: string, crypto: Encryption) {
       }
     },
     /**
-     * With `replace` the new key takes the place of the saved one in one step.
-     * If anything fails before that, the old one is still there.
+     * The key is written beside its place and takes it once it is complete.
+     * With `replace` it takes the place of the saved one in one step, and if
+     * anything fails before that, the old one is still there. Without it, a file
+     * that is there is never overwritten.
      */
     async save(
       person: string,
@@ -186,15 +189,14 @@ export function valSlot(path: string, crypto: Encryption) {
         // Left by a crash. The key in use is never there.
         rmSync(next, { force: true });
         const options = { flag: 'wx', mode: 0o600, flush: true } as const;
-        if (replace) {
-          try {
-            writeFileSync(next, file, options);
-            renameSync(next, path);
-          } catch (error) {
-            rmSync(next, { force: true });
-            throw error;
-          }
-        } else writeFileSync(path, file, options);
+        try {
+          writeFileSync(next, file, options);
+          if (replace) renameSync(next, path);
+          // Unlike a rename, a link fails when something is there.
+          else linkSync(next, path);
+        } finally {
+          rmSync(next, { force: true });
+        }
         revision++;
         return read().equals(file);
       } catch {

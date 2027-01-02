@@ -129,6 +129,29 @@ test('without the key in use, no other one is used by itself', async (t) => {
   assert.equal(ring.exists(), false);
 });
 
+test('the last key left is not used by itself when the list is damaged or lost', async (t) => {
+  const { path, open, read, add, idOf } = fixture(t);
+  const ring = open();
+  await add(ring, 'One');
+  await add(ring, 'Two');
+  const two = idOf(ring, 'Two');
+  assert.equal(ring.remove(ME, FIRST), true);
+  for (const text of ['', '{"owner":', null]) {
+    if (text === null) rmSync(`${path}.list`);
+    else writeFileSync(`${path}.list`, text);
+    const again = open();
+    assert.equal(again.activeOf(ME), null);
+    assert.equal(await read(again), null);
+    assert.deepEqual(
+      again.list(ME).keys.map(({ id }) => id),
+      [two]
+    );
+  }
+  // The person can still choose it.
+  assert.equal(open().use(ME, two), true);
+  assert.equal(await read(open()), 'made-up-Two');
+});
+
 test('a list that is missing or damaged hides no key and chooses none', async (t) => {
   const { path, open, read, add } = fixture(t);
   await add(open(), 'One');
@@ -189,6 +212,61 @@ test('whatever step a save ends at, every key and the choice are still there', a
         if (result === 'saved') assert.ok(all.includes('made-up-New'), where);
         if (result === 'no') assert.ok(!all.includes('made-up-New'), where);
       }
+});
+
+test('a disk that is full in the middle of a key leaves no part of it', async (t) => {
+  const { syncBuiltinESMExports } = await import('node:module');
+  for (const replaces of [false, true]) {
+    const { root, path, open, read, add, idOf } = fixture(t);
+    const ring = open();
+    await add(ring, 'One');
+    await add(ring, 'Two');
+    const two = idOf(ring, 'Two');
+    const before = readdirSync(root).sort();
+    const real = fs.writeFileSync;
+    let cut = 0;
+    const mock = t.mock.method(
+      fs,
+      'writeFileSync',
+      (file: string, data: string | Buffer, options: fs.WriteFileOptions) => {
+        if (file.startsWith(`${path}.list`)) return real(file, data, options);
+        cut += 1;
+        real(file, data.slice(0, 50), options);
+        throw Object.assign(new Error('Full'), { code: 'ENOSPC' });
+      }
+    );
+    syncBuiltinESMExports();
+    try {
+      const options = replaces ? { replace: two } : { label: 'New' };
+      assert.equal(await ring.save(ME, key('New'), always, options), 'no');
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(cut, 1);
+    assert.deepEqual(readdirSync(root).sort(), before);
+    const after = open();
+    assert.ok(after.list(ME).keys.every(({ state }) => state === 'saved'));
+    assert.equal(await read(after), 'made-up-One');
+    assert.equal(await read(after, two), 'made-up-Two');
+  }
+});
+
+test('a new key that a crash left beside its place goes with the others', async (t) => {
+  const { root, path, open, add } = fixture(t);
+  const leave = () => {
+    for (const name of ['next', '0123abcd.next'])
+      writeFileSync(`${path}.${name}`, 'left by a crash');
+  };
+  const ring = open();
+  await add(ring, 'One');
+  leave();
+  assert.equal(ring.list(ME).keys.length, 1);
+  assert.equal(ring.removeAll(), true);
+  assert.deepEqual(readdirSync(root), []);
+  leave();
+  assert.equal(open().settle('another'), true);
+  assert.deepEqual(readdirSync(root), []);
 });
 
 test('another account finds no key, no name and no choice', async (t) => {
