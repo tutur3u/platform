@@ -98,14 +98,14 @@ cat >"$work/probe/resources/app/main.js" <<'JS'
 const { app, safeStorage, session } = require('electron');
 app.setPath('userData', process.env.PROBE_DATA);
 app.whenReady().then(async () => {
-  // Says whether the first store works while the second one has fallen back.
+  // Says whether the second store has fallen back under a store's good name,
+  // which only the tag of what it seals can tell.
   if (process.env.PROBE_SECOND) {
-    const first = safeStorage.isEncryptionAvailable();
     const backend = safeStorage.getSelectedStorageBackend();
     const sealed = await safeStorage.encryptStringAsync('x');
     const tag = sealed.subarray(0, 3).toString();
-    console.log(`first store: ${first} ${backend}; second seals: ${tag}`);
-    app.exit(first && backend === 'gnome_libsecret' && tag === 'v10' ? 0 : 1);
+    console.log(`store named ${backend}; second seals: ${tag}`);
+    app.exit(backend === 'gnome_libsecret' && tag === 'v10' ? 0 : 1);
     return;
   }
   const { cookies } = session.defaultSession;

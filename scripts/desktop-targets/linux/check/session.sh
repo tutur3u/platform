@@ -154,9 +154,11 @@ else
 fi
 
 case $mode in
-  store) pkill -f '^/opt/tuturuuu-desktop/' || true ;;
+  # Only the app itself is asked: Chromium stops with a crash if its helpers
+  # are killed under it.
+  store) kill "$app" ;;
   # With the question unanswered, the app still has to end when asked.
-  locked) pkill -f '^/opt/tuturuuu-desktop/tuturuuu' || true ;;
+  locked) kill "$app" ;;
   *) xdotool key Return ;;
 esac
 ended || fail 'the app did not end'
