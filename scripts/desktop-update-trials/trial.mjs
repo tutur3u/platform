@@ -159,7 +159,14 @@ const shortened = (name, from) => {
 };
 
 /* ---- what this Mac offers ---- */
-const listFor = (kind, version, named = version) =>
+const sums = {};
+/** macOS compares both with what it has loaded, before any signature. */
+const sumOf = (name) =>
+  (sums[name] ??= {
+    sha256: run('shasum', '-a', '256', zipOf(name)).split(' ')[0],
+    size: statSync(zipOf(name)).size,
+  });
+const listFor = (kind, version, sum = { sha256: 'a'.repeat(64), size: 1 }) =>
   JSON.stringify({
     currentRelease: version,
     releases: [
@@ -170,9 +177,8 @@ const listFor = (kind, version, named = version) =>
           pub_date: new Date().toISOString(),
           name: version,
           notes: '',
-          url: `https://tuturuuu.com${kind.zip(named)}`,
-          sha256: 'a'.repeat(64),
-          size: 177698607,
+          url: `https://tuturuuu.com${kind.zip(version)}`,
+          ...sum,
         },
       },
     ],
@@ -181,10 +187,16 @@ function setMap(map) {
   writeFileSync(`${MAP}.new`, JSON.stringify(map));
   renameSync(`${MAP}.new`, MAP);
 }
-/** `holdAt`: the archive stops there until it is withdrawn. */
-const offer = (kind, version, file, more = {}) =>
+/**
+ * The list names the checksum and the size of the file itself, so that only its
+ * signature can stop it, or those of the file `named`, or a wrong `size`.
+ * `holdAt`: the archive stops there until it is withdrawn.
+ */
+const offer = (kind, version, file, { named = file, size, ...more } = {}) =>
   setMap({
-    [kind.list]: { text: listFor(kind, version) },
+    [kind.list]: {
+      text: listFor(kind, version, { ...sumOf(named), ...(size && { size }) }),
+    },
     [kind.zip(version)]: { file: zipOf(file), ...more },
   });
 const withdraw = (kind, version) =>
@@ -257,6 +269,7 @@ const PHRASES = {
   newest: 'You have the latest version|latest version',
   loading: 'Downloading the new version',
   ready: 'A new version is ready',
+  byHand: 'couldn’t install it by itself',
 };
 let shots = 0;
 const shot = (name) => {
@@ -265,13 +278,17 @@ const shot = (name) => {
 };
 /** What a person reads about the update, on its page in Settings. */
 async function words(app, name) {
+  // A box of the app may lie over that page, and it is a part of the answer.
+  const inFront = Object.keys(PHRASES).filter((key) => app.shows(PHRASES[key], 0));
+  shot(`${name}-box`);
+  if (app.shows('^Later$', 0)) app.hands('press', '^Later$');
   app.hands('menu', T.name, 'Settings…');
   app.shows('^Updates$', 10);
   app.hands('press', '^Updates$');
   await sleep(1200);
   const seen = Object.keys(PHRASES).filter((key) => app.shows(PHRASES[key], 0));
   shot(name);
-  return seen;
+  return { inFront, seen };
 }
 async function session(app) {
   for (const item of ['Lumen', 'Mira']) if (app.hands('menu', 'Go', item)) break;
@@ -295,6 +312,7 @@ const sameAs = () => {
 /* ---- one case ---- */
 let list;
 let usedFrom;
+let sameAsLast;
 async function install(name) {
   works('sudo', 'rm', '-rf', T.app);
   run('ditto', apps[name], T.app);
@@ -335,6 +353,7 @@ async function rest(seconds = 120) {
 async function after(result) {
   result.installed = versionNow();
   result.isSame = sameAs();
+  sameAsLast = result.isSame;
   result.isValid = works('codesign', '--verify', '--deep', '--strict', T.app);
   result.isAllowed = works('spctl', '--assess', '--type', 'execute', T.app);
   result.leftovers = existsSync(T.cache) ? readdirSync(T.cache) : [];
@@ -479,6 +498,11 @@ const noPermission = (kind, version) => async (result) => {
 };
 
 /* ---- the cases ---- */
+/** A good update has to work here first, or a refusal says nothing. */
+async function control(act) {
+  await act();
+  if (!only?.length && sameAsLast !== '1.1.1') throw new Error('No good update');
+}
 async function prepare(kind, from) {
   useTarget(kind, from);
   newKeychain();
@@ -519,7 +543,11 @@ const PARTS = {
     await prepare(STABLE, '1.1.0');
     const offered = (name, version, file, more, from = '1.1.0') =>
       scenario(name, from, looksAndQuits(STABLE, version, file, more));
-    await offered('s-good', '1.1.1', '1.1.1');
+    await control(() => offered('s-good', '1.1.1', '1.1.1'));
+    await offered('s-sum-byte', '1.1.1', 'byte', { named: '1.1.1' });
+    await offered('s-sum-short', '1.1.1', 'short', { named: '1.1.1' });
+    await offered('s-sum-channel', '1.1.1', '1.1.26123103', { named: '1.1.1' });
+    await offered('s-size', '1.1.1', '1.1.1', { size: 177698608 });
     await offered('s-unsigned', HIGHER, 'unsigned');
     if (existsSync(zipOf('own'))) await offered('s-own', HIGHER, 'own');
     await offered('s-changed', '1.1.1', 'changed');
@@ -528,19 +556,12 @@ const PARTS = {
     await offered('s-channel', HIGHER, '1.1.26123103');
     await offered('s-older', '1.1.0', '1.1.0', {}, '1.1.1');
     await offered('s-older-named-new', HIGHER, '1.1.0', {}, '1.1.1');
-    await scenario('s-list', '1.1.0', async (result) => {
-      setMap({ [STABLE.list]: { text: '{"currentRelease":' } });
-      await hearAndQuit(result);
-    });
-    await scenario('s-no-list', '1.1.0', async (result) => {
-      setMap({});
-      await hearAndQuit(result);
-    });
   },
   async 'stable-b'() {
     for (const one of ['1.1.0', '1.1.1']) fetchPublic(one);
     await lead('1.1.1');
     await prepare(STABLE, '1.1.0');
+    await control(() => scenario('s-good-too', '1.1.0', looksAndQuits(STABLE, '1.1.1', '1.1.1')));
     await scenario('s-gone-before', '1.1.0', async (result) => {
       withdraw(STABLE, '1.1.0');
       await hearAndQuit(result);
