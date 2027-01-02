@@ -84,13 +84,43 @@ bash "$targets/linux/beta/package.sh" release/linux-unpacked "$version" "$work/T
 sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends apparmor xvfb xauth x11-utils openbox \
   dbus-x11 gnome-keyring gcr libsecret-tools imagemagick lsof procps xdotool \
-  libkf5wallet-bin kwalletmanager >/dev/null
+  libkf5wallet-bin kwalletmanager tesseract-ocr tesseract-ocr-eng >/dev/null
 sudo apt-get install -y -qq --no-install-recommends "$work/Tuturuuu.deb" >/dev/null
+
+# A copy of Electron with cookies encrypted as in the app, which writes one
+# made-up cookie and ends.
+cp -R "$work/electron" "$work/probe"
+mkdir -p "$work/probe/resources/app"
+cat >"$work/probe/resources/app/package.json" <<'JSON'
+{ "name": "cookie-probe", "main": "main.js" }
+JSON
+cat >"$work/probe/resources/app/main.js" <<'JS'
+const { app, session } = require('electron');
+app.setPath('userData', process.env.PROBE_DATA);
+app.whenReady().then(async () => {
+  const { cookies } = session.defaultSession;
+  await cookies.set({
+    url: 'https://example.invalid',
+    name: 'made-up',
+    value: 'made-up',
+    expirationDate: Date.now() / 1000 + 3600,
+  });
+  await cookies.flushStore();
+  app.quit();
+});
+JS
+node - "$work/probe/electron" <<'NODE'
+const { flipFuses, FuseV1Options, FuseVersion } = require('@electron/fuses');
+flipFuses(process.argv[2], {
+  version: FuseVersion.V1,
+  [FuseV1Options.EnableCookieEncryption]: true,
+});
+NODE
 
 # Every state is tried, then the run fails if one of them failed.
 failed=0
-for mode in store none locked dismissed kwallet; do
-  HOME=$(mktemp -d) xvfb-run -a -s '-screen 0 1280x800x24' bash "$here/session.sh" "$mode" "$out" || failed=1
+for mode in store second none locked dismissed kwallet; do
+  HOME=$(mktemp -d) xvfb-run -a -s '-screen 0 1280x800x24' bash "$here/session.sh" "$mode" "$out" "$work/probe" || failed=1
 done
 
 node "$targets/check/records.mjs" "$app" /opt/tuturuuu-desktop/resources/lumen/lumen "$work/electron/electron"

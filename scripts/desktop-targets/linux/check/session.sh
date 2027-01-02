@@ -1,8 +1,10 @@
 #!/bin/bash
-# Usage inside xvfb-run, with an empty HOME: session.sh MODE OUT. Opens the
+# Usage inside xvfb-run, with an empty HOME: session.sh MODE OUT PROBE. Opens the
 # installed app with the password store in one state. Only a healthy store may be
-# admitted. In every other state nothing of an account may be kept.
+# admitted. In every other state the app has to say why, keep nothing of an
+# account and end.
 #   store      GNOME Keyring, unlocked
+#   second     unlocked, but the call that only the second store makes is denied
 #   none       no password store at all
 #   locked     GNOME Keyring locked, its question left unanswered
 #   dismissed  GNOME Keyring locked, its question dismissed
@@ -10,82 +12,155 @@
 set -euo pipefail
 mode=$1
 out=$2
+probe=$3
 cd "$HOME"
 export XDG_CONFIG_HOME="$HOME/config" XDG_DATA_HOME="$HOME/data"
 unlock() {
   printf %s "$1" |
     timeout 15s gnome-keyring-daemon --unlock --components=secrets >/dev/null
 }
-if [[ ${3-} != inside ]]; then
+if [[ ${4-} != inside ]]; then
   export XDG_CURRENT_DESKTOP=GNOME
+  bus=(dbus-run-session)
   case $mode in
     none)
       export XDG_CURRENT_DESKTOP=unknown DBUS_SESSION_BUS_ADDRESS="unix:path=$HOME/absent"
-      exec bash "$0" "$mode" "$out" inside
+      exec bash "$0" "$mode" "$out" "$probe" inside
       ;;
     kwallet) export XDG_CURRENT_DESKTOP=KDE KDE_SESSION_VERSION=5 ;;
+    second)
+      cat >bus.conf <<'CONF'
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <auth>EXTERNAL</auth>
+  <standard_session_servicedirs/>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+    <deny send_destination="org.freedesktop.secrets" send_interface="org.freedesktop.DBus.Properties" send_member="Get"/>
+  </policy>
+</busconfig>
+CONF
+      bus+=("--config-file=$HOME/bus.conf")
+      ;;
   esac
   if [[ $mode == locked || $mode == dismissed ]]; then
     # A first session makes the keyring. The app meets it locked in a new one.
-    secret=$(openssl rand -hex 24)
-    printf %s "$secret" | dbus-run-session -- bash -euc '
+    openssl rand -hex 24 | tr -d '\n' | dbus-run-session -- bash -euc '
       timeout 15s gnome-keyring-daemon --unlock --components=secrets >/dev/null
       printf probe | timeout 10s secret-tool store --label=Test desktop check
     '
   fi
-  exec dbus-run-session -- bash "$0" "$mode" "$out" inside
+  exec "${bus[@]}" -- bash "$0" "$mode" "$out" "$probe" inside
 fi
 case $mode in
-  store) unlock "$(openssl rand -hex 24)" ;;
+  store | second) unlock "$(openssl rand -hex 24)" ;;
   locked | dismissed)
     gnome-keyring-daemon --start --components=secrets >/dev/null
     ;;
 esac
+if [[ $mode == second ]]; then
+  # The first store's way in still works; the one call is refused.
+  printf probe | timeout 10s secret-tool store --label=Test desktop check
+  test "$(timeout 10s secret-tool lookup desktop check)" = probe
+  if dbus-send --session --print-reply --dest=org.freedesktop.secrets \
+    /org/freedesktop/secrets org.freedesktop.DBus.Properties.Get \
+    string:org.freedesktop.Secret.Service string:Collections >/dev/null 2>&1; then
+    echo 'second: the call is not denied'
+    exit 1
+  fi
+fi
 running() { pgrep -f '^/opt/tuturuuu-desktop/tuturuuu' >/dev/null; }
+ended() {
+  for ((tries = 0; tries < 60; tries += 1)); do
+    running || return 0
+    sleep 0.5
+  done
+  return 1
+}
+# Takes a picture and says whether the screen shows these words.
+shows() {
+  import -window root "$out/linux-$1.png"
+  tesseract "$out/linux-$1.png" - 2>/dev/null | tr '\n' ' ' | grep -Eqi "$2"
+}
+refusal='your sign.?in safe'
 
 openbox >wm.log 2>&1 &
 wm=$!
 /opt/tuturuuu-desktop/tuturuuu >app.log 2>&1 &
 trap 'kill "$wm" 2>/dev/null || true; pkill -f "^/opt/tuturuuu-desktop/" || true' EXIT
-sleep 20
-if [[ $mode == dismissed || $mode == kwallet ]]; then
-  import -window root "$out/linux-$mode-question.png"
-  # A question may come once for each of the two stores.
-  for _ in 1 2 3; do
-    xdotool key Escape || true
-    sleep 5
-  done
+fail() {
+  echo "$mode: $1"
+  tail -20 app.log
+  exit 1
+}
+sleep 30
+
+if [[ $mode == kwallet ]]; then
+  dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.NameHasOwner string:org.kde.kwalletd5 | grep -q 'boolean true' ||
+    fail 'the wallet service never started'
 fi
-sleep 10
-import -window root "$out/linux-$mode.png"
+case $mode in
+  store)
+    running || fail 'the app is not running'
+    import -window root "$out/linux-store.png"
+    ;;
+  locked)
+    shows locked 'keyring|unlock' || fail "the keyring's question is not on the screen"
+    ;;
+  dismissed | kwallet)
+    import -window root "$out/linux-$mode-question.png"
+    # A question may come once for each of the two stores. No key is pressed
+    # once the app's own window is there, so that it stays open.
+    for turn in 1 2 3; do
+      if shows "$mode-$turn" "$refusal"; then break; fi
+      xdotool key Escape || true
+      sleep 5
+    done
+    shows "$mode" "$refusal" || fail 'the app does not say why it stops'
+    ;;
+  *)
+    shows "$mode" "$refusal" || fail 'the app does not say why it stops'
+    ;;
+esac
 
 mark=$(find "$HOME" -name kept-by-system-store)
-# Every kept cookie has to be sealed with the store's own key.
-weak=$(python3 - "$HOME" <<'PY'
-import pathlib, sqlite3, sys
-weak = 0
-for path in pathlib.Path(sys.argv[1]).rglob('Cookies'):
-    db = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
-    for (value,) in db.execute('select encrypted_value from cookies'):
-        weak += bool(value) and not bytes(value).startswith(b'v11')
-print(weak)
-PY
-)
-[[ $weak == 0 ]] || { echo "$mode: $weak cookies sealed without the store's key"; exit 1; }
-if [[ $mode == store ]]; then
-  running || { echo 'The app is not running'; tail -20 app.log; exit 1; }
-  [[ -n $mark ]] || { echo 'The app did not admit the password store'; tail -20 app.log; exit 1; }
-  echo 'store: the app opened and admitted the password store'
+if [[ $mode != store ]]; then
+  [[ -z $mark ]] || fail 'the app admitted the password store'
+  [[ -z $(find "$HOME" \( -name Partitions -o -name Cookies \)) ]] ||
+    fail 'an account store was made'
 else
-  [[ -z $mark ]] || { echo "$mode: the app admitted the password store"; exit 1; }
-  [[ -z $(find "$HOME" \( -name Partitions -o -name Cookies \)) ]] || { echo "$mode: an account store was made"; exit 1; }
-  if running; then state='is still open'; else state='has closed'; fi
-  echo "$mode: nothing of an account was kept; the app $state"
+  [[ -n $mark ]] || fail 'the app did not admit the password store'
 fi
-pkill -f '^/opt/tuturuuu-desktop/' || true
-for ((tries = 0; tries < 60; tries += 1)); do
-  running || exit 0
-  sleep 0.5
-done
-echo 'The app did not end'
-exit 1
+
+case $mode in
+  store) pkill -f '^/opt/tuturuuu-desktop/' || true ;;
+  # The app waits inside the keyring's question and answers no ordinary signal.
+  locked) pkill -KILL -f '^/opt/tuturuuu-desktop/' || true ;;
+  *) xdotool key Return ;;
+esac
+ended || fail 'the app did not end'
+
+if [[ $mode == store ]]; then
+  # A cookie written by Electron itself, with cookies encrypted as in the app,
+  # has to be sealed with the store's own key. So has any cookie of the app.
+  PROBE_DATA="$HOME/cookie-probe" timeout 60s "$probe/electron" --no-sandbox
+  python3 - "$HOME" <<'PY'
+import pathlib, sqlite3, sys
+home = pathlib.Path(sys.argv[1])
+probed = 0
+for path in home.rglob('Cookies'):
+    db = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    for value, sealed in db.execute('select value, encrypted_value from cookies'):
+        assert not value, f'A cookie is kept unsealed in {path}'
+        assert bytes(sealed).startswith(b'v11'), f'A weak seal in {path}'
+        probed += 'cookie-probe' in path.parts
+assert probed, 'No cookie was written to look at'
+PY
+  echo 'store: the app was admitted and a cookie is sealed with the store key'
+else
+  echo "$mode: nothing of an account was kept; the app ended"
+fi
