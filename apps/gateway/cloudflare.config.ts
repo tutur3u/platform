@@ -32,7 +32,7 @@ export default defineConfig({
       GATEWAY_MODE: bindings.text('active'),
       PUBLIC_HOST: bindings.text('tuturuuu.com'),
       GATEWAY_MARKETING_GROUPS: bindings.text(
-        'legal,company,products,solutions,blog,home'
+        'legal,company,products,solutions,blog'
       ),
       GATEWAY_MARKETING_LEGACY_ROBOTS: bindings.text('1'),
       GATEWAY_RESPECT_ORIGIN_CACHE_CONTROL: bindings.text('false'),

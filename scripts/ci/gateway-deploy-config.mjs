@@ -12,8 +12,9 @@ import {
 // what operators set on the live Worker:
 // - plain-text vars: live values win over committed defaults, except mount
 //   paths are merged and the family flag is set by the deploy. Both origin
-//   overrides must match live. Routing switches (RESEARCH_ROUTING_ENABLED)
-//   take only the committed value, so a live override cannot turn a mount on.
+//   overrides must match live. Routing switches (RESEARCH_ROUTING_ENABLED,
+//   GATEWAY_MARKETING_GROUPS) take only the committed value, so a live value
+//   cannot turn a mount on or keep a page group on the marketing origin.
 // - service bindings: keep live and committed bindings and add flagged web
 //   families;
 // - secrets: not written here; a version upload inherits them. Every name in
@@ -27,7 +28,10 @@ const ORIGIN_NAMES = ['WEB_ORIGIN', 'MARKETING_ORIGIN'];
 const MOUNT_PATHS = 'GATEWAY_MOUNTED_PATHS';
 const MOUNT_PATH_PATTERN = /^\/([a-z][a-z0-9-]*)(?:\/\*)?$/u;
 const FORBIDDEN_NAMES = ['GATEWAY_ACCEPTANCE_HOST', 'VERCEL_PROTECTION_BYPASS'];
-export const COMMITTED_SWITCHES = ['RESEARCH_ROUTING_ENABLED'];
+export const COMMITTED_SWITCHES = [
+  'RESEARCH_ROUTING_ENABLED',
+  'GATEWAY_MARKETING_GROUPS',
+];
 const KEPT_TYPES = new Set([
   'plain_text',
   'secret_text',

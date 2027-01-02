@@ -237,6 +237,10 @@ and `MARKETING_ORIGIN` names its origin:
 | `blog` | `/blog` and its articles |
 | `home` | `/` and `/pricing` |
 
+The `home` group is not listed: `apps/web` serves the landing page at `/`, and
+`/pricing` redirects to its pricing section. Every gateway deploy takes the
+group list from the committed file, so a live value does not keep a group on.
+
 Without `MARKETING_ORIGIN` or a group name, that traffic stays on the web
 origin. The full group-to-path map, caching and robots handling are in the
 [gateway Worker](/build/devops/gateway-worker#marketing-page-groups) page.

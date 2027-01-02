@@ -285,6 +285,8 @@ Two Worker variables control the flip:
 - `MARKETING_ORIGIN`: the `https://` origin of the marketing Worker. Without it, every group stays on the web families.
 - `GATEWAY_MARKETING_GROUPS`: comma-separated group names served by the marketing origin, for example `legal,company`.
 
+Every gateway deploy applies the committed `GATEWAY_MARKETING_GROUPS` value and replaces the live one. The `home` group is not listed, so `apps/web` serves `/` and `/pricing`.
+
 Flip a group by adding its name and redeploying the gateway variables. Roll it back by removing the name, or by clearing `GATEWAY_MARKETING_GROUPS`. Cached pages from the other origin are keyed separately and expire within the cache window, so a rollback is complete within one stale period.
 
 Smoke for each group before the next one: anonymous 200 on two paths of the group, `x-gateway-cache` present, and `x-tuturuuu-runtime: native` on a cache MISS from the marketing origin.
