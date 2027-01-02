@@ -57,8 +57,10 @@ It refuses every run until `policy.json` holds both engine checksums and
 5. After a green run, start `desktop-nightly-chat.yaml` on main with the number of
    the run and both checksums from its summary. It opens the finished app on Macs
    that never had it and on Macs that had the version before. Its chat has to come,
-   answer a question and still be there after a new start. Offer no build without
-   this green check.
+   answer a question and still be there after a new start. A made-up key that the
+   version before has saved has to be found, and one that the finished app has
+   saved, after a new start. The summary says how the older key was saved. Offer no
+   build without this green check.
 6. Then make the public folder, from a checkout of the main
    commit that the run used: `prepare` in `scripts/lumen-packs/README.md`. The
    check in it refuses a build that `history/` already has, and the encrypted file
@@ -68,10 +70,10 @@ It refuses every run until `policy.json` holds both engine checksums and
 8. Once the list of updates is public, and before `latest.json` is, start
    `desktop-nightly-installed-update.yaml` on main with `nightly`, the version and
    both checksums. The version that people have has to update itself on two Macs,
-   from the menu and by quitting, and its task and the chat have to be there. The
-   log names the step that stopped. `FAIL`: withdraw the version at once.
-   `NOT TESTED`, or no word at all, before `the new version takes its place` has
-   passed: the check got stuck, so run it again. After that: look at the pictures
+   from the menu and by quitting, and its task, a made-up key and the chat have to
+   be there. The log names the step that stopped. `FAIL`: withdraw the version at
+   once. `NOT TESTED`, or no word at all, before `the new version takes its place`
+   has passed: the check got stuck, so run it again. After that: look at the pictures
    at once, and withdraw the version unless they show that only the check got
    stuck. The same workflow with `stable` and its public version shows beforehand
    that the check itself works. Each run uploads its pictures encrypted, for 3

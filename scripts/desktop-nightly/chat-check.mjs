@@ -11,10 +11,14 @@
 // has to replace itself with CHECK_ZIP from the public website. UPDATE_BY says
 // how: `menu` presses Install now, and `quit` only quits, as most people do. Then
 // the task and the chat have to be there.
+// A made-up key has to be found as well: one that the older version saved, after
+// the new one is in its place, and one that the new version saved, after a new
+// start.
 // No app starts unless the preparation has ended well: a keychain made for this
 // run opens with its password and keeps an entry, and macOS asks nothing.
 import { createHash } from 'node:crypto';
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -39,7 +43,10 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { EMPTY_DAY } from '../desktop-canary/signed-use/steps.mjs';
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
+import { ENGINE } from './contents.mjs';
+import { createKeyCheck, NEWER_KEY, OLDER_KEY } from './key-check.mjs';
 import { addRecord, answersFromIt, call } from './lumen-use.mjs';
+import { wayOf, withOwnEngine } from './older-engine.mjs';
 import {
   APPS,
   fitsNote,
@@ -70,6 +77,10 @@ const TARGET = {
 };
 const LUMEN = join(TARGET.data, 'Lumen');
 const marker = join(temp, 'prepared');
+const keys = createKeyCheck({
+  keychain: PATHS.keychain,
+  security: (...args) => run('security', ...args),
+});
 const NONE = '^No chats yet$';
 const FAILED = 'chats couldn’t be read';
 /** What `answersFromIt` asks, and what its made-up model says. */
@@ -110,6 +121,7 @@ async function prepare() {
       ...['security', 'add-generic-password', '-a', 'check', '-s', 'check'],
       ...['-w', 'made-up', PATHS.keychain]
     );
+    keys.assertFresh();
     assertNoPrompt(NOT_TESTED);
   });
   await step('in Applications', () => install(OLDER_ZIP || CHECK_ZIP));
@@ -120,8 +132,9 @@ async function prepare() {
 async function engineNow() {
   try {
     const read = (file) => readFileSync(join(LUMEN, 'data', file), 'utf8');
-    const { port } = JSON.parse(read('lumen.pid'));
+    const { pid, port } = JSON.parse(read('lumen.pid'));
     const session = {
+      pid,
       origin: `http://127.0.0.1:${port}`,
       secret: read('session-token').trim(),
     };
@@ -171,6 +184,44 @@ async function assertEngine() {
   );
   return engine.session;
 }
+/**
+ * A key that the older version has saved, and in words how. What goes wrong here
+ * says nothing about the new version.
+ */
+async function olderKey(started) {
+  let kept;
+  await beforeUpdate(async () => {
+    const state = await openChat(started, NONE, OLDER_CHAT);
+    need(state, 'Its chat says nothing');
+    const way = wayOf(versionNow(), state);
+    if (state === 'ready') {
+      const engine = await until(20, engineNow);
+      need(engine, 'The engine of the older version does not answer');
+      kept = await keys.save(engine.session, OLDER_KEY);
+    } else {
+      // Away from the chat, so the app doesn't start its engine once more.
+      await openTasks(started);
+      const program = join(TARGET.app, ENGINE);
+      const isRunning = () =>
+        run('ps', '-axww', '-o', 'args=').includes(program);
+      need(await until(20, () => !isRunning()), 'Its engine still runs');
+      const place = { program, folder: LUMEN, home: homedir() };
+      kept = await withOwnEngine(place, (session) =>
+        keys.save(session, OLDER_KEY)
+      );
+    }
+    assertNoPrompt();
+    say(`The key of the older version was saved ${way}.`);
+  });
+  return kept;
+}
+/** A fixed sentence, for the public log and the summary of the run. */
+function say(line) {
+  console.log(line);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary) appendFileSync(summary, `${line}\n`);
+}
+
 async function quit(started) {
   closeOffer(started);
   await started.quit();
@@ -186,14 +237,10 @@ async function tryIt() {
     started = await Started.open(TARGET);
     await started.firstPage();
   });
+  let kept;
   if (OLDER_ZIP) {
-    await step('the older version was used before', async () => {
-      // Whether its chat came makes no difference to the new one.
-      need(
-        await openChat(started, NONE, OLDER_CHAT),
-        'Its chat says nothing',
-        NOT_TESTED
-      );
+    await step('the older version was used before, and has a key', async () => {
+      kept = await olderKey(started);
       await quit(started);
     });
     await step('the new version starts in its place', async () => {
@@ -202,16 +249,24 @@ async function tryIt() {
       await started.home();
     });
   }
-  await useChat(started);
+  await useChat(started, kept);
 }
 
-/** From the first look at the chat to the last quit. */
-async function useChat(started) {
+/**
+ * From the first look at the chat to the last quit. `older` is what the version
+ * before has saved, where there was one.
+ */
+async function useChat(started, older) {
   await step('the chat is ready', () => assertChat(started, NONE));
   let session;
   await step('the engine is the one that the app was built for', async () => {
     session = await assertEngine();
   });
+  if (older)
+    await step('the key of the older version is found', async () => {
+      await keys.find(session, older);
+      assertNoPrompt();
+    });
   let title;
   await step('a question gets its answer', async () => {
     need((await addRecord(session)).list, 'The record', NOT_TESTED);
@@ -220,15 +275,31 @@ async function useChat(started) {
     need(chats?.length === 1, 'The chat is not in the list');
     title = titleWords(chats[0].title || QUESTION);
   });
+  let newer;
+  await step('a key is saved', async () => {
+    newer = await keys.save(session, NEWER_KEY);
+    assertNoPrompt();
+  });
   await step('the chat is still there after a new start', async () => {
     await quit(started);
     started = await Started.open(TARGET);
     await started.home();
     await assertChat(started, title);
-    await assertEngine();
+    session = await assertEngine();
     need(started.hands('press', title), 'press the chat', NOT_TESTED);
     need(started.shows(ANSWER, 30), 'The answer is not shown');
     picture('answer');
+  });
+  await step('every saved key is found after a new start', async () => {
+    for (const one of [older, newer]) if (one) await keys.find(session, one);
+    assertNoPrompt();
+    const [save, find] = [`save ${NEWER_KEY}`, `find ${NEWER_KEY}`];
+    const [saveOlder, findOlder] = [`save ${OLDER_KEY}`, `find ${OLDER_KEY}`];
+    keys.assertRan(
+      ...(OLDER_ZIP
+        ? [saveOlder, findOlder, save, findOlder, find]
+        : [save, find])
+    );
   });
   await step('quit', () => quit(started));
 }
@@ -339,6 +410,11 @@ async function update() {
     need(versionNow() !== CHECK_VERSION, 'It was installed too early');
   });
   await step('it has a task', () => beforeUpdate(() => addTask(started)));
+  let kept;
+  await step('it has a key', async () => {
+    kept = await olderKey(started);
+    need(versionNow() !== CHECK_VERSION, 'It was installed too early');
+  });
   await step(`the new version takes its place: ${UPDATE_BY}`, async () => {
     started = await BY[UPDATE_BY](started);
   });
@@ -358,14 +434,14 @@ async function update() {
     need(started.shows(`^${TASK}$`, 30), 'The task is gone');
     picture('task-after-update');
   });
-  await useChat(started);
+  await useChat(started, kept);
 }
 
 const modes = { prepare, try: tryIt, update };
 const mode = process.argv[2];
 if (!Object.hasOwn(modes, mode ?? ''))
   throw new Error('prepare, try or update');
-const minutes = mode === 'update' ? 20 : 10;
+const minutes = mode === 'update' ? 25 : 14;
 setTimeout(() => process.exit(1), minutes * 60_000).unref();
 mkdirSync(PATHS.shown, { recursive: true });
 await modes[mode]();
