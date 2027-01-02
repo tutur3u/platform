@@ -310,10 +310,23 @@ function unreviewedLogUses(
   );
 }
 
+/**
+ * The name `console`, with any letter written as an escape and line
+ * continuations between letters. Every call this scan reports starts from that
+ * name, so a file without it needs no parsing, which is slow under coverage.
+ */
+const consoleName = new RegExp(
+  [...'console']
+    .map((letter) => String.raw`(?:\\\s+)*(?:\\?${letter}|\\[ux\d][\da-f{}]*)`)
+    .join(''),
+  'iu'
+);
+
 function logViolations(
   source: string,
   file = mailSanitizer + '-fixture.ts'
 ): number[] {
+  if (!consoleName.test(source)) return [];
   let ast: unknown;
   try {
     ast = parse(source, {
@@ -423,6 +436,12 @@ describe('Mail and shared server log safety', () => {
     'console.table([{ to: recipient }])',
     "self.console.error('failure', error)",
     'console.error`failure ${error}`',
+    String.raw`c\u006fnsole.error('failure', error)`,
+    String.raw`globalThis['con\x73ole'].error('failure', error)`,
+    String.raw`c\u{6f}nsole.error('failure', error)`,
+    String.raw`globalThis['c\onsole'].error('failure', error)`,
+    String.raw`globalThis['con\163ole'].error('failure', error)`,
+    "globalThis['con\\\nsole'].error('failure', error)",
     sanitizerImport +
       "console.warn('failure', { frames: safeErrorFields(error) })",
   ])('rejects %s', (source) => {
