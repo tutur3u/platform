@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { armed } from './armed.ts';
+import { armed, READY_LIMIT_MS } from './armed.ts';
 import {
   READER,
   withAgent,
@@ -142,6 +142,25 @@ opened = lambda do
 rescue StandardError
   false
 end
+# An app that somebody opens meanwhile finds 'working' and the lock, and quits at
+# once by itself. So whoever starts an app here takes 'working' away first.
+working = File.join(folder, 'working')
+over = lambda { File.unlink(working) if File.symlink?(working) || File.exist?(working) }
+free = lambda do
+  40.times.any? do
+    is = closed.call
+    sleep 0.25 unless is
+    is
+  end
+end
+# One that is about to quit for this helper is no open app.
+settled = lambda do
+  40.times.any? do
+    is = opened.call
+    sleep 0.25 if is
+    !is
+  end
+end
 ended = lambda do
   60.times.any? do
     begin
@@ -202,7 +221,17 @@ unmark = lambda do |path|
   end
 end
 current = lambda { raise unless auth['expires'] > (Time.now.to_f * 1000).to_i }
+genuine = lambda do
+  Timeout.timeout(60) do
+    verify.call(next_app, new_rule, engine_rule)
+    sealed.call(next_app, checksum)
+  end
+end
 alone.call
+over.call
+# This reads every file of both apps, so it happens while the app still runs.
+Timeout.timeout(60) { verify.call(live, old_rule, engine_rule) }
+genuine.call
 armed.call
 exit unless ended.call
 locate = Fiddle::Function.new(Fiddle::Handle::DEFAULT['proc_pidpath'],
@@ -218,21 +247,17 @@ said = lambda do |id|
 rescue SystemCallError, RuntimeError
   false
 end
-swapped = healthy = left = false
-pid = nil
-begin
-  # The next start finds the exchange by this, also if this helper is gone.
+# The next start finds the exchange by this, also if this helper is gone. Whatever
+# ends before it was no try, so that build may be tried again.
+tried = lambda do
   record.call('attempted', JSON.generate({ v: 1, before: before, after: build,
     oldHash: old_rule[/cdhash H"([a-f0-9]{40})"/, 1],
     newHash: new_rule[/cdhash H"([a-f0-9]{40})"/, 1], sha256: checksum, original: original, candidate: candidate }))
-  genuine = lambda do
-    Timeout.timeout(60) do
-      verify.call(next_app, new_rule, engine_rule)
-      sealed.call(next_app, checksum)
-    end
-  end
-  Timeout.timeout(60) { verify.call(live, old_rule, engine_rule) }
-  genuine.call
+end
+swapped = healthy = left = spent = false
+pid = nil
+begin
+  record.call('working', '1')
   current.call
   # A withdrawal, replacement or unreachable repository leaves the old app intact,
   # and the new one with its mark.
@@ -241,17 +266,27 @@ begin
       auth.fetch('hostKey'), 'tip', '', auth['tip'])
     raise unless status.success? && tip == auth['tip'] + "\n"
   end
-  # The last step before the exchange, and the checks start again after it.
   raise unless identity.call(next_app) == candidate
-  Timeout.timeout(30) { unmark.call(next_app) }
-  raise unless identity.call(next_app) == candidate
-  Timeout.timeout(30) { unmarked.call(next_app) }
-  genuine.call
-  # The person may have opened Canary again while we verified the offer.
-  raise unless closed.call
+  # The person may have opened Canary again meanwhile. It makes way by itself.
+  raise unless free.call
+  # The last step before the exchange, and the checks start again after it. A
+  # copy that is not as it should be now is never tried again.
+  begin
+    Timeout.timeout(30) { unmark.call(next_app) }
+    raise unless identity.call(next_app) == candidate
+    Timeout.timeout(30) { unmarked.call(next_app) }
+    genuine.call
+  rescue Timeout::Error
+    raise
+  rescue StandardError
+    spent = true
+    raise
+  end
+  raise unless free.call
   current.call
   raise unless JSON.parse(read_private.call(File.join(File.dirname(folder), 'switches.json'))) == JSON.parse(switches)
   raise unless identity.call(live) == original && identity.call(next_app) == candidate
+  tried.call
   raise unless closed.call
   swap.call
   swapped = true
@@ -261,6 +296,8 @@ begin
     sealed.call(live, checksum)
     unmarked.call(live)
   end
+  raise unless free.call
+  over.call
   pid = launch.call('TUTURUUU_UPDATE_TRIAL' => File.basename(folder) + ':' + nonce + ':' + build)
   polls = 0
   # A trial that hangs, or waits behind the app's lock, may still hold work. So
@@ -284,7 +321,29 @@ begin
     end
   end
 ensure
-  result = healthy ? 'healthy' : (swapped ? 'rollback' : 'deferred')
+  result = healthy ? 'healthy' : (swapped ? 'rollback' : (spent ? 'refused' : 'deferred'))
+  # Nothing was exchanged, and nothing is wrong with the copy. It stays for the
+  # next time, which waits longer after each try.
+  if result == 'deferred'
+    File.unlink(attempt) if File.exist?(attempt)
+    count = begin
+      Integer(JSON.parse(read_private.call(File.join(folder, 'deferred.json')))['count'])
+    rescue StandardError
+      0
+    end
+    begin
+      File.unlink(File.join(folder, 'deferred.json')) if count > 0
+      record.call('deferred.json', JSON.generate({ count: count + 1, at: (Time.now.to_f * 1000).to_i }))
+    rescue StandardError
+      # The app opens all the same.
+    end
+  end
+  # A copy that is not as it should be is no better the next time.
+  begin
+    tried.call if result == 'refused' && !File.exist?(attempt)
+  rescue StandardError
+    # The app opens all the same.
+  end
   unless healthy
     if swapped
       # Never exchange the files under a running app, also after an error above.
@@ -302,10 +361,12 @@ ensure
     # Never launch two copies against one profile, and nothing after a quit.
     if !left && identity.call(live) == original
       Timeout.timeout(120) { verify.call(live, old_rule, engine_rule) }
-      launch.call({}) if !opened.call && identity.call(live) == original
+      over.call
+      launch.call({}) if settled.call && identity.call(live) == original
     end
   end
-  record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: result }))
+  over.call
+  record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: result })) unless result == 'deferred'
 end
 `;
 
@@ -324,6 +385,7 @@ export const RECOVER =
 old_rule, new_rule, engine_rule, checksum, original, candidate, before, build = ARGV.drop(3)
 # Another helper that still lives does the same itself.
 raise unless lock.flock(File::LOCK_EX | File::LOCK_NB) == 0
+over.call
 pending = lambda do
   identity.call(live) == candidate && identity.call(next_app) == original && !confirmed.call(build, checksum)
 end
@@ -415,7 +477,9 @@ export async function prepare(
       },
     }
   );
-  return armed(child, 10_000, () => writeIdentity(child.stdin, 'github-read'));
+  return armed(child, READY_LIMIT_MS, () =>
+    writeIdentity(child.stdin, 'github-read')
+  );
 }
 
 export function receipt(folder: string, nonce: string, build: string) {

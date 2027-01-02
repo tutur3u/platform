@@ -3,6 +3,26 @@ import { OLDEST } from './oldest.ts';
 
 export const EARLIER: readonly Change[] = [
   {
+    id: 'tasks-in-workspaces',
+    about: 'tasks',
+    kind: 'new',
+    channels: ['canary', 'dev'],
+    open: 'app',
+    text: {
+      en: 'Read the tasks of your workspaces in Tasks, board by board. To add or change a task there, choose “Open on the website”.',
+      vi: 'Xem công việc của các không gian làm việc ngay trong Công việc, theo từng bảng. Để thêm hoặc sửa công việc ở đó, hãy chọn “Mở trên trang web”.',
+    },
+  },
+  {
+    id: 'offline-mode',
+    about: 'tuturuuu',
+    kind: 'new',
+    text: {
+      en: 'Offline mode, in the menu at your name: you stay signed in, your apps use what is on this Mac, and Tuturuuu connects to nothing until you turn it off. Mira can’t run in it yet.',
+      vi: 'Chế độ ngoại tuyến, trong trình đơn ở tên của bạn: bạn vẫn đăng nhập, các ứng dụng dùng những gì có trên máy Mac này, và Tuturuuu không kết nối tới đâu cho đến khi bạn tắt chế độ này. Mira chưa chạy được trong chế độ này.',
+    },
+  },
+  {
     id: 'workspace-pictures',
     about: 'tuturuuu',
     kind: 'better',
@@ -662,27 +682,6 @@ export const EARLIER: readonly Change[] = [
       vi: '“Trang chủ mới”, một thử nghiệm bạn có thể bật trong Cài đặt, mục Thử nghiệm, nay hiện công việc quá hạn trước các công việc khác và hiện tiêu đề của tối đa ba cuộc trò chuyện gần đây.',
     },
     open: '/settings/labs',
-  },
-  {
-    id: 'closing-says-unknown',
-    about: 'chat',
-    kind: 'fixed',
-    channels: ['canary'],
-    text: {
-      en: 'If Chat doesn’t respond when you close the app, the question now says so. Before, it said that Chat was still writing an answer.',
-      vi: 'Nếu Trò chuyện không phản hồi khi bạn đóng ứng dụng, câu hỏi nay nói rõ điều đó. Trước đây, câu hỏi báo rằng Trò chuyện vẫn đang viết câu trả lời.',
-    },
-  },
-  {
-    id: 'lock-options-when-on',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['canary'],
-    text: {
-      en: 'In Settings, the options of the app lock now show only while “Lock Tuturuuu” is on.',
-      vi: 'Trong Cài đặt, các tùy chọn khóa ứng dụng nay chỉ hiện khi bạn bật “Khóa Tuturuuu”.',
-    },
-    open: '/settings/privacy',
   },
   ...OLDEST,
 ];

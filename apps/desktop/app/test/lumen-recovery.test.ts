@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { send } from '../src/main/engine/calls.ts';
@@ -10,7 +16,7 @@ import {
   refusals,
 } from '../src/main/lumen/recovery.ts';
 import { createLumenService } from '../src/main/lumen/service.ts';
-import { aFolder, aProgram, letSay, until } from './lumen-help.ts';
+import { aFolder, aProgram, later, letSay, until } from './lumen-help.ts';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
 const copyId = '2026-01-02T03-04-05.006Z-abcdef';
@@ -95,7 +101,7 @@ function fixture(t: test.TestContext, engine = aProgram(t), display?: Tell) {
 }
 
 test(
-  'each refused service exit explains the next step once and blocks auto-restart',
+  'a service exit refused twice in a row explains the next step once and stops the restarts',
   noWindows,
   async (t) => {
     for (const [code, kind] of [
@@ -109,13 +115,99 @@ test(
       );
       assert.equal(await service.open(), false);
       assert.equal(await service.open(), false);
-      assert.equal(starts(), 1);
+      assert.equal(await service.open(() => true, true), false);
+      assert.equal(starts(), 2);
       assert.deepEqual(
         notices.map(([why, list]) => [why, list.length]),
         [[kind, 0]]
       );
       assert.ok(refusals[kind].en && refusals[kind].vi);
     }
+  }
+);
+
+/** Refuses so many starts with this code, and then runs. */
+const refusesFirst = (times: number, code = 74) => `{
+  const { dirname, join } = require('node:path');
+  const fs = require('node:fs');
+  const note = join(dirname(process.env.LUMEN_HOME), 'refused');
+  const so = fs.existsSync(note) ? Number(fs.readFileSync(note, 'utf8')) : 0;
+  fs.writeFileSync(note, String(so + 1));
+  if (so < ${times}) process.exit(${code});
+}`;
+
+test(
+  'one refused start that passes is no message: the engine runs',
+  noWindows,
+  async (t) => {
+    for (const code of [74, 75, 76]) {
+      const { service, notices, meta, starts } = fixture(
+        t,
+        aProgram(t, undefined, refusesFirst(1, code))
+      );
+      meta({});
+      assert.equal(await service.open(() => true, true), true);
+      assert.ok(service.session);
+      assert.equal(starts() >= 2, true);
+      assert.deepEqual(notices, []);
+    }
+  }
+);
+
+test(
+  'after a proven refusal a page starts the engine again in the same run',
+  noWindows,
+  async (t) => {
+    const { service, notices, data, meta } = fixture(
+      t,
+      aProgram(t, undefined, refusesFirst(2))
+    );
+    meta({});
+    const refused = () =>
+      Number(readFileSync(join(data, '../refused'), 'utf8'));
+    assert.equal(await service.open(() => true, true), false);
+    assert.equal(notices.length, 1);
+    // Neither the app itself nor a burst of questions from one page starts it.
+    assert.equal(await service.open(), false);
+    later(t, 3_000);
+    assert.equal(await service.open(() => true, true), false);
+    assert.equal(refused(), 2);
+    assert.equal(await service.open(), true);
+    assert.equal(notices.length, 1);
+    assert.equal(notices[0]?.[2](), false);
+  }
+);
+
+test(
+  'each proven refusal that a page meets is said, with its own reason',
+  noWindows,
+  async (t) => {
+    const { service, notices, data } = fixture(
+      t,
+      aProgram(
+        t,
+        "process.exit(Number(require('node:fs').readFileSync(process.env.LUMEN_HOME + '/../code', 'utf8')));"
+      )
+    );
+    mkdirSync(data, { recursive: true });
+    const code = (is: number) =>
+      writeFileSync(join(data, '../code'), String(is));
+    const said = () => notices.map(([why]) => why);
+    code(76);
+    assert.equal(await service.open(), false);
+    assert.deepEqual(said(), ['copy-failed']);
+    // One page's questions share a refusal, and the app's own starts say nothing.
+    assert.equal(await service.open(), false);
+    later(t, 3_000);
+    assert.equal(await service.open(() => true, true), false);
+    assert.deepEqual(said(), ['copy-failed']);
+    assert.equal(await service.open(), false);
+    assert.deepEqual(said(), ['copy-failed', 'copy-failed']);
+    code(74);
+    later(t, 3_000);
+    assert.equal(await service.open(), false);
+    assert.deepEqual(said().slice(2), ['data-missing-or-damaged']);
+    assert.equal(notices[2]?.[2](), true);
   }
 );
 
@@ -278,27 +370,32 @@ test('a missing chat can still open a child and keep a copy', async (t) => {
 });
 
 test(
-  'a refusal survives lock or window closure until first visible display',
+  'a proven refusal survives lock or window closure until first visible display',
   noWindows,
   async (t) => {
     const { setLocked } = await import('../src/main/lock/state.ts');
     t.after(() => setLocked(false));
-    for (const timing of ['locked', 'before-lock', 'before-close']) {
-      const during = timing === 'locked';
+    for (const timing of ['before-lock', 'before-close']) {
       const first = Promise.withResolvers<boolean>();
       const visible: string[] = [];
       let attempts = 0;
-      const { service, meta, starts } = fixture(t, aProgram(t), (kind) => {
-        attempts++;
-        if (!during && attempts === 1) return first.promise;
-        visible.push(kind);
-        return true;
-      });
+      const { service, data, meta, starts } = fixture(
+        t,
+        aProgram(
+          t,
+          undefined,
+          "if (require('node:fs').existsSync(process.env.LUMEN_HOME + '/../refuse')) process.exit(75);"
+        ),
+        (kind) => {
+          attempts++;
+          if (attempts === 1) return first.promise;
+          visible.push(kind);
+          return true;
+        }
+      );
       meta({});
       assert.ok(await service.open());
-      const count = starts();
       const session = service.session!;
-      if (during) setLocked(true);
       await assert.rejects(
         send(
           session,
@@ -309,7 +406,12 @@ test(
         )
       );
       assert.ok(await until(() => !service.session));
-      assert.equal(attempts, during ? 0 : 1);
+      // One refusal proves nothing. The next start gives the same one.
+      assert.equal(attempts, 0);
+      writeFileSync(join(data, '../refuse'), '');
+      assert.equal(await service.open(() => true, true), false);
+      assert.equal(attempts, 1);
+      const count = starts();
       if (timing === 'before-close') await service.close();
       else setLocked(true);
       first.resolve(false);

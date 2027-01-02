@@ -41,7 +41,8 @@ function end(signal) {
   try {
     process.kill(-service.pid, signal);
   } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
+    // macOS says EPERM while the end of the group is not taken note of yet.
+    if (!['ESRCH', 'EPERM'].includes(error.code)) throw error;
   }
 }
 

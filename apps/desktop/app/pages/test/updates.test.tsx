@@ -120,6 +120,23 @@ test('Install now is there only for a verified version', () => {
   expect(ready.textContent).toContain('New version: 1.0.2');
 });
 
+test('a restart that did not go ahead says why beside its button', () => {
+  const updates = {
+    ...{ update: { ...NEWS, is: 'ready', available: '1.0.2' } as const },
+    ...{ stayed: 'writing' as const, channels },
+  };
+  for (const [language, words] of [
+    ['en', 'Mira is still writing'],
+    ['vi', 'Mira vẫn đang viết'],
+  ] as const) {
+    const html = drawNews(<Updates updates={updates} />, language);
+    const { body } = parseHTML(
+      `<!doctype html><html><body>${html}</body></html>`
+    ).document;
+    expect(body.querySelector('[role=alert]')?.textContent).toContain(words);
+  }
+});
+
 test('the time of an update can be chosen only while they are on', () => {
   const when = updatesEn['appUpdates.when'];
   expect(draw({ auto: false }).textContent).not.toContain(when);

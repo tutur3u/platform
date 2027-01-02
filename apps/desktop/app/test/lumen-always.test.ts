@@ -60,20 +60,37 @@ test('it comes back after it ended, but not again and again', async (t) => {
   assert.equal(now.opens, 4);
 });
 
-test('a start that failed is not repeated by itself', async (t) => {
+test('a start that failed is tried again three times, and then a page has to ask', async (t) => {
   const { now, pass, service } = aWindow(t);
   now.works = false;
   await pass(1_000);
   await pass(5_000);
+  assert.equal(now.opens, 1);
   await pass(5_000);
-  assert.deepEqual([now.opens, now.told], [1, 0]);
+  assert.equal(now.opens, 2);
+  await pass(60_000);
+  assert.equal(now.opens, 3);
+  await pass(5 * 60_000);
+  assert.equal(now.opens, 4);
+  for (let look = 0; look < 20; look += 1) await pass(5 * 60_000);
+  assert.deepEqual([now.opens, now.told], [4, 0]);
   // A page started it meanwhile, so it is looked after again.
   now.works = true;
   service.session = {};
   await pass(5_000);
   service.session = null;
   await pass(5_000);
-  assert.equal(now.opens, 2);
+  assert.equal(now.opens, 5);
+});
+
+test('a fault that passes needs no page and no restart of the app', async (t) => {
+  const { now, pass } = aWindow(t);
+  now.works = false;
+  await pass(1_000);
+  now.works = true;
+  await pass(5_000);
+  await pass(5_000);
+  assert.deepEqual([now.opens, now.told], [2, 1]);
 });
 
 test('nothing starts while locked, offline or without the window', async (t) => {

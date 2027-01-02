@@ -9,6 +9,7 @@ import { LaterFile } from '../src/main/updates/later-file.ts';
 import { createNotice } from '../src/main/updates/notice.ts';
 import { NOTICE_PAGE } from '../src/main/updates/notice-page.ts';
 import { noticeOf, updatedNotice } from '../src/main/updates/notice-state.ts';
+import { type Stay, stays } from '../src/main/updates/stays.ts';
 import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
 import type { UpdateNews } from '../src/shared/updates.ts';
 import { BaseWindow, seen, View } from './fake-electron.ts';
@@ -43,7 +44,7 @@ const news = (more: Partial<UpdateNews>): UpdateNews => ({
   available: '53',
   ...more,
 });
-const none = { canAccept: false, hasStayed: false };
+const none = { canAccept: false, stayed: null };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 test('a check alone makes no notice, and neither does its failure', () => {
@@ -98,6 +99,7 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
   const at = {
     news: news({ is: 'loading', ...first }),
     goes: true,
+    why: null as Stay | null,
     window: { notices: {} } as AppWindow | null,
   };
   const path = join(temporary(t), 'update-later.json');
@@ -156,6 +158,9 @@ function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
     accept: (version) => void log.push(`accept ${version}`),
     async install() {
       log.push('install');
+      stays.begin('press');
+      if (at.why) stays.because(at.why);
+      stays.end(at.goes);
       return at.goes;
     },
   });
@@ -236,12 +241,16 @@ test('a restart that does not go ahead is said, and can be asked for again', asy
   press('install');
   await tick();
   assert.match(shown.at(-1)?.detail ?? '', /still open/);
+  at.why = 'writing';
+  press('install');
+  await tick();
+  assert.match(shown.at(-1)?.detail ?? '', /Mira is still writing/);
   assert.equal(shown.at(-1)?.main?.act, 'install');
   at.goes = true;
   press('install');
   await tick();
   assert.equal(shown.at(-1)?.detail, '');
-  assert.equal(log.filter((one) => one === 'install').length, 2);
+  assert.equal(log.filter((one) => one === 'install').length, 3);
 });
 
 test('without a window nothing is drawn, and a new one gets the notice', (t) => {

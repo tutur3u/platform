@@ -18,6 +18,12 @@ import { fileURLToPath } from 'node:url';
 /** The real program, if the caller names one. Every entry is made up. */
 export const REAL_ENGINE = process.env.LUMEN_ENGINE;
 
+/** Lets the app's own clock, which no change of the date moves, run ahead. */
+export function later(t: test.TestContext, ms: number) {
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, 'now', () => now() + ms);
+}
+
 const GUARDIAN = fileURLToPath(
   new URL('../engine/guardian.cjs', import.meta.url)
 );
@@ -53,10 +59,17 @@ createServer((request, response) => {
   const known = request.headers['x-lumen-token'] === token;
   if (known && request.url === '/fixture/exit75') process.exit(75);
   // So many questions about answers get none at all.
-  const silent = request.url === '/api/answers' ? told('silent.json', 0) : 0;
+  const asks = ['/api/answers', '/api/held'].includes(request.url);
+  const silent = asks ? told('silent.json', 0) : 0;
   if (silent > 0) return writeFileSync(join(home, 'silent.json'), JSON.stringify(silent - 1));
-  response.writeHead(known ? told('status.json', 200) : 401, { 'content-type': 'application/json' });
-  if (known && request.url === '/api/answers') return response.end(JSON.stringify(told('answers.json', [])));
+  // A first project that was deleted refuses what is asked in its name.
+  const gone = request.url === '/api/answers' && !request.headers['x-lumen-project'] && told('deleted.json', false);
+  response.writeHead(known ? (gone ? 410 : told('status.json', 200)) : 401, { 'content-type': 'application/json' });
+  const answers = told('answers.json', []);
+  if (known && request.url === '/api/answers') return response.end(JSON.stringify(answers));
+  const isOpen = ({ state }) => state === 'waiting' || state === 'writing';
+  const held = () => answers.filter(isOpen).map(() => ({ why: 'answering', project: null }));
+  if (known && request.url === '/api/held') return response.end(JSON.stringify(Array.isArray(answers) ? held() : answers));
   response.end(JSON.stringify(known ? { dataDir: home, version: told('meta.json', {}).contract ? undefined : '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
 }).listen(Number(process.argv[4]), '127.0.0.1', function () {
   writeFileSync(join(home, 'session-token'), token);
@@ -78,6 +91,7 @@ export function letSay(
     | 'meta.json'
     | 'answers.json'
     | 'closes.json'
+    | 'deleted.json'
     | 'silent.json',
   value: unknown
 ): void {
@@ -96,11 +110,15 @@ export function aFolder(t: test.TestContext): string {
  * A program that starts a guardian as the engine's does, then a stand-in. The
  * guardian of a Mac's engine passes on the number that says why it refused.
  */
-export function aProgram(t: test.TestContext, engine = STAND_IN): string {
+export function aProgram(
+  t: test.TestContext,
+  engine = STAND_IN,
+  before = ''
+): string {
   const folder = aFolder(t);
   const guardian = readFileSync(GUARDIAN, 'utf8');
   writeFileSync(join(folder, 'guardian.cjs'), guardian);
-  writeFileSync(join(folder, 'stand-in.cjs'), engine);
+  writeFileSync(join(folder, 'stand-in.cjs'), before + engine);
   const program = join(folder, 'lumen');
   writeFileSync(
     program,

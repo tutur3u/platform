@@ -26,7 +26,7 @@ import { drafts } from './drafts';
 import { groupsOf, type Row } from './groups';
 import { chatAt, placeOfChat } from './place';
 import type { Chat } from './types';
-import { useWhy } from './why';
+import { ReadFailure } from './read-failure';
 import './chat.css';
 
 const MARKS = { busy: 'chat-ring', new: 'chat-dot' } as const;
@@ -133,7 +133,6 @@ export function ChatColumn(props: ColumnProps) {
 
 function AccountColumn({ compact, onOpened }: ColumnProps) {
   const { t, language } = useI18n();
-  const why = useWhy();
   const { history } = useRouter();
   const open = chatAt(usePlace());
   const field = useRef<HTMLInputElement>(null);
@@ -243,9 +242,13 @@ function AccountColumn({ compact, onOpened }: ColumnProps) {
         {t('chat.app.shared')}
       </p>
       {chats.error && (
-        <p role="alert" className="px-2.5 py-2 text-sm">
-          {t('chat.app.loadFailed', { why: why(chats.error) })}
-        </p>
+        <div className="px-2.5 py-2">
+          <ReadFailure
+            error={chats.error}
+            isBusy={chats.isFetching}
+            again={() => void chats.refetch()}
+          />
+        </div>
       )}
       <p
         role="status"

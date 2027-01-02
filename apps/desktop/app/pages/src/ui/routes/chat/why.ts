@@ -13,3 +13,15 @@ export function useWhy() {
     return isWhy(key) ? t(key) : errorMessage(error);
   };
 }
+
+/** An engine that isn't there yet says nothing about the chats, so it is no alarm. */
+export const isWaiting = (error: unknown) =>
+  error instanceof ApiError && error.code === 'offline';
+
+/** Why chats couldn't be read. */
+export function useUnread() {
+  const { t } = useI18n();
+  const why = useWhy();
+  return (error: unknown) =>
+    isWaiting(error) ? why(error) : t('chat.app.loadFailed', { why: why(error) });
+}

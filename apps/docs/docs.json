@@ -201,6 +201,7 @@
               "platform/features/meet-parley-activity",
               "platform/features/meet-whiteboard-timer",
               "platform/features/meet-mobile-parity",
+              "platform/features/desktop-ai-engine",
               "platform/features/desktop-updates",
               "platform/features/desktop-app-icons",
               "platform/features/mobile-workspace-tools",

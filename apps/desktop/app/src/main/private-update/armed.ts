@@ -1,6 +1,9 @@
 import type { ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
 
+/** A helper verifies whole apps first, and that reads every file of them. */
+export const READY_LIMIT_MS = 120_000;
+
 /** A helper that is ready, and does nothing before the app has really quit. */
 export type Armed = {
   ready(): boolean;

@@ -19,6 +19,10 @@ import {
   UPDATE_FAULTS,
   UPDATE_WHENS,
 } from '../../../../../src/shared/updates-text';
+import {
+  type Stay,
+  stayedText,
+} from '../../../../../src/shared/update-stays';
 import { shownVersion } from '../../../../../src/shared/version';
 import {
   SettingsRow,
@@ -98,8 +102,9 @@ function Act({
 function State({
   news,
   canAccept,
+  stayed,
   ...part
-}: Part & { news: UpdateNews; canAccept: boolean }) {
+}: Part & { news: UpdateNews; canAccept: boolean; stayed: Stay | null }) {
   const { t, language } = useI18n();
   const { is, current, available, checkedAt, offerEndedAt, why } = news;
   return (
@@ -108,6 +113,9 @@ function State({
       hint={
         <>
           {why && <div>{t(UPDATE_FAULTS[why])}</div>}
+          {stayed && (
+            <div role="alert">{stayedText(stayed, language === 'vi')}</div>
+          )}
           {is === 'unoffered' && offerEndedAt && (
             <div>
               {t('appUpdates.offerEnded', {
@@ -279,7 +287,8 @@ function useAsk(): Part {
     try {
       const answer = await does();
       // `unknown`: the app was locked meanwhile, so it may be done.
-      if (!answer.ok && answer.why !== 'unknown')
+      // Why a restart did not go ahead stands beside its button.
+      if (!answer.ok && answer.why !== 'unknown' && does !== installUpdate)
         toast.error(t('appUpdates.notSaved'));
     } finally {
       setAsking(false);
@@ -290,7 +299,7 @@ function useAsk(): Part {
 
 /** How this app updates, and the way to our other versions. The menu shows the same. */
 export function Updates({
-  updates: { update, canAccept = false, channels },
+  updates: { update, canAccept = false, stayed = null, channels },
   name = 'Tuturuuu',
 }: {
   updates: UpdateSettings;
@@ -304,7 +313,12 @@ export function Updates({
     <SettingsSection id="updates" title={t('updates.next')}>
       {update ? (
         <>
-          <State news={update} canAccept={canAccept} {...part} />
+          <State
+            news={update}
+            canAccept={canAccept}
+            stayed={stayed}
+            {...part}
+          />
           <Choices news={update} {...part} />
         </>
       ) : channels.current === 'dev' ? (

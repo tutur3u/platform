@@ -1,7 +1,6 @@
 import { watchRecovery, type Tell } from './recovery.ts';
 import { join } from 'node:path';
 import {
-  answerProjects,
   isWritingOwn,
   knownIdle,
   nativeSession,
@@ -19,6 +18,8 @@ import {
   startEngine,
   throwAway,
 } from './engine.ts';
+import { heldBy } from '../engine/held.ts';
+import { stays } from '../updates/stays.ts';
 
 /**
  * Lumen's engine for the app's own pages, and no page of Lumen: this file opens
@@ -144,13 +145,19 @@ const CHECKED_FOR_MS = 10 * 60_000;
 const ASK_LIMIT_MS = 2_000;
 /** An engine that has long done nothing can need a moment, so it is asked once more. */
 const ASK_AGAIN_AFTER_MS = 1_000;
+/** One page asks for several things at once. They share one refusal of the engine. */
+const REFUSED_FOR_MS = 3_000;
 /** What the engine that came with this app says of itself. */
 const PACKED: Contract = { native: true, version: null, format: SOURCE.format };
 
 export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
+  /** Why the last start was refused. It can pass, so one refusal says nothing yet. */
+  let doubted: Parameters<Tell>[0] | undefined;
+  /** Two fresh starts in a row were refused for one reason. Only a page's request tries again. */
   let blocked = false;
+  let refusedAt = 0;
   let pending: Parameters<Tell>[0] | undefined;
   let presenting = false;
   let requested = false;
@@ -164,9 +171,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     try {
       do {
         requested = false;
-        if (
-          await host.notifyRecovery(pending, [], () => blocked && !isLocked())
-        )
+        const mine = turn;
+        const current = () => blocked && turn === mine && !isLocked();
+        const said: Parameters<Tell>[0] = pending;
+        // Another reason that came meanwhile still has to be said.
+        if ((await host.notifyRecovery(said, [], current)) && pending === said)
           pending = undefined;
       } while (requested && pending && !isLocked());
     } catch {
@@ -234,6 +243,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     const isOver = () =>
       turn !== mine || isLocked() || isStopped() || (!admitted && !wanted());
     await ending;
+    let isCounted = false;
     let notified = false;
     function verificationFailed(interrupted = false) {
       if (notified || !isAwaited || isOver()) return;
@@ -254,11 +264,19 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       if (
         error instanceof EngineRefused &&
         error.why !== 'folder-is-a-link' &&
-        !blocked &&
+        !isCounted &&
         turn === mine
       ) {
-        blocked = true;
+        // The end of the engine and its missing answer are one refusal.
+        isCounted = true;
+        refusedAt = performance.now();
+        if (doubted !== error.why) {
+          doubted = error.why;
+          return;
+        }
+        // Said after each proven refusal: a page asked, and it has to hear why.
         pending = error.why;
+        blocked = true;
         void explain();
       }
     };
@@ -307,22 +325,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         contract: host.contract ?? PACKED,
       });
     } catch (error) {
-      // A missing file may be put back before the next explicit open.
-      if (
-        error instanceof EngineRefused &&
-        error.why === 'data-missing-or-damaged' &&
-        !isOver()
-      ) {
-        try {
-          host.notifyRecovery?.(
-            error.why,
-            [],
-            () => turn === mine && !isLocked() && !isStopped()
-          );
-        } catch {
-          /* Window closed. */
-        }
-      }
+      if (!isOver()) refusedData(error);
       return false;
     }
     if (isOver()) {
@@ -359,6 +362,9 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     if (host.nativeChatOnly) nativeSession(found);
     admitted = true;
     session = found;
+    doubted = undefined;
+    blocked = false;
+    pending = undefined;
     if (found.launch && host.notifyRecovery) {
       monitoring = new AbortController();
       watchRecovery(
@@ -386,30 +392,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     if (engine) stop();
   });
 
-  const isWriting = async (engine: Session) => {
-    const { origin, secret } = engine;
-    const signal = AbortSignal.timeout(ASK_LIMIT_MS);
-    for (const project of answerProjects(engine)) {
-      const answer = await fetch(`${origin}/api/answers`, {
-        headers: {
-          'x-lumen-token': secret,
-          ...(project !== null && { 'x-lumen-project': project }),
-        },
-        redirect: 'error',
-        signal,
-      });
-      if (!answer.ok) return 'error';
-      const list: unknown = await answer.json();
-      if (!Array.isArray(list)) return 'invalid';
-      if (
-        list.some((one) => one?.state === 'waiting' || one?.state === 'writing')
-      )
-        return 'writing';
-      if (list.some((one) => one?.state !== 'done' && one?.state !== 'failed'))
-        return 'invalid';
-    }
-    return 'clear';
-  };
+  const isWriting = async (engine: Session) =>
+    (await heldBy(engine, ASK_LIMIT_MS)).includes('answering')
+      ? 'writing'
+      : 'clear';
 
   return {
     get disabled() {
@@ -422,18 +408,32 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       if (isStopped() || isLocked()) return Promise.resolve(false);
       if (session) return Promise.resolve(true);
       if (host.mayStart?.() === false) return Promise.resolve(false);
-      if (blocked && !background) void explain();
-      if (blocked || isLocked()) return Promise.resolve(false);
+      if (blocked) {
+        // Every start looks at the files anew before it writes anything, so
+        // files that somebody put back need no restart of the app.
+        if (background || performance.now() - refusedAt < REFUSED_FOR_MS) {
+          if (!background) void explain();
+          return Promise.resolve(false);
+        }
+      }
       demand.add(current);
       if (!opening) isAwaited = false;
       if (!background) isAwaited = true;
       if (opening) return opening;
-      const mine: Promise<boolean> = start().finally(() => {
-        if (opening === mine) {
-          demand.clear();
-          opening = null;
-        }
-      });
+      const asked = turn;
+      const before = doubted;
+      const mine: Promise<boolean> = start()
+        .then((isOpen) => {
+          // A first refusal is checked at once by a start of its own.
+          const isNew = doubted !== undefined && doubted !== before;
+          return isOpen || !isNew || turn !== asked ? isOpen : start();
+        })
+        .finally(() => {
+          if (opening === mine) {
+            demand.clear();
+            opening = null;
+          }
+        });
       opening = mine;
       return mine;
     },
@@ -462,8 +462,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       const words = host.language === 'vi' ? STOPS.vi : STOPS.en;
       // The engine doesn't know of an answer that the app itself writes, and it may have started again meanwhile.
       if (isWritingOwn())
-        return !unattended && (await host.ask(words.writing)) === 1;
-      if (unattended && opening) return false;
+        return unattended
+          ? stays.because('writing')
+          : (await host.ask(words.writing)) === 1;
+      if (unattended && opening) return stays.because('starting');
       if (!session) return true;
       const asked = session;
       const pending = sending(asked);
@@ -480,7 +482,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         );
         host.report?.(reason, Math.round(performance.now() - start));
         if (!session) return true;
-        if (session !== asked) return false;
+        if (session !== asked) return stays.because('starting');
         if (reason === 'clear' && !pending && !sending(asked)) return true;
         if (reason === 'writing') {
           writing = true;
@@ -493,9 +495,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         );
         await Promise.race([engine?.gone, sleep(pause)]);
         if (!session) return true;
-        if (session !== asked) return false;
+        if (session !== asked) return stays.because('starting');
       }
-      if (unattended) return false;
+      if (unattended)
+        return stays.because(writing || sending(asked) ? 'writing' : 'silent');
       if (!writing && knownIdle(asked)) return true;
       const question = writing ? words.writing : words.unknown;
       return (await host.ask(question)) === 1;

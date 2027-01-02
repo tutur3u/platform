@@ -20,6 +20,7 @@ import { KeptText } from '../src/main/chat/kept-text.ts';
 import { awaitStartup } from '../src/main/private-update/startup.ts';
 import { READER, withAgent } from '../src/main/private-update/github.ts';
 import { HELPER } from '../src/main/private-update/helper.ts';
+import { isPutOff } from '../src/main/private-update/recover.ts';
 import {
   compatible,
   ID,
@@ -156,6 +157,8 @@ def Open3.capture3(*args)
     # Before the app quits, only its own processes are there.
     $looks = $looks.to_i + 1
     app = ['reopened', 'offline reopened'].include?(ENV['CASE']) && $looks > 1
+    # It finds the helper at work, and quits again by itself.
+    app ||= ENV['CASE'] == 'makes way' && $looks.between?(2, 5)
     file = app ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other'
     return [isWide ? "9 1 #{Process.uid} #{file}\n" : file, '', status]
   end
@@ -224,7 +227,7 @@ def Process.spawn(env, *)
     return 43
   end
   raise if ENV['CASE'] == 'launch'
-  if ['healthy', 'moved', 'wrong pid'].include?(ENV['CASE'])
+  if ['healthy', 'makes way', 'moved', 'wrong pid'].include?(ENV['CASE'])
     text = ENV['CASE'] == 'wrong pid' ? '43:101' : '42:101'
     File.write(File.join(File.dirname(ARGV[1]), 'healthy-' + ARGV[3]), text)
   end
@@ -249,7 +252,14 @@ const FLAGS = '0081;00000000;Tuturuuu;';
 /** Nothing takes the mark off before the offer is confirmed. */
 const KEEPS_MARK = [
   ...['cancel', 'signature', 'trust', 'checksum', 'withdrawn', 'expired'],
-  ...['offline', 'offline reopened'],
+  ...['offline', 'offline reopened', 'reopened', 'inventory failed'],
+];
+/** Found while the app still runs, so it does not even close. */
+const BEFORE = ['signature', 'trust', 'checksum'];
+/** Nothing is wrong with the new app, so it waits for the next time. */
+const PUT_OFF = [
+  ...['revoked', 'withdrawn', 'expired', 'offline', 'offline reopened'],
+  ...['inventory failed', 'reopened'],
 ];
 /** The mark can't be taken off as a whole, so the last app opens. */
 const MARK_FAULTS = [
@@ -277,9 +287,10 @@ for (const outcome of [
   ...MARK_FAULTS,
   'mark again',
   'late',
+  'makes way',
   'healthy',
 ]) {
-  const isHealthy = outcome === 'healthy' || outcome === 'late';
+  const isHealthy = ['healthy', 'late', 'makes way'].includes(outcome);
   test(
     'private update exchange and recovery: ' + outcome,
     { skip: process.platform !== 'darwin' },
@@ -379,9 +390,6 @@ for (const outcome of [
       assert.equal(
         existsSync(join(folder, 'fallback')),
         [
-          'signature',
-          'trust',
-          'checksum',
           'revoked',
           'launch',
           'withdrawn',
@@ -405,7 +413,8 @@ for (const outcome of [
           sha256: sha,
         });
       }
-      assert.equal(result.stdout, 'ready\n', result.stderr);
+      const isBefore = BEFORE.includes(outcome);
+      assert.equal(result.stdout, isBefore ? '' : 'ready\n', result.stderr);
       assert.equal(
         result.status,
         [
@@ -435,8 +444,18 @@ for (const outcome of [
         readFileSync(join(staged, 'marker'), 'utf8'),
         isHealthy ? 'old' : 'next'
       );
-      assert.equal(existsSync(join(folder, 'attempted')), outcome !== 'cancel');
-      if (outcome !== 'cancel') {
+      assert.equal(existsSync(join(folder, 'working')), false);
+      const isPutOffNow = PUT_OFF.includes(outcome);
+      const isTried = !isBefore && !isPutOffNow && outcome !== 'cancel';
+      for (const name of ['attempted', 'outcome.json'])
+        assert.equal(existsSync(join(folder, name)), isTried);
+      assert.equal(existsSync(join(folder, 'deferred.json')), isPutOffNow);
+      if (isPutOffNow) {
+        const quarter = 15 * 60_000;
+        assert.equal(isPutOff(folder), true);
+        assert.equal(isPutOff(folder, Date.now() + quarter), false);
+      }
+      if (isTried) {
         assert.deepEqual(
           JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')),
           {
@@ -449,7 +468,7 @@ for (const outcome of [
                     'mark again',
                   ].includes(outcome)
                 ? 'rollback'
-                : 'deferred',
+                : 'refused',
           }
         );
       }
@@ -473,3 +492,21 @@ test('startup waits for as long as it takes, also behind a lock', async () => {
   assert.equal(pauses.at(-1), 10_000);
   assert.ok(elapsed >= hour && elapsed < hour + 10_000);
 });
+
+test(
+  'macOS names the number, the parent, the person and the file',
+  { skip: process.platform !== 'darwin' },
+  () => {
+    const columns = ['-axww', '-o', 'pid=,ppid=,uid=,comm='];
+    const { stdout } = spawnSync('/bin/ps', columns, { encoding: 'utf8' });
+    const own = stdout
+      .split('\n')
+      .map((line) => line.trim().split(/ +/))
+      .find(([pid]) => pid === String(process.pid));
+    assert.deepEqual(own?.slice(1, 3), [
+      String(process.ppid),
+      String(process.getuid?.()),
+    ]);
+    assert.match(own?.[3] ?? '', /node/);
+  }
+);

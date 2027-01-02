@@ -69,7 +69,9 @@ def Open3.capture3(*args)
     left = '' if FAULT == 'comes later' && ($looks = $looks.to_i + 1) == 1
     return [left.empty? ? 'other' : left.split(' ', 4).last, '', ok] if args.last == 'comm='
     ["1 0 0 other\n" + left, '', ok]
-  when '/usr/bin/find', '/usr/bin/ssh-add' then ['', '', ok]
+  when '/usr/bin/find', '/usr/bin/ssh-add'
+    Process.kill('KILL', $$) if FAULT == 'killed before the exchange'
+    ['', '', ok]
   when '/usr/bin/ruby' then ['a' * 40 + "\n", '', ok]
   when '/usr/sbin/spctl' then ['', 'source=Notarized Developer ID', ok]
   else raise
@@ -209,10 +211,11 @@ function twoApps(t: TestContext, does = 'exit 1') {
     await starts(...expected);
   };
   const outcome = () => {
-    const path = join(folder, 'outcome.json');
-    return existsSync(path)
-      ? JSON.parse(readFileSync(path, 'utf8')).outcome
-      : null;
+    const has = (name: string) => existsSync(join(folder, name));
+    if (has('deferred.json')) return has('attempted') ? 'spent' : 'put off';
+    if (!has('outcome.json')) return null;
+    const text = readFileSync(join(folder, 'outcome.json'), 'utf8');
+    return JSON.parse(text).outcome;
   };
   const pending = () => pendingSwap(root, live);
   return {
@@ -385,7 +388,7 @@ for (const kind of ['open to others', 'link', 'second name'] as const)
       }
       settings.run();
       assert.deepEqual(settings.marks(), ['old', 'next']);
-      assert.equal(settings.outcome(), 'deferred');
+      assert.equal(settings.outcome(), 'put off');
       await settings.starts('old');
     }
   );
@@ -654,26 +657,23 @@ test(
     const own = `42 1 ${process.getuid?.()} ${late.live}/${ENGINE}`;
     assert.equal(late.run('comes later', '', own).stdout, 'ready\n');
     assert.deepEqual(late.marks(), ['old', 'next']);
-    assert.equal(late.outcome(), 'deferred');
+    assert.equal(late.outcome(), 'put off');
     await late.starts('old');
   }
 );
 
 test(
-  'macOS names the number, the parent, the person and the file',
+  'a helper that ends before the exchange has tried nothing',
   options,
-  () => {
-    const columns = ['-axww', '-o', 'pid=,ppid=,uid=,comm='];
-    const { stdout } = spawnSync('/bin/ps', columns, { encoding: 'utf8' });
-    const own = stdout
-      .split('\n')
-      .map((line) => line.trim().split(/ +/))
-      .find(([pid]) => pid === String(process.pid));
-    assert.deepEqual(own?.slice(1, 3), [
-      String(process.ppid),
-      String(process.getuid?.()),
-    ]);
-    assert.match(own?.[3] ?? '', /node/);
+  async (t) => {
+    const { folder, marks, outcome, pending, run, starts } = twoApps(t);
+    run('killed before the exchange');
+    assert.deepEqual(marks(), ['old', 'next']);
+    assert.equal(pending(), null);
+    assert.equal(existsSync(join(folder, 'attempted')), false);
+    run();
+    assert.equal(outcome(), 'rollback');
+    await starts('next', 'old');
   }
 );
 

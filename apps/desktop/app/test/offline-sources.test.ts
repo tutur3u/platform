@@ -28,7 +28,7 @@ const KNOWN: Record<string, Partial<Record<Way, [number, string]>>> = {
   },
   'main/worlds/booths.ts': { fetch: [1, 'gets gateFetch from main.ts'] },
   'main/engine/calls.ts': { fetch: [1, ENGINE] },
-  'main/lumen/service.ts': { fetch: [1, ENGINE] },
+  'main/engine/held.ts': { fetch: [1, ENGINE] },
   'main/lumen/engine.ts': {
     fetch: [1, ENGINE],
     // The gate does NOT reach into that process, so it doesn't run then.

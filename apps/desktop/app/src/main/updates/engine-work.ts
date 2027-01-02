@@ -1,28 +1,34 @@
-import { stateOf } from '../dictation/values.ts';
-import { send } from '../engine/calls.ts';
+import type { Stay } from '../../shared/update-stays.ts';
+import { knownIdle } from '../engine/answers.ts';
 import type { Session } from '../engine/contract.ts';
-import { jobs } from '../local-models/values.ts';
+import { heldBy } from '../engine/held.ts';
 
 const LIMIT_MS = 2_000;
-const LIMITS = { sends: 1_024, takes: 256 * 1_024 };
 
-/** A model is loading or being downloaded. Without a clear no, it says yes. */
+/** A model is loading or an answer is written. Without a clear no, it says yes. */
 export async function hasEngineWork(
   engine: Pick<Session, 'origin' | 'secret'>
 ): Promise<boolean> {
-  const signal = AbortSignal.timeout(LIMIT_MS);
-  const get = (path: string) =>
-    send(engine, { method: 'GET', path }, null, LIMITS, signal);
   try {
-    const [models, speech] = await Promise.all([
-      get('/api/local-ai/jobs'),
-      get('/api/voice/local'),
-    ]);
-    return (
-      Object.values(jobs(models)).some(({ state }) => state === 'working') ||
-      stateOf(speech).download.state === 'working'
-    );
+    const held = await heldBy(engine, LIMIT_MS);
+    return held.includes('download') || held.includes('answering');
   } catch {
     return true;
+  }
+}
+
+/**
+ * Why a press may not end the engine while no window is open to ask the person.
+ * After a transfer that broke off, only the engine knows of the answer.
+ */
+export async function whyEngineStays(
+  engine: Pick<Session, 'origin' | 'secret'>
+): Promise<Stay | null> {
+  if (knownIdle(engine)) return null;
+  try {
+    const held = await heldBy(engine, LIMIT_MS);
+    return held.includes('answering') ? 'writing' : null;
+  } catch {
+    return 'silent';
   }
 }

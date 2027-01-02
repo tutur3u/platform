@@ -1,3 +1,4 @@
+import './faults.ts';
 import { mayStart } from './older-data.ts';
 import { activity } from './update-activity.ts';
 import { existsSync } from 'node:fs';
@@ -94,9 +95,8 @@ import {
   appText as text,
   onLanguage,
 } from './language.ts';
-import type { UpdateBlock } from './private-update/enrollment.ts';
 import { privateUpdates, returnsToLastBuild } from './no-private-update.ts';
-import { knownIdle } from './engine/answers.ts';
+import { answering } from './engine/answers.ts';
 import { changeTables } from './engine/change-tables.ts';
 import type { Question } from './engine/changes.ts';
 import { FirstStart } from './this-mac/first-start.ts';
@@ -533,12 +533,12 @@ function handleProtocolUrl(raw: string): void {
   showWindow(target ?? undefined);
 }
 
-function updateBlocked(): false | UpdateBlock {
+function updateBlocked(): ReturnType<typeof firstBlock> {
   const engine = lumen?.session;
   return firstBlock({
     chooser: isChoosing,
     computer: computer?.blocksUpdate ?? false,
-    engine: !!engine && !knownIdle(engine),
+    engine: !!engine && answering(engine),
     draft: hasUnsent(),
   });
 }

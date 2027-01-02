@@ -53,7 +53,6 @@ export function createNotice({
 }: Host): UpdateNotice {
   let view: NoticeView | null = null;
   let timer: NodeJS.Timeout | null = null;
-  let hasStayed = false;
   let updated: {
     version: string;
     window: AppWindow;
@@ -62,9 +61,8 @@ export function createNotice({
   } | null = null;
 
   const stateNow = () => {
-    const { update, canAccept = false } = control.read();
-    if (update?.is !== 'ready') hasStayed = false;
-    const state = noticeOf(update, isVi(), { canAccept, hasStayed });
+    const { update, canAccept = false, stayed = null } = control.read();
+    const state = noticeOf(update, isVi(), { canAccept, stayed });
     return { state, version: update?.available ?? null };
   };
   const drop = () => {
@@ -88,14 +86,6 @@ export function createNotice({
     view ??= createView(current, act, () => updated?.moved());
     view.show(shown);
   };
-  const install = async () => {
-    hasStayed = false;
-    draw();
-    // A restart that does not go ahead leaves everything as it is.
-    const isGoing = await control.install().catch(() => false);
-    hasStayed = !isGoing;
-    draw();
-  };
   const toldUpdated = () => {
     if (!updated) return;
     const { moved } = updated;
@@ -114,7 +104,11 @@ export function createNotice({
     if (!version) return;
     if (what === 'accept') control.accept(version);
     else if (what === 'retry') control.retry();
-    else if (what === 'install') void install();
+    else if (what === 'install')
+      void control
+        .install()
+        .catch(() => false)
+        .then(draw);
     else {
       later.put(version);
       draw();

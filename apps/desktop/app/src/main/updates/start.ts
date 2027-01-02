@@ -24,7 +24,7 @@ import { microphone } from '../dictation/microphone.ts';
 import { isDownloading } from '../downloads.ts';
 import type { Session } from '../engine/contract.ts';
 import { isAsked } from '../pages/own-calls.ts';
-import { offerDownload } from '../offer-download.ts';
+import { createDownloadOffer } from '../offer-download.ts';
 import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
 import { onColours } from '../theme/theme.ts';
@@ -35,15 +35,17 @@ import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
 import { createUpdateControl, type UpdateControl } from './control.ts';
-import { hasEngineWork } from './engine-work.ts';
+import { hasEngineWork, whyEngineStays } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
 import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
+import { MissedFile } from './missed-file.ts';
 import { createNotice, type UpdateNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
 import { hearOpened, sayOpened } from './opened.ts';
 import { offerPlace } from './place.ts';
 import { createPublicUpdates } from './public.ts';
+import { stays } from './stays.ts';
 
 const SETTLE_MS = 30_000;
 /** Nobody has used this app for this many seconds. */
@@ -102,6 +104,7 @@ export function startUpdates(host: Host): Updates {
     openNews: () => host.openSettings(NEWS_PLACE),
     view: createNoticeView,
   });
+  stays.keep(join(app.getPath('userData'), 'update-stays.log'));
   onLanguage(notice.draw);
   onColours(notice.draw);
   /** The menu of a private updater that is not connected to the store. */
@@ -197,17 +200,24 @@ export const leaveFor = (host: Pick<Host, 'window' | 'blocked' | 'engine'>) =>
  * packaged Dev, neither reads it nor loads the updater of macOS.
  */
 export function startPublic(
-  host: Pick<Host, 'window' | 'blocked'>,
+  host: Pick<Host, 'window' | 'blocked' | 'engine'>,
   control: Pick<UpdateControl, 'attach'>,
   channel: Channel = CHANNEL,
   feedUrl = UPDATE_FEED_URL
 ): void {
   if (channel !== 'stable' && channel !== 'nightly') return;
   let feed = '';
+  const offer = createDownloadOffer(text);
+  const missed = new MissedFile(
+    join(app.getPath('userData'), 'update-missed.json'),
+    app.getVersion()
+  );
   const notice = createUpdateNotice({
     version: app.getVersion(),
     load: async () => feed,
-    tell: () => offerDownload(text, host.window()?.window),
+    tell: () => offer.show(host.window()?.window),
+    withdraw: () => void offer.close(),
+    isMissed: () => missed.ready(),
   });
   let heard = () => {};
   const updater = createUpdater({
@@ -216,7 +226,7 @@ export function startPublic(
     platform: process.platform,
     loadBackend: () => autoUpdater,
     unpacked: () => unmarkUpdate(app.getPath('home')),
-    failed: () => notice.failed(),
+    failed: (isFinal) => notice.failed(isFinal),
     changed: () => heard(),
   });
   const load = () => readFeed(net, feedUrl);
@@ -245,6 +255,31 @@ export function startPublic(
       isSilent()
     );
   };
+  /** The person asked for it, so the window may ask about unsaved text. */
+  const installAsked = async () => {
+    // It offers what this button does, so it must not hold the button back.
+    await offer.close();
+    const isHeld = () => {
+      if (isLocked() || hasQuestion()) return !stays.because('question');
+      const block = host.blocked();
+      // Without a window, nobody can be asked about unsent text.
+      const mayGo = host.window() ? mayCloseFor(block) : !block;
+      return !mayGo && !stays.blocked(block);
+    };
+    if (isHeld()) return false;
+    const engine = host.window() ? null : host.engine();
+    if (engine) {
+      const why = await whyEngineStays(engine);
+      if (why) return stays.because(why);
+      // Something may have begun while the engine was asked.
+      if (isHeld()) return false;
+      const current = host.window() ? null : host.engine();
+      if (current && current !== engine) return stays.because('starting');
+    }
+    const window = host.window();
+    if (window) return window.closeForUpdate?.(install) ?? false;
+    return updater.install();
+  };
   const updates = createPublicUpdates({
     updater,
     version: app.getVersion(),
@@ -253,21 +288,27 @@ export function startPublic(
     looks,
     isOnline: () => net.isOnline(),
     isIdle,
-    restart: async () => host.window()?.quitForUpdate?.(isIdle, install),
-    installNow() {
-      if (isLocked() || hasQuestion()) return false;
-      const block = host.blocked();
-      const window = host.window();
-      if (window)
-        return (
-          mayCloseFor(block) && (window.closeForUpdate?.(install) ?? false)
-        );
-      return !block && updater.install();
+    async restart() {
+      stays.begin('idle');
+      let isGoing = false;
+      const arm = () => (isGoing = isIdle());
+      await host.window()?.quitForUpdate?.(arm, install);
+      stays.end(isGoing);
+      changed();
+    },
+    async installNow() {
+      stays.begin('press');
+      const isGoing = await installAsked();
+      stays.end(isGoing);
+      return isGoing;
     },
     changed: () => changed(),
   });
   const changed = control.attach(updates.driver);
   heard = () => {
+    const is = updater.now?.is;
+    if (is === 'ready') notice.ready();
+    else if (is === 'none') notice.worked();
     updates.heard();
     changed();
   };
