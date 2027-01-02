@@ -3,8 +3,10 @@ import {
   evaluateSupportInquiryMediaAccess,
 } from '@tuturuuu/storage-core/support-inquiry-media-path';
 import { createDynamicAdminClient } from '@tuturuuu/supabase/next/server';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { encodeStoragePath } from '@tuturuuu/utils/storage-path';
+import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -120,11 +122,28 @@ export const POST = withSessionAuth<{ id: string }>(
       // Bind path resolution exclusively to the database row's own ID and creator.
       const rowInquiryId = inquiry.id;
       const creatorId = inquiry.creator_id;
-      // Staff pass the same check as the inquiries page that shows the pictures.
-      const requester = {
-        userId: user.id,
-        isStaff: isVerifiedTuturuuuStaffSession(user, { allowXwf: true }),
-      };
+      // Staff pass the same checks as the inquiries page that shows the pictures.
+      let isStaff = false;
+      if (
+        user.id !== creatorId &&
+        isVerifiedTuturuuuStaffSession(user, { allowXwf: true })
+      ) {
+        const membership = await verifyWorkspaceMembershipType({
+          supabase: sbAdmin,
+          userId: user.id,
+          wsId: ROOT_WORKSPACE_ID,
+        });
+
+        if (membership.error === 'membership_lookup_failed') {
+          return NextResponse.json(
+            { message: 'Failed to verify workspace membership' },
+            { status: 500 }
+          );
+        }
+
+        isStaff = membership.ok;
+      }
+      const requester = { userId: user.id, isStaff };
       const authDecision = authorizeSupportInquiryMediaRequester({
         requester,
         inquiryId: rowInquiryId,

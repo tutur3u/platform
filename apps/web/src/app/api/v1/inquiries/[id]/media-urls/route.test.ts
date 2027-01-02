@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { POST } from './route';
 
 const actor = '00000000-0000-4000-8000-000000008001';
@@ -30,6 +31,11 @@ const state = vi.hoisted(() => ({
   usersQuerySpy: vi.fn(),
   authGetUserByIdSpy: vi.fn(),
   sign: vi.fn(),
+  membership: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  verifyWorkspaceMembershipType: state.membership,
 }));
 
 vi.mock('@/lib/api-auth', () => ({
@@ -142,6 +148,7 @@ beforeEach(() => {
     data: { signedUrl: 'https://example.test/signed' },
     error: null,
   });
+  state.membership.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
 });
 
 async function postMediaUrls(mediaPaths: string[]) {
@@ -389,8 +396,59 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
         `${victim}/photo.png`,
         300
       );
+      expect(state.membership).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ userId: staff, wsId: ROOT_WORKSPACE_ID })
+      );
     }
   );
+
+  it.each([
+    [{ ok: false, error: 'membership_missing' }, 403],
+    [{ ok: false, error: 'membership_type_mismatch' }, 403],
+    [{ ok: false, error: 'membership_lookup_failed' }, 500],
+  ])(
+    'signs nothing for staff when membership is %j',
+    async (result, status) => {
+      state.actorId = staff;
+      state.actorEmail = 'staff@tuturuuu.com';
+      state.creatorId = victim;
+      state.images = [`${victim}/photo.png`];
+      state.membership.mockResolvedValue(result);
+
+      const response = await postMediaUrls([`${victim}/photo.png`]);
+      expect(response.status).toBe(status);
+      expect(Object.keys(response.body)).toEqual(['message']);
+      expect(JSON.stringify(response.body)).not.toContain('photo.png');
+      expect(state.sign).not.toHaveBeenCalled();
+    }
+  );
+
+  it('gives a root workspace member without a staff address nothing', async () => {
+    state.actorId = staff;
+    state.actorEmail = 'member@example.com';
+    state.creatorId = victim;
+    state.images = [`${victim}/photo.png`];
+
+    expect(await postMediaUrls([`${victim}/photo.png`])).toEqual({
+      status: 403,
+      body: { message: 'Forbidden' },
+    });
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('lets a staff creator open their own pictures without membership', async () => {
+    state.actorId = staff;
+    state.actorEmail = 'staff@tuturuuu.com';
+    state.creatorId = staff;
+    state.images = [`${staff}/photo.png`];
+    state.membership.mockResolvedValue({
+      ok: false,
+      error: 'membership_missing',
+    });
+
+    expect((await postMediaUrls([`${staff}/photo.png`])).status).toBe(200);
+    expect(state.membership).not.toHaveBeenCalled();
+  });
 
   it('signs creator own prefixed upload path once with encoded segments', async () => {
     const path = `${actor}/café photo.png`;
