@@ -14,7 +14,7 @@ export const grantSchema = z
     resource: z.url(),
     revision: z.number().int().positive(),
     workspaceIds: z.array(uuid).min(1).max(20),
-    scopes: z.array(scope).min(1).max(3),
+    scopes: z.array(scope).min(1).max(MCP_SCOPES.length),
     expiresAt: z.number().int().positive(),
     revoked: z.boolean(),
   })
@@ -91,8 +91,11 @@ export interface McpReads {
 
 /** The longest name a tool returns, in characters. */
 export const MAX_NAME = 200;
-// A character can take two UTF-16 units, which is what this check counts.
-const name = z.string().max(MAX_NAME * 2);
+// JSON Schema counts characters, while Zod's own max() counts UTF-16 units.
+const name = z
+  .string()
+  .refine((value) => [...value].length <= MAX_NAME)
+  .meta({ maxLength: MAX_NAME });
 
 export const workspaceOutput = z.object({
   workspaces: z.array(z.object({ id: uuid, name })),

@@ -219,6 +219,9 @@ describe('workspace/read isolation', () => {
       f.service.tasks({ workspace_id: workspace })
     ).rejects.toMatchObject({ status: 403 });
     await expect(
+      f.service.navigation({ workspace_id: workspace, surface: 'tasks' })
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
       f.service.tasks({ workspace_id: other })
     ).rejects.toMatchObject({ status: 403 });
   });

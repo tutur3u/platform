@@ -1,18 +1,20 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { McpActor, McpAuthority, McpGrant, McpReads } from './contracts';
 import { HostedMcpReads } from './read-service';
 import { callHostedMcpTool, hostedMcpTools } from './tools';
 
 type Row = { id: string; name: string };
+type WorkspaceRow = Row & { access_type: string };
 type Example = { name: string; tool: string; arguments: unknown } & (
   | { result: Record<string, unknown>; error?: never }
   | { error: true; result?: never }
 );
 // Both MCP servers run these examples, so their tools cannot drift apart.
 const shared: {
-  workspaces: Row[];
+  workspaces: WorkspaceRow[];
   hiddenWorkspaceIds: string[];
   tasks: Record<string, Row[]>;
   examples: Example[];
@@ -65,7 +67,6 @@ const reads: McpReads = {
   workspaces: async () =>
     shared.workspaces.map((row) => ({
       ...row,
-      access_type: 'member',
       email: 'private',
     })),
   tasks: async (workspaceId, limit, offset) =>
@@ -85,6 +86,16 @@ describe('shared tool examples', () => {
       new Set(tools.map((tool) => tool.name))
     );
   });
+  it.each(['list_workspaces', 'list_workspace_tasks'])(
+    '%s publishes the longest name',
+    (name) => {
+      const tool = tools.find((candidate) => candidate.name === name);
+      if (!tool) throw new Error(`Unknown tool ${name}`);
+      expect(JSON.stringify(z.toJSONSchema(tool.outputSchema))).toContain(
+        '"maxLength":200'
+      );
+    }
+  );
   it.each(shared.examples)('$name', async (example) => {
     const tool = tools.find((candidate) => candidate.name === example.tool);
     if (!tool) throw new Error(`Unknown tool ${example.tool}`);

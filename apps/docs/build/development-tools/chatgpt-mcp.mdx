@@ -142,8 +142,7 @@ ChatGPT host installation, OAuth, UI, and CI builds are separate evidence gates.
 2. Hosted read adapter: propose isolated `packages/mcp/` transport/auth modules
    and `apps/web/src/app/api/mcp/` only after OAuth design review. Keep Rust/API
    migration registration in step under repository rules. Reuse existing
-   user-authorized API reads; never introduce a service-role bypass. Gate calendar
-   reads on verified per-user/provider visibility and bounded time ranges.
+   user-authorized API reads; never introduce a service-role bypass.
 3. MCP App: a workspace/task view built on the standard bridge, then optional
    sidebar/panel entrypoints and desktop composer mentions when supported.
 4. Writes and publication: independent review and approval; use explicit proposed
@@ -208,8 +207,8 @@ Proposed hosted dataflow, source design only:
    and unsupported methods. Missing auth returns the discoverable 401 challenge.
    Apply shared gateway abuse/rate limits and redacted correlation-only logging.
 5. Construct a request-scoped typed read client using `packages/internal-api`.
-   The adapter uses the verified OAuth user JWT on three fixed resource-read GET
-   paths plus the owner-private Hidden GET at canonical platform/Tasks/Calendar
+   The adapter uses the verified OAuth user JWT on two fixed resource-read GET
+   paths plus the owner-private Hidden GET at the canonical platform and Tasks
    origins. Release requires those
    gateways to enforce the MCP audience, client, domain grant and read-only user
    authority. Ordinary Supabase `authenticated` audience acceptance is insufficient.
@@ -233,12 +232,12 @@ only that workspace dependency and eight new SDK-related lock records; existing
 package records, other workspaces and lock settings did not change. Existing JOSE,
 Zod and internal-api dependencies support the source core.
 
-A bounded local FIFO run passed all 37 focused tests, including three real official
-SDK client/server Streamable HTTP tests. It exercised initialize/initialized,
+The focused tests include real official SDK client/server Streamable HTTP
+tests. They exercise initialize/initialized,
 typed tools/list, task/navigation tools/call and forged-workspace/cross-tenant
 rejection through JWT, provider and typed API boundaries. Test identities, signing
 keys and upstream provider/API responses are synthetic; no live grants, credentials,
-public endpoint, database or application build was used. This proves the source
+public endpoint, database or application build is used. They prove the source
 read workflow, not deployed OAuth/RLS authority or production readiness.
 
 Exact owned paths:
@@ -255,9 +254,10 @@ Exact owned paths:
 | `apps/web/src/lib/mcp/runtime.ts` | Single provider/grant/session/visibility/admission/internal-api/HTTP composition root; no environment defaults |
 | `apps/web/src/lib/mcp/http.ts` | Unregistered HTTP factory/discovery payload; stateless request instances, 64 KiB body cap, Origin/Host checks and sanitized errors |
 | `apps/web/src/lib/mcp/tools.ts` | Three accurate typed output schemas and read-only/idempotent/non-destructive/closed-world annotations; hostile-content instructions |
-| `apps/web/src/lib/mcp/hosted.test.ts`, `workflow.test.ts` and `workflow-fixtures.ts` | Unit coverage plus composed signed-JOSE/provider-REST/internal-api/task projection/Hidden/consent/store fixtures; passed in the focused suite |
+| `apps/web/src/lib/mcp/hosted.test.ts`, `workflow.test.ts` and `workflow-fixtures.ts` | Unit coverage plus composed signed-JOSE/provider-REST/internal-api/task projection/Hidden/consent/store fixtures |
+| `plugins/tuturuuu/mcp/tool-examples.json`, `test_tool_examples.py` and `apps/web/src/lib/mcp/tool-examples.test.ts` | One set of example calls and answers that the local and the hosted server must both give |
 | `apps/web/src/lib/mcp/sdk.ts` and `sdk-workflow.ts` | Concrete official SDK Streamable HTTP composition; fresh server/transport per request, JSON responses, structured outputs, no shared sessions; exact official SDK dependency declared |
-| `plugins/tuturuuu/hosted/sdk-protocol.test.ts` | Real SDK client/server initialize, initialized notification, typed tools/list, task/navigation tools/call and cross-tenant failure tests; all three passed |
+| `plugins/tuturuuu/hosted/sdk-protocol.test.ts` | Real SDK client/server initialize, initialized notification, typed tools/list, task/navigation tools/call and cross-tenant failure tests |
 | `plugins/tuturuuu/hosted/vitest.config.mjs` and `tsconfig.test.json` | Focused Node/one-worker non-build tests, isolated from unrelated sparse project references and application environment loading |
 | Existing portable manifests, local Python MCP, validator, plugin workflow and this page | Local groundwork preserved separately; no remote endpoint or connection ID advertised |
 
@@ -279,7 +279,7 @@ consent page, grant store, access-token hook or OAuth configuration was created.
 [Supabase OAuth flows](https://supabase.com/docs/guides/auth/oauth-server/oauth-flows).
 
 Supabase's default audience is `authenticated`; OAuth tokens carry `client_id`.
-Its OIDC scopes are not Tuturuuu task/Calendar permissions. The prepared
+Its OIDC scopes are not Tuturuuu task permissions. The prepared
 `mcp:*:read` values are a local domain grant contract, not a claim that the provider
 supports arbitrary OAuth scopes. A reviewed provider hook must bind the MCP
 resource audience and grant ID/revision. Restrictive RLS and gateway checks must

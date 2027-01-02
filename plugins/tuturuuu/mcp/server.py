@@ -4,15 +4,20 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from bridge import ReadBridge
 
 
+# The longest name a tool returns, in characters.
+Name = Annotated[str, Field(max_length=200)]
+
+
 class Workspace(BaseModel):
     id: str
-    name: str
+    name: Name
 
 
 class WorkspaceResult(BaseModel):
@@ -21,7 +26,7 @@ class WorkspaceResult(BaseModel):
 
 class TaskSummary(BaseModel):
     id: str
-    name: str
+    name: Name
 
 
 class TaskResult(BaseModel):
@@ -48,9 +53,25 @@ INSTRUCTIONS = (
 )
 
 
+class ReadServer(FastMCP):
+    """Refuses arguments a tool does not have; FastMCP would ignore them."""
+
+    async def list_tools(self):
+        tools = await super().list_tools()
+        for tool in tools:
+            tool.inputSchema = {**tool.inputSchema, "additionalProperties": False}
+        return tools
+
+    async def call_tool(self, name, arguments):
+        for tool in await self.list_tools():
+            if tool.name == name and set(arguments) - set(tool.inputSchema.get("properties", {})):
+                raise ToolError("Unknown argument.")
+        return await super().call_tool(name, arguments)
+
+
 def create_server(bridge: ReadBridge | None = None) -> FastMCP:
     bridge = bridge or ReadBridge()
-    server = FastMCP("Tuturuuu local reads", instructions=INSTRUCTIONS, log_level="CRITICAL")
+    server = ReadServer("Tuturuuu local reads", instructions=INSTRUCTIONS, log_level="CRITICAL")
 
     @server.tool(annotations=READ_ONLY, structured_output=True)
     def list_workspaces() -> WorkspaceResult:

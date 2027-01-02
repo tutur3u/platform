@@ -32,6 +32,10 @@ class ToolExampleTests(unittest.TestCase):
         async def verify():
             self.assertEqual({tool.name for tool in await server.list_tools()},
                              {example["tool"] for example in SHARED["examples"]})
+            for tool in await server.list_tools():
+                self.assertIs(tool.inputSchema["additionalProperties"], False)
+                if tool.name != "get_workspace_navigation":
+                    self.assertIn('"maxLength": 200', json.dumps(tool.outputSchema))
             for example in SHARED["examples"]:
                 with self.subTest(example["name"]):
                     call = server.call_tool(example["tool"], example["arguments"])
