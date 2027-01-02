@@ -42,6 +42,7 @@ import {
   assertSettingsFirst,
   assertStopped,
   declineOffer,
+  EARLIER,
   fill,
   NEWER,
   openNew,
@@ -53,13 +54,6 @@ import { checkZip, previousStable } from './stable-journey.mjs';
 
 import { ENGINE, codeHashOf } from '../desktop-nightly-release/audit.mjs';
 
-// The health endpoint reports the embedded package version. The signed
-// source and engine hashes are checked independently of this internal value.
-const UPDATED = {
-  ...NEWER,
-  menu: ['Go', 'Mira'],
-  engine: { version: '0.7.3', format: '23' },
-};
 const menu = ['Tuturuuu', 'Updates', 'Install now'];
 function identity(app, expected) {
   const info = readInfo(app);
@@ -183,14 +177,14 @@ async function exerciseIn(
     await up(stable.version, feed, LISTS.release);
     const old = await openNew();
     await old.firstPage();
-    await assertSettingsFirst(old);
-    entries = await fill(old, 'sk-made-up-' + randomUUID(), NEWER);
+    await assertSettingsFirst(old, EARLIER);
+    entries = await fill(old, 'sk-made-up-' + randomUUID(), EARLIER);
     identity(TARGET.app, previous);
     const started = await installUpdate(old, stable);
     await exact();
     await started.home();
     await declineOffer(started);
-    await assertKept(started, entries, UPDATED);
+    await assertKept(started, entries, NEWER);
     assertNoPrompt();
     await started.quit();
     await assertStopped('Updated app did not quit');
@@ -201,7 +195,7 @@ async function exerciseIn(
   try {
     await assertOff();
     assert.ok(works('diff', '-r', '--no-dereference', TARGET.app, candidate));
-    await retained(await openNew(), entries, UPDATED);
+    await retained(await openNew(), entries, NEWER);
     await assertOff();
   } finally {
     letNetworkBack();
@@ -213,7 +207,7 @@ async function exerciseIn(
   await assertStopped('Cannot restore over a running app');
   renameSync(TARGET.app, join(root, 'updated.app'));
   await installPrevious('rollback');
-  await retained(await openNew(), entries, NEWER);
+  await retained(await openNew(), entries, EARLIER);
   identity(TARGET.app, previous);
   await recheck();
 }

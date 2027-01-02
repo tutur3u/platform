@@ -31,14 +31,13 @@ import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
 import { OTHER_LIST } from '../desktop-stable/feed.mjs';
 import {
   appNow,
-  LUMEN_ITEM,
   need,
   NEWER,
   openNew,
   TARGET,
 } from '../desktop-stable/made-up.mjs';
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
-import { assertProvenance } from '../desktop-stable/source-pin.mjs';
+import { assertProvenance } from '../desktop-stable/release-source.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
 import { checkChat, findingsOf, LABELS } from './visibility.mjs';
 import { chatOf } from './chat.mjs';
@@ -185,11 +184,11 @@ async function prepare(app) {
   // Start on this Mac never opens a web app. Leave the initial Settings
   // overlay before going directly to the private chat. Go > Chat would open the
   // team chat of the website, which needs an account.
-  if (app.shows('^AI models and keys$', 0))
+  if (app.shows('^' + NEWER.settings[0][0] + '$', 0))
     possible(app.hands('press', '^Close$'), 'Cannot leave Settings');
   if (app.shows('^Version 1\\.1\\.99 is ready$', 1))
     possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
-  possible(app.hands('menu', ...LUMEN_ITEM), 'Cannot open the private chat');
+  possible(app.hands('menu', ...NEWER.menu), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
   await page(app, true);
   return chatOf(app);

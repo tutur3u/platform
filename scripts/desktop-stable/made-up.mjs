@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createUnopened, remainsUnopened } from './empty-project.mjs';
+import { ANSWER, askWithModel, askWithoutModel, QUESTION } from './ask.mjs';
 import { addMemory, MEMORY } from './memory.mjs';
 import { settingsFirst } from './settings.mjs';
 import { PRODUCT } from '../desktop-nightly/app-info.mjs';
@@ -22,6 +23,7 @@ import {
   saveKey,
 } from '../desktop-nightly/lumen-use.mjs';
 import {
+  assertNoPrompt,
   isThere,
   note as recordFinding,
   PATHS,
@@ -33,25 +35,23 @@ import {
 } from '../desktop-canary/signed-use/mac.mjs';
 import { rowWords } from '../desktop-canary/signed-use/steps.mjs';
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
-import { engine as pinned } from './engine-pin.mjs';
 import {
   engineFault,
   hasEvery,
   isProgram,
+  isOneLess,
+  isOnly,
   keysIn,
   processesIn,
-  reachDownload,
 } from './proof.mjs';
+import { EARLIER, NEWER } from './shown.mjs';
+
+export { EARLIER, NEWER, shownBy } from './shown.mjs';
 
 const TASK = 'Buy rice';
 const REMINDER = ['File', 'Remind me to export'];
 const RETURN = '36';
-const TAB = '48';
 const ESCAPE = '53';
-/** What `answersFromIt` asks, and what its made-up model says. */
-const QUESTION = 'How much rice is in stock?';
-const ANSWER = 'We have 12 kilos of rice.';
-const NEEDS_MODEL = 'Chat needs an AI model on this Mac';
 /** `mac.mjs` names the app twice. The data of 1.0 is in this folder. */
 export const TARGET = {
   ...PLACE,
@@ -63,6 +63,9 @@ const ENGINE_PROGRAM = join(TARGET.app, ENGINE);
 const SERVICE = 'com.tutur3u.lumen';
 /** What only the new version can make, so the planner gets a new format. */
 const FORM = 'Survey one';
+/** What no version before 1.1.2 can read. */
+const SUBTASK = 'Look at the price';
+const SUBTASK_ROW = rowWords(SUBTASK);
 const SLIDE = 'Rice and tea';
 const SLIDE_TEXT = '^Write your slides in Markdown';
 /** Here the preview and the text of slides lie one below the other. */
@@ -109,7 +112,7 @@ export async function openNew() {
  * The engine of this very start, once it answers: its process, the app that
  * started it, its folder, its version, and that it asks for its secret.
  */
-async function sessionNow(started, engine) {
+export async function sessionNow(started, { engine, runs }) {
   let note;
   try {
     note = JSON.parse(readFileSync(join(LUMEN, 'lumen.pid'), 'utf8'));
@@ -120,6 +123,7 @@ async function sessionNow(started, engine) {
     program: ENGINE_PROGRAM,
     app: started.pid,
     since: started.since,
+    runs,
   });
   if (fault) return null;
   try {
@@ -133,6 +137,7 @@ async function sessionNow(started, engine) {
     if (closed.status !== 401) return null;
     const { status, value } = await call(session, 'GET', 'meta');
     if (status !== 200 || value?.version !== engine.version) return null;
+    if (value.desktopService !== engine.service) return null;
     if (engine.format && String(value.format) !== engine.format) return null;
     if (engine.format && realpathSync(value.dataDir) !== realpathSync(LUMEN))
       return null;
@@ -142,36 +147,90 @@ async function sessionNow(started, engine) {
   }
 }
 
-/**
- * Go > Lumen starts the engine in every version. Version 1.0 shows Lumen's own
- * page there, a newer one the private chat. Go > Chat is the team chat of the
- * website, which starts no engine and asks for an account.
- */
-export const LUMEN_ITEM = ['Go', 'Lumen'];
-export async function engineOf(started, { field, engine, menu = LUMEN_ITEM }) {
+/** Starts the engine of this version from the menu, and opens its chat. */
+export const LUMEN_ITEM = EARLIER.menu;
+export async function engineOf(started, version) {
+  const { field, menu } = version;
   could(started.hands('menu', ...menu), menu.join(' > '));
-  const session = await until(120, () => sessionNow(started, engine));
+  const session = await until(120, () => sessionNow(started, version));
   need(session, 'The engine of this start does not answer');
   // The engine answers first. While its page still comes, a key can get lost.
   need(started.shows(field, 60), 'The page of Lumen did not open');
   return session;
 }
-/** What the new version shows there, and what its engine says about itself. */
-export const NEWER = {
-  isNewer: true,
-  field: '^Ask a question$',
-  onlyShowsMemories: true,
-  engine: { version: pinned.name, format: pinned.lumenFormat },
-};
 
-/** The number of the key in use, which is no secret. */
-async function slotNow(session) {
+async function openAI(session) {
   const { value } = await call(session, 'GET', 'keys');
-  return value?.providers?.find(({ name }) => name === 'openai')?.active;
+  return value?.providers?.find(({ name }) => name === 'openai');
 }
+/** The number of the key in use, which is no secret. */
+const slotNow = async (session) => (await openAI(session))?.active;
 /** Names and times only: without `-d`, no secret is read and macOS asks nobody. */
 const savedKeys = () =>
   keysIn(run('security', 'dump-keychain', PATHS.keychain), SERVICE);
+
+const setKey = (session, slot) =>
+  call(session, 'PUT', 'keys/openai/active', { slot });
+/** The engine finds exactly this key again, and macOS has nothing to ask. */
+async function assertKey(session, slot) {
+  need((await keyPlace(session)) === 'keychain', 'The new key has no place');
+  need((await readKey(session)) === '200', 'The new key cannot be read');
+  need((await slotNow(session)) === slot, 'Another key is in use');
+  assertNoPrompt();
+}
+/** A second key, saved by the version that runs now. Returns its number. */
+export async function addKey(started, secret, version) {
+  const session = await engineOf(started, version);
+  const label = 'Made up later';
+  const body = { label, value: secret };
+  const { status } = await call(session, 'POST', 'keys/openai/slots', body);
+  need(status === 200, 'The new key was not saved');
+  const slot = (await openAI(session))?.slots?.find(
+    (one) => one.label === label
+  )?.id;
+  need(slot, 'The new key is not in the list');
+  need((await setKey(session, slot)).status === 200, 'The new key has no use');
+  await assertKey(session, slot);
+  return slot;
+}
+/** After a restart, which changes nothing about the key in use. */
+export const assertSavedKey = async (started, slot, version) =>
+  assertKey(await engineOf(started, version), slot);
+
+/** No list names the key, macOS does not keep it, and the engine has none to use. */
+async function assertNoKey(session, slot, others) {
+  const slots = (await openAI(session))?.slots;
+  need(Array.isArray(slots), 'The list of keys cannot be read');
+  need(!slots.some(({ id }) => id === slot), 'The removed key is in the list');
+  need(isOnly(others, savedKeys()), 'The keychain holds other keys');
+  const read = await readKey(session);
+  need(read === '400 key_missing', 'The removed key still answers');
+  assertNoPrompt();
+}
+/**
+ * Removes the key in use, by the same call as the app where it lets people do
+ * it. Returns what the keychain still holds, for the look after a restart.
+ */
+export async function removeKey(started, slot, version) {
+  const session = await engineOf(started, version);
+  await assertKey(session, slot);
+  const before = savedKeys();
+  const path = `keys/openai/slots/${slot}`;
+  const { status, value } = await call(session, 'DELETE', path);
+  need(status === 200 && value?.removed !== false, 'The key was not removed');
+  const others = savedKeys();
+  need(isOneLess(before, others), 'Not exactly one key left the keychain');
+  await assertNoKey(session, slot, others);
+  return others;
+}
+/** After a restart. The key `next` is in use when this ends, if there is one. */
+export async function assertRemovedKey(started, slot, others, version, next) {
+  const session = await engineOf(started, version);
+  await assertNoKey(session, slot, others);
+  if (!next) return need(others.length === 0, 'Another key is left');
+  need((await setKey(session, next)).status === 200, 'The first key');
+  await assertKey(session, next);
+}
 
 const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&');
 
@@ -185,7 +244,7 @@ function chatShown(started, { chat }) {
 /** The chat, the memory and the project as the person sees them, with pictures. */
 export async function assertShown(started, entries) {
   closeOffer(started);
-  could(started.hands('menu', ...LUMEN_ITEM), LUMEN_ITEM.join(' > '));
+  could(started.hands('menu', ...NEWER.menu), NEWER.menu.join(' > '));
   const title = chatShown(started, entries);
   could(started.hands('press', title), 'press the chat');
   need(started.shows(`^${escaped(ANSWER)}`, 30), 'The answer is not shown');
@@ -195,10 +254,6 @@ export async function assertShown(started, entries) {
     started.shows(`(?:^| )${escaped(MEMORY)}$`, 30),
     'The memory is not shown on its page'
   );
-  need(
-    started.shows('^You can read your memories here\\.', 5),
-    'It does not say that memories can only be read'
-  );
   picture('memory-on-the-page');
   could(started.hands('menu', PRODUCT, 'Settings…'), 'Settings');
   could(started.shows('^Projects$', 30), 'Settings did not open');
@@ -206,9 +261,11 @@ export async function assertShown(started, entries) {
   need(started.shows('^Shop$', 30), 'The workspace is not shown');
   need(started.shows('^Storeroom$', 15), 'The project is not shown');
   picture('project-on-the-page');
-  could(started.hands('press', '^AI models and keys$'), 'press AI models');
-  need(started.shows('^Made up$', 30), 'The saved key is not shown');
-  need(started.shows('^In use$', 5), 'The saved key is not in use');
+  could(started.hands('press', '^API Keys$'), 'press API Keys');
+  need(
+    started.shows('^(?:Key saved|Connected)$', 30),
+    'The saved key is not shown'
+  );
   need(
     started.hasOnly(
       '^Saving, changing and removing keys isn’t available in this version\\.',
@@ -273,6 +330,60 @@ export async function addForm(started) {
   could(started.shows('^Saved on this Mac$'), 'The form was not saved');
   need(copiesBefore() === 1, 'There is no copy for version 1.0');
 }
+/**
+ * Makes a subtask, which only this version can read. The app has to copy the
+ * planner before that, so that there is a way back to 1.1.1.
+ */
+export async function addSubtask(started) {
+  const before = copiesBefore();
+  await tasks(started);
+  could(started.hands('click', `^${TASK}$`), 'open the task');
+  need(started.shows('^Add a subtask$', 15), 'The task takes no subtask');
+  could(started.hands('click', '^Add a subtask$'), 'click Add a subtask');
+  could(started.hands('front'), 'The app is not in front');
+  run(PATHS.hands, 'type', SUBTASK);
+  run(PATHS.hands, 'key', RETURN);
+  need(started.shows(SUBTASK_ROW, 15), 'The subtask was not added');
+  need(
+    await until(10, () => copiesBefore() === before + 1),
+    'There is no copy from before the subtask'
+  );
+}
+const updateChoice = () => {
+  try {
+    return JSON.parse(readFileSync(join(TARGET.data, 'updates.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+/** Without this choice, the older version would bring the new one back. */
+export function assertAsksFirst(what) {
+  const choice = updateChoice();
+  need(choice?.auto === true && choice.when === 'ask', what);
+}
+/** The first step back on the download page: updates only after a question. */
+export async function askFirst(started) {
+  closeOffer(started);
+  could(started.hands('menu', PRODUCT, 'Settings…'), 'Settings');
+  could(started.hands('press', '^Updates$'), 'press Updates');
+  need(started.shows('^Install updates$', 30), 'The choice is not there');
+  could(started.hands('press', '^On next quit$'), 'open Install updates');
+  could(started.hands('press', '^Ask first$'), 'press Ask first');
+  need(
+    await until(10, () => updateChoice()?.when === 'ask'),
+    'The choice was not kept'
+  );
+  need(started.hasOnly('^Ask first$', '^On next quit$'), 'It shows another');
+  assertAsksFirst('The choice was not kept');
+  picture('ask-first');
+  could(started.hands('press', '^Close$'), 'press Close');
+}
+/** After the way back the task is there, as it was before its subtask. */
+export async function assertNoSubtask(started) {
+  await tasks(started);
+  need(started.shows(`^${TASK}$`, 15), 'The task is lost');
+  need(started.hasOnly(`^${TASK}$`, SUBTASK_ROW), 'The subtask is still there');
+}
 /** Types into the text of new slides after a real click, in a narrow window. */
 export async function addSlides(started) {
   closeOffer(started);
@@ -313,108 +424,6 @@ async function tasks(started) {
   need(await until(10, isAway), 'Home did not go away');
 }
 
-const hasQuestion = (started) =>
-  started.hands('focus', '5', `^${escaped(QUESTION)}$`);
-/**
- * From the field with the question to Send with Tab, then Return. The app sends
- * nothing for a press through accessibility, so this is the way for somebody
- * who uses no mouse.
- */
-function sendWithKeys(started) {
-  need(hasQuestion(started), 'The question is not in the field');
-  run(PATHS.hands, 'key', TAB);
-  need(started.hands('on', '5', '^Send$'), 'Tab does not go to Send');
-  run(PATHS.hands, 'key', RETURN);
-}
-/**
- * Somebody new has no key and no model. Chat has to say so, keep the question
- * and show how to get one. The link and "Look again" are used with keys alone,
- * and the box that shows the address is closed again. The question stays in the
- * field and the way to a model stays open for `askWithKeys`.
- */
-function askWithoutModel(started) {
-  const key = (code) => run(PATHS.hands, 'key', code);
-  could(started.hands('front'), 'The app is not in front');
-  need(started.hands('on', '10', '^Ask a question$'), 'The field has no keys');
-  run(PATHS.hands, 'type', QUESTION);
-  sendWithKeys(started);
-  need(
-    started.shows(`^${NEEDS_MODEL}$`, 30),
-    'Chat does not say that it needs a model'
-  );
-  picture('chat-without-a-model');
-  could(started.hands('click', '^Show how$'), 'click Show how');
-  need(
-    started.shows('^Look again$', 10) &&
-      started.shows('^Open its download page$', 10),
-    'The menu did not open'
-  );
-  const focus = () => started.asked('modelFocus');
-  const opening = focus();
-  const tab = (from) => {
-    key(TAB);
-    // The old focus can still be reported just after the key.
-    const target =
-      from === 'Look again'
-        ? '^Open its download page$'
-        : '^(Open its download page|Look again)$';
-    return started.hands('on', '10', target) ? focus() : null;
-  };
-  const finding = (target) => {
-    const message = `Model menu focus finding. macOS reported ${target} at opening.`;
-    recordFinding(message);
-    console.log(message);
-    picture('model-menu-focus');
-  };
-  need(
-    reachDownload(opening, tab, finding) &&
-      started.hands('on', '10', '^Open its download page$'),
-    'The keys do not go to the link'
-  );
-  picture('how-to-get-a-model');
-  key(RETURN);
-  need(
-    started.shows(`^${escaped('Open this link in your browser?')}$`, 10),
-    'The link does not ask first'
-  );
-  need(
-    started.shows('^https://ollama\\.com/download$', 5),
-    'The box does not show the address'
-  );
-  picture('link-to-a-model');
-  could(started.hands('press', '^Cancel$'), 'press Cancel');
-  need(
-    started.hands('on', '10', '^Open its download page$'),
-    'The keys do not come back to the link'
-  );
-  key(TAB);
-  need(started.hands('on', '5', '^Look again$'), 'Tab does not go on');
-  key(RETURN);
-  need(
-    started.shows('^Still no model found\\.$', 30),
-    'It does not say that there is still none'
-  );
-}
-/** The model has come while the app runs. "Look again" finds it, without a new start. */
-async function askWithKeys(started) {
-  could(started.hands('click', '^Look again$'), 'click Look again');
-  need(
-    await until(30, () => !started.shows(`^${NEEDS_MODEL}$`, 0)),
-    'The new model is not found'
-  );
-  picture('model-found');
-  run(PATHS.hands, 'key', ESCAPE);
-  could(started.hands('click', '^Ask a question$'), 'click the field');
-  sendWithKeys(started);
-  // The loopback model runs on this event loop. Let it serve each request
-  // while the app looks up the model and waits for its answer.
-  need(
-    await until(30, () => started.shows(`^${escaped(ANSWER)}`, 0)),
-    'Return sent no question'
-  );
-  picture('question-sent-with-keys');
-}
-
 /** `older` is the version that the person has before the update. */
 export async function fill(started, secret, older) {
   await tasks(started);
@@ -437,8 +446,8 @@ export async function fill(started, secret, older) {
   const saveIt = async () =>
     need((await saveKey(session, secret)) === '200', 'The key was not saved');
   if (older.isNewer) {
-    askWithoutModel(started);
-    const send = () => askWithKeys(started);
+    askWithoutModel(started, older);
+    const send = () => askWithModel(started, older);
     need(await answersOnPage(session, send), 'The chat got no answer');
     await saveIt();
   } else {
@@ -533,15 +542,16 @@ export function libraryNow(data = TARGET.data) {
   return files.sort().join('\n');
 }
 
-export async function assertSettingsFirst(started) {
+export async function assertSettingsFirst(started, version) {
   closeOffer(started);
   await settingsFirst(
     started,
     PRODUCT,
     could,
     need,
-    (seconds) => until(seconds, () => sessionNow(started, NEWER.engine)),
-    () => !programsNow().some(({ args }) => isProgram(args, ENGINE_PROGRAM))
+    (seconds) => until(seconds, () => sessionNow(started, version)),
+    () => !programsNow().some(({ args }) => isProgram(args, ENGINE_PROGRAM)),
+    version.settings
   );
   await started.home();
 }

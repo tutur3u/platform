@@ -1,12 +1,12 @@
-name: Release Tuturuuu Stable 1.1.1
+name: Release Tuturuuu Stable 1.1.2
 run-name: stable-one-off ${{ inputs.version }} ${{ inputs.build }} ${{ inputs.claim_id }} ${{ inputs.source_sha }}
 
-# Builds, signs and tries Tuturuuu 1.1.1 for everybody, by hand and only until
+# Builds, signs and tries Tuturuuu 1.1.2 for everybody, by hand and only until
 # the limits in contract.mjs: one for everything up to the sealed files, one for
 # their checks and one for the receipt. Only the deletion of files may run later.
 # The gate always runs from the commit that started the run. The tools come from expected_sha and the app from source_sha, both commits
 # of main that passed the four gates. The same source is signed once more as a
-# private successor, which shows that 1.1.1 can update itself. It is deleted
+# private successor, which shows that 1.1.2 can update itself. It is deleted
 # after a receipt. When only a check failed, both stay locked for two days. The repository is public, so an app leaves a Mac only encrypted.
 # Nothing is published here, and nobody is offered an update.
 on:
@@ -21,11 +21,11 @@ on:
         required: true
         type: string
       version:
-        description: Always 1.1.1
+        description: Always 1.1.2
         required: true
         type: string
       build:
-        description: Always 10101
+        description: Always 10102
         required: true
         type: string
       approval_id:
@@ -300,12 +300,12 @@ jobs:
         run: node tools/scripts/desktop-stable/transport.mjs try-locks
       - name: Fetch the encrypted engine of Lumen
         env:
-          STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}
-        run: node tools/scripts/desktop-stable/transport.mjs engine
+          NIGHTLY_ENGINE_URL: ${{ secrets.NIGHTLY_ENGINE_URL }}
+        run: node tools/scripts/desktop-nightly-release/transport.mjs engine
       - name: Open the app and the engine
         env:
           CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
-        run: node tools/scripts/desktop-stable/transport.mjs open-unsigned
+        run: node tools/scripts/desktop-nightly-release/transport.mjs open-unsigned
       - name: Put the engine into the app and read all of it
         run: node tools/scripts/desktop-stable/sign.mjs whole
       - name: Check everything again before signing
@@ -392,7 +392,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1']
+        from: ['1.0.0', '1.0.3', '1.1.0', '1.1.1', '1.1.2']
     runs-on: macos-26
     timeout-minutes: 75
     permissions:
@@ -429,7 +429,7 @@ jobs:
           name: stable-candidate-release-${{ github.run_id }}
           path: ${{ runner.temp }}/incoming/release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.from == '1.1.1'
+        if: matrix.from == '1.1.2'
         with:
           name: stable-candidate-successor-${{ github.run_id }}
           path: ${{ runner.temp }}/incoming/successor
@@ -444,7 +444,7 @@ jobs:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
       - name: Open the private successor
-        if: matrix.from == '1.1.1'
+        if: matrix.from == '1.1.2'
         env:
           STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
           SUCCESSOR_TAR_SHA256: ${{ needs.sign.outputs.successor_tar }}
@@ -452,7 +452,7 @@ jobs:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
       - name: Fetch the public version
-        if: matrix.from != '1.1.1'
+        if: matrix.from != '1.1.2'
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/older"
@@ -485,8 +485,8 @@ jobs:
         timeout-minutes: 3
         run: node tools/scripts/desktop-canary/signed-use/end.mjs network
       - name: Go back to the public version
-        if: matrix.from != '1.1.1'
-        timeout-minutes: 10
+        if: matrix.from != '1.1.2'
+        timeout-minutes: 18
         env:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs back
@@ -525,7 +525,7 @@ jobs:
       actions: read
     env:
       RELEASE_PART: release
-      UPDATE_FROM: '1.1.1'
+      UPDATE_FROM: '1.1.2'
       IDLE_CASE: ${{ matrix.scenario }}
     steps:
       # Decides from the commit that started the run, never from an input.

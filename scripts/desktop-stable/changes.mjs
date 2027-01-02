@@ -4,45 +4,24 @@
  * long for them. Its tests read this list too, once `make.mjs` has written it.
  * The first five show at once.
  */
-/** True for every version with this source, so all of them say it first. */
-const research = {
-  id: 'v110-research-export',
-  about: 'lumen',
-  kind: 'new',
-  text: {
-    en: 'You can’t export research as a TAR file in this version. Your research stays on this Mac, and export returns in a later version.',
-    vi: 'Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong phiên bản này. Dữ liệu nghiên cứu vẫn nằm trên máy Mac này và tính năng xuất sẽ trở lại trong một phiên bản sau.',
-  },
-};
-
 const OWN = [
-  research,
+  // First, because files that people already have may be incomplete.
   {
-    id: 'v111-switch-in-place',
-    about: 'tuturuuu',
-    kind: 'fixed',
-    text: {
-      en: 'An app that you open by switching between Stable and Nightly can update itself now. If macOS runs it from a temporary copy, it offers to move to Applications.',
-      vi: 'Ứng dụng mở ra khi chuyển giữa Stable và Nightly giờ tự cập nhật được. Nếu macOS chạy ứng dụng từ một bản sao tạm, ứng dụng sẽ đề nghị chuyển vào thư mục Ứng dụng.',
-    },
-    open: '/settings/about',
-  },
-  {
-    id: 'v111-home-sign-in',
-    about: 'tuturuuu',
-    kind: 'fixed',
-    text: {
-      en: 'After your sign-in ends, Home no longer shows what your account had there.',
-      vi: 'Khi phiên đăng nhập của bạn kết thúc, Trang chủ không còn hiện những gì tài khoản của bạn có ở đó.',
-    },
-  },
-  {
-    id: 'v110-lumen-pages',
+    id: 'v112-research-export',
     about: 'lumen',
     kind: 'new',
     text: {
-      en: 'Records, Graph and Memory of Lumen are now pages of this app. You can chat and browse existing projects, records and memories. You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here. The separate Lumen app is not required.',
-      vi: 'Bản ghi, Đồ thị và Ghi nhớ của Lumen nay là các trang trong ứng dụng này. Bạn có thể trò chuyện và xem các dự án, bản ghi và ghi nhớ đã có. Tại đây, bạn chưa thể tạo, đổi tên hay xóa dự án, sửa bản ghi hay ghi nhớ, nhập hay xuất thư viện, thêm tệp làm nguồn, hoặc tạo hay khôi phục bản sao lưu thư viện. Bạn không cần ứng dụng Lumen riêng.',
+      en: 'You can save your research as a TAR file again: open Settings → Data and choose “Export with files”. TAR files saved in 1.0.0 may be empty or incomplete, so keep your originals.',
+      vi: 'Bạn lại có thể lưu dữ liệu nghiên cứu thành tệp TAR: mở Cài đặt → Dữ liệu rồi chọn “Xuất kèm tệp”. Tệp TAR lưu trong bản 1.0.0 có thể trống hoặc thiếu nội dung, vì vậy hãy giữ lại bản gốc.',
+    },
+  },
+  {
+    id: 'v112-lumen-pages',
+    about: 'lumen',
+    kind: 'new',
+    text: {
+      en: 'You can chat, manage projects, add files, and add, edit and delete records and memories. You can’t yet import a library, restore a library backup, create or change datasets, change your profile or run Autopilot in the background. You don’t need the separate Lumen app. Its data isn’t imported automatically.',
+      vi: 'Bạn có thể trò chuyện, quản lý dự án, thêm tệp và thêm, sửa hoặc xóa bản ghi, ghi nhớ. Bạn chưa thể nhập thư viện, khôi phục thư viện từ bản sao lưu, tạo hoặc thay đổi bộ dữ liệu, thay đổi hồ sơ hay chạy Autopilot trong nền. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.',
     },
   },
   {
@@ -86,8 +65,22 @@ const OWN = [
   },
 ];
 
+/** What people with 1.1.1 get new. The notes of the release name each of them. */
+export const NEW_SINCE_111 = [
+  'mira-messages',
+  'mira-message-box',
+  'meet-share-screen',
+  'records-edit',
+  'memories-edit',
+  'projects-manage',
+  'lumen-backup-export',
+  'says-it-was-updated',
+  'lock-after-a-day',
+  'chat-details-stay',
+];
 /** Changes of the source that are true here as they stand. */
 const KEPT = [
+  ...NEW_SINCE_111,
   'new-sidebar',
   'notes-page',
   'settings-over-all',

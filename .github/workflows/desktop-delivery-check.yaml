@@ -4,7 +4,10 @@ run-name: Check the delivery of ${{ inputs.channel }} ${{ inputs.version }}
 # After a version is public, this reads the lists that people and installed
 # copies get, downloads the files, and lets the installed version before it
 # update itself. What they have to be stands in scripts/desktop-delivery/releases,
-# reviewed before. It has no credentials and changes nothing on the website.
+# reviewed before. For the Stable version of this commit it can also come from the
+# run that signed it: then the run and its receipt pass the same checks as before
+# a publication, and the sums are those that its trials opened. It has no
+# credentials for the website and changes nothing there.
 on:
   workflow_dispatch:
     inputs:
@@ -21,11 +24,20 @@ on:
         description: Public version that updates itself. Only for Stable
         required: false
         type: choice
-        options: ['1.1.0']
-        default: '1.1.0'
+        options: ['1.1.1', '1.1.0']
+        default: '1.1.1'
+      signing_run:
+        description: Run that signed this Stable version, if no reviewed file names it
+        required: false
+        type: string
+      checked_run:
+        description: Repetition that passed every check, if that run did not
+        required: false
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: desktop-delivery-check-${{ inputs.channel }}
@@ -34,6 +46,8 @@ concurrency:
 env:
   CHANNEL: ${{ inputs.channel }}
   VERSION: ${{ inputs.version }}
+  SIGNING_RUN: ${{ inputs.signing_run }}
+  CHECKED_RUN: ${{ inputs.checked_run }}
 
 jobs:
   files:
@@ -45,11 +59,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts/desktop-delivery
+          sparse-checkout: |
+            apps/desktop/app
+            scripts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Read what the signed run made
+        if: inputs.signing_run != '' && inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="scripts/desktop-delivery/releases/stable-macos-arm64-$VERSION.json"
+          # A reviewed file is never replaced.
+          test ! -e "$file"
+          node scripts/desktop-stable/fill.mjs delivery "$SIGNING_RUN" "${CHECKED_RUN:--}" "$GITHUB_SHA" > "$file"
       - name: Download what people get
         run: node scripts/desktop-delivery/download.mjs "$RUNNER_TEMP/public"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -73,8 +99,25 @@ jobs:
         with:
           persist-credentials: false
           path: main
-          sparse-checkout: scripts/desktop-delivery
-      # The reviewed file names the steps, and main has to have that commit.
+          sparse-checkout: |
+            apps/desktop/app
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read what the signed run made
+        if: inputs.signing_run != '' && inputs.channel == 'stable'
+        working-directory: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="scripts/desktop-delivery/releases/stable-macos-arm64-$VERSION.json"
+          # A reviewed file is never replaced.
+          test ! -e "$file"
+          node scripts/desktop-stable/fill.mjs delivery "$SIGNING_RUN" "${CHECKED_RUN:--}" "$GITHUB_SHA" > "$file"
+      # The release names the steps, and main has to have that commit.
       - name: Find the steps
         id: tools
         env:
@@ -91,10 +134,6 @@ jobs:
           persist-credentials: false
           ref: ${{ steps.tools.outputs.sha }}
           path: tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          package-manager-cache: false
       - name: Download what people get
         run: node main/scripts/desktop-delivery/download.mjs "$RUNNER_TEMP/release"
       - name: Fetch the version that people have
