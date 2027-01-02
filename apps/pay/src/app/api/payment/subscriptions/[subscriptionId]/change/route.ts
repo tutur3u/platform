@@ -6,6 +6,10 @@ import {
 } from '@tuturuuu/payment-core/self-serve-products';
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
 import { type NextRequest, NextResponse } from 'next/server';
+import {
+  arePlanPurchasesOpen,
+  planPurchasesPausedResponse,
+} from '@/lib/plan-purchases';
 import { getSubscriptionTransitionSeats } from '@/lib/subscription-seats';
 
 // POST: Change subscription to a different product with immediate proration
@@ -199,6 +203,9 @@ export async function POST(
     const live = await polar.subscriptions.get({
       id: subscription.polar_subscription_id,
     });
+    // A change Polar already applied is still reconciled during a pause.
+    if (live.productId !== productId && !(await arePlanPurchasesOpen()))
+      return planPurchasesPausedResponse();
     if (
       live.productId !== productId &&
       (live.productId !== subscription.product_id ||

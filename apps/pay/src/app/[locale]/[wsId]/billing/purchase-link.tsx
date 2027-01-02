@@ -9,6 +9,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
 import type { PropsWithChildren } from 'react';
 import { useEffect, useState } from 'react';
+import { isPlanPurchasesPausedError } from '@/lib/plan-purchases-paused';
 
 const CHECKOUT_LOAD_TIMEOUT_MS = 30_000;
 
@@ -100,6 +101,10 @@ export default function PurchaseLink({
       setCheckoutInstance(checkout);
     },
     onError: (error) => {
+      if (isPlanPurchasesPausedError(error)) {
+        toast.info(t('plan-purchases-paused'));
+        return;
+      }
       console.error('Error processing request:', error);
       toast.error(t('checkout-failed'));
     },

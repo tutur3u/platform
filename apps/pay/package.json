@@ -27,6 +27,7 @@
     "@tanstack/react-router": "1.170.45",
     "@tanstack/react-start": "1.169.3",
     "@tuturuuu/auth": "workspace:*",
+    "@tuturuuu/feature-flags": "workspace:*",
     "@tuturuuu/icons": "workspace:*",
     "@tuturuuu/internal-api": "workspace:*",
     "@tuturuuu/inventory-core": "workspace:*",

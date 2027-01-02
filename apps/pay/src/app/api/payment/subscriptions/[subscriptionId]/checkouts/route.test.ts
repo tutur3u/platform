@@ -21,6 +21,10 @@ vi.mock('@tuturuuu/payment-core/public-prices', async (load) => ({
 vi.mock('@tuturuuu/satellite/workspace-access', () => ({
   resolveSatelliteRequestActor: mocks.resolve,
 }));
+vi.mock('@/lib/plan-purchases', () => ({
+  arePlanPurchasesOpen: async () => true,
+  planPurchasesPausedResponse: vi.fn(),
+}));
 
 import { adminFixture as fixture } from '../subscription-test-fixtures';
 

@@ -64,6 +64,8 @@ interface BillingClientProps {
   products: Product[];
   seatStatus?: SeatStatus;
   requiredSeats: number | null;
+  /** False while starting or changing a paid plan is paused. */
+  planPurchasesOpen: boolean;
   /** Open the plan list on load, as the Upgrade dialog's checkout handoff asks. */
   openPlansOnLoad?: boolean;
 }
@@ -83,13 +85,14 @@ export function BillingClient({
   products,
   seatStatus,
   requiredSeats,
+  planPurchasesOpen,
   openPlansOnLoad = false,
 }: BillingClientProps) {
   // While a payment is retried, a plan or seat change would charge the same
   // card again, so both wait until it is paid.
   const paymentRetried = currentPlan.status === 'past_due';
   const [showUpgradeOptions, setShowUpgradeOptions] = useState(
-    openPlansOnLoad && !paymentRetried
+    openPlansOnLoad && !paymentRetried && planPurchasesOpen
   );
   const [showConfirmationDialog, setShowConfirmationDialog] = useState(false);
   const [showAdjustSeatsDialog, setShowAdjustSeatsDialog] = useState(false);
@@ -373,7 +376,7 @@ export function BillingClient({
               {/* Actions */}
               <div className="flex flex-wrap gap-3 pt-2">
                 <Button
-                  disabled={paymentRetried}
+                  disabled={paymentRetried || !planPurchasesOpen}
                   onClick={() => setShowUpgradeOptions(true)}
                   size="lg"
                 >
@@ -400,6 +403,11 @@ export function BillingClient({
                   </Button>
                 )}
               </div>
+              {!planPurchasesOpen && (
+                <p role="status" className="text-muted-foreground text-sm">
+                  {t('plan-purchases-paused')}
+                </p>
+              )}
             </div>
 
             {/* Billing Stats */}
@@ -454,7 +462,7 @@ export function BillingClient({
         currentPlan={currentPlan}
         products={products}
         wsId={wsId}
-        open={showUpgradeOptions}
+        open={showUpgradeOptions && planPurchasesOpen}
         onOpenChange={setShowUpgradeOptions}
         requiredSeats={requiredSeats}
       />
