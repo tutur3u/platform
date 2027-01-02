@@ -17,6 +17,8 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            apps/desktop/app
+            apps/lumen/app
             scripts
       - name: Install the pinned Node runtime
         run: bash scripts/desktop-targets/intel/beta/node.sh
