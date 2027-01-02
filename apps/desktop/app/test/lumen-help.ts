@@ -18,6 +18,12 @@ import { fileURLToPath } from 'node:url';
 /** The real program, if the caller names one. Every entry is made up. */
 export const REAL_ENGINE = process.env.LUMEN_ENGINE;
 
+/** Lets the app's own clock, which no change of the date moves, run ahead. */
+export function later(t: test.TestContext, ms: number) {
+  const now = performance.now.bind(performance);
+  t.mock.method(performance, 'now', () => now() + ms);
+}
+
 const GUARDIAN = fileURLToPath(
   new URL('../engine/guardian.cjs', import.meta.url)
 );
@@ -96,11 +102,15 @@ export function aFolder(t: test.TestContext): string {
  * A program that starts a guardian as the engine's does, then a stand-in. The
  * guardian of a Mac's engine passes on the number that says why it refused.
  */
-export function aProgram(t: test.TestContext, engine = STAND_IN): string {
+export function aProgram(
+  t: test.TestContext,
+  engine = STAND_IN,
+  before = ''
+): string {
   const folder = aFolder(t);
   const guardian = readFileSync(GUARDIAN, 'utf8');
   writeFileSync(join(folder, 'guardian.cjs'), guardian);
-  writeFileSync(join(folder, 'stand-in.cjs'), engine);
+  writeFileSync(join(folder, 'stand-in.cjs'), before + engine);
   const program = join(folder, 'lumen');
   writeFileSync(
     program,

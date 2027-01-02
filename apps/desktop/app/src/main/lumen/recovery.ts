@@ -21,8 +21,8 @@ export const refusals = {
     vi: 'Lumen không tìm thấy bản ghi trước đó để khôi phục. Hãy giữ cả lumen.db và lumen.db-wal để khôi phục dữ liệu.',
   },
   'copy-failed': {
-    en: 'Lumen couldn’t make a safety copy. Check free space and folder permissions before reopening Tuturuuu.',
-    vi: 'Lumen không thể tạo bản sao an toàn. Hãy kiểm tra dung lượng trống và quyền truy cập thư mục trước khi mở lại Tuturuuu.',
+    en: 'Lumen couldn’t make a safety copy. Check free space and folder permissions, then try again.',
+    vi: 'Lumen không thể tạo bản sao an toàn. Hãy kiểm tra dung lượng trống và quyền truy cập thư mục, rồi thử lại.',
   },
 } satisfies Record<
   Exclude<Refusal, 'folder-is-a-link'>,

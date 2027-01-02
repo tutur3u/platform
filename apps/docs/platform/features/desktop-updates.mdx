@@ -35,6 +35,12 @@ window stays usable, and the notice never takes the keyboard by itself.
 - **Restart to update** still asks about unsaved text. If the app can't restart
   just then, the notice says so and everything stays open.
 - A failed check alone shows only in Settings and in the menu.
+- **A new version is ready**, with a button to the website, appears in Stable and
+  Nightly only if the app can't install it by itself: macOS can't update this copy
+  or has refused the new version, the updater failed twice in a row, or the version
+  was ready in two earlier runs that ended without it. How long a version has been
+  out doesn't count. Once a version is ready to install, this question goes away by
+  itself, and it never holds **Restart to update** back.
 - The lock, Settings and the search box cover the notice.
 
 ## After an update
@@ -117,7 +123,9 @@ there before either of them is released.
 
 ## Regression coverage
 
-[Update choice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-control.test.ts)
+[Tests of the question about the website](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-notice.test.ts)
+and [of the button beside it](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-button.test.ts),
+[update choice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-control.test.ts)
 cover the shared state, older choices, every installation time and channel access.
 [Notice tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/update-progress.test.ts)
 cover its steps, progress, the **X**, failed restarts and focus.

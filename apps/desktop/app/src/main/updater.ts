@@ -26,8 +26,11 @@ export type UpdaterOptions = {
   /** Loaded only when updates can run, so local runs never touch it. */
   loadBackend: () => UpdateBackend;
   log?: (message: string) => void;
-  /** Something went wrong, perhaps only the connection. */
-  failed?: () => void;
+  /**
+   * Something went wrong, perhaps only the connection. `isFinal`: this run tries
+   * no more.
+   */
+  failed?: (isFinal: boolean) => void;
   /**
    * macOS has found the downloaded update to be ours, and nothing is offered
    * yet. If this throws, the update is not installed.
@@ -117,7 +120,7 @@ export function createUpdater({
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
     );
-    failed();
+    failed(refused);
   };
   // macOS installs a downloaded update when the app quits.
   let downloaded = false;
@@ -171,6 +174,7 @@ export function createUpdater({
       },
     };
   } catch (error) {
+    refused = true;
     report(error);
     return inert('unavailable');
   }

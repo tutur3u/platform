@@ -24,7 +24,7 @@ import { microphone } from '../dictation/microphone.ts';
 import { isDownloading } from '../downloads.ts';
 import type { Session } from '../engine/contract.ts';
 import { isAsked } from '../pages/own-calls.ts';
-import { offerDownload } from '../offer-download.ts';
+import { createDownloadOffer } from '../offer-download.ts';
 import { isMeetPage } from '../permissions.ts';
 import type { UpdateBlock } from '../private-update/enrollment.ts';
 import { onColours } from '../theme/theme.ts';
@@ -39,6 +39,7 @@ import { hasEngineWork } from './engine-work.ts';
 import { LaterFile } from './later-file.ts';
 import { createLeave } from './leave.ts';
 import { updateItems } from './menu.ts';
+import { MissedFile } from './missed-file.ts';
 import { createNotice, type UpdateNotice } from './notice.ts';
 import { createNoticeView } from './notice-view.ts';
 import { hearOpened, sayOpened } from './opened.ts';
@@ -204,10 +205,17 @@ export function startPublic(
 ): void {
   if (channel !== 'stable' && channel !== 'nightly') return;
   let feed = '';
+  const offer = createDownloadOffer(text);
+  const missed = new MissedFile(
+    join(app.getPath('userData'), 'update-missed.json'),
+    app.getVersion()
+  );
   const notice = createUpdateNotice({
     version: app.getVersion(),
     load: async () => feed,
-    tell: () => offerDownload(text, host.window()?.window),
+    tell: () => offer.show(host.window()?.window),
+    withdraw: () => void offer.close(),
+    isMissed: () => missed.ready(),
   });
   let heard = () => {};
   const updater = createUpdater({
@@ -216,7 +224,7 @@ export function startPublic(
     platform: process.platform,
     loadBackend: () => autoUpdater,
     unpacked: () => unmarkUpdate(app.getPath('home')),
-    failed: () => notice.failed(),
+    failed: (isFinal) => notice.failed(isFinal),
     changed: () => heard(),
   });
   const load = () => readFeed(net, feedUrl);
@@ -254,7 +262,9 @@ export function startPublic(
     isOnline: () => net.isOnline(),
     isIdle,
     restart: async () => host.window()?.quitForUpdate?.(isIdle, install),
-    installNow() {
+    async installNow() {
+      // It offers what this button does, so it must not hold the button back.
+      await offer.close();
       if (isLocked() || hasQuestion()) return false;
       const block = host.blocked();
       const window = host.window();
@@ -268,6 +278,9 @@ export function startPublic(
   });
   const changed = control.attach(updates.driver);
   heard = () => {
+    const is = updater.now?.is;
+    if (is === 'ready') notice.ready();
+    else if (is === 'none') notice.worked();
     updates.heard();
     changed();
   };

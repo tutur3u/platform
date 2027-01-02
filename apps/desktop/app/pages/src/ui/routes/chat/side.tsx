@@ -15,7 +15,7 @@ import { placeOfChat } from './place';
 import { type ChatAction, moduleList, sideOf } from './side-list';
 import type { Chat } from './types';
 import { useDay } from './use-day';
-import { useWhy } from './why';
+import { useUnread } from './why';
 
 /** The most letters the main process takes in a search. */
 const MOST = 120;
@@ -35,7 +35,7 @@ export function ChatSide({
   clears: number;
 }) {
   const { t, language } = useI18n();
-  const why = useWhy();
+  const unread = useUnread();
   const { history } = useRouter();
   const { change } = useChatWork();
   const [typed, setTyped] = useState('');
@@ -52,7 +52,7 @@ export function ChatSide({
   const answers = answered.current;
   const day = useDay();
   const fault =
-    chats.error && t('chat.app.loadFailed', { why: why(chats.error) });
+    chats.error && unread(chats.error);
   const byId = useMemo(
     () => new Map(chats.data?.map((chat) => [chat.id, chat])),
     [chats.data]

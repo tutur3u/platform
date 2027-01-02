@@ -29,7 +29,7 @@ type Host = {
   /** Closes the app without a person, if it is still idle then. */
   restart(): Promise<void>;
   /** Closes the app because the person asked for it. */
-  installNow(): boolean;
+  installNow(): boolean | Promise<boolean>;
   changed(): void;
   now?: () => number;
 };

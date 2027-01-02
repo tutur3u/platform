@@ -41,6 +41,7 @@ import { EditQuestion } from './edit-question';
 import { Message, Unfinished } from './messages';
 import { FileRow, FILES_NOTE } from './files';
 import { ModelMenu, recentModels } from './model-menu';
+import { ReadFailure } from './read-failure';
 import { quoteDraft, replyDraft } from './reply';
 import { SearchLine, ValLine } from './search-line';
 import { turnsShown } from './turns-shown';
@@ -432,9 +433,11 @@ export function Talk({
               </div>
             )}
             {chat && open.error && (
-              <p role="alert" className="text-sm">
-                {t('chat.app.loadFailed', { why: why(open.error) })}
-              </p>
+              <ReadFailure
+                error={open.error}
+                isBusy={open.isFetching}
+                again={() => void open.refetch()}
+              />
             )}
             {turns.map((turn, index) => {
               const by =

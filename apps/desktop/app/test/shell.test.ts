@@ -315,12 +315,12 @@ test('an update that can not be made ready is neither offered nor asked for agai
     unpacked: () => {
       throw new Error('still marked');
     },
-    failed: () => void seen.push('failed'),
+    failed: (isFinal) => void seen.push(`failed ${isFinal}`),
   });
   updater.check();
   finish();
   updater.check();
-  assert.deepEqual(seen, ['[updater] still marked', 'failed']);
+  assert.deepEqual(seen, ['[updater] still marked', 'failed true']);
   assert.equal(updater.now?.is, 'failed');
   assert.equal(updater.install(), false);
   assert.equal(calls.filter((call) => call === 'check').length, 1);

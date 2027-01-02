@@ -10,7 +10,7 @@ export const REFUSALS = new Map<number | null, Refusal>([
   [76, 'copy-failed'],
 ]);
 
-/** Nothing was changed. Only a person can help, so nobody starts it again. */
+/** Nothing was changed. The same answer from a second start means that only a person can help. */
 export class EngineRefused extends Error {
   readonly why: Refusal;
   constructor(why: Refusal) {
