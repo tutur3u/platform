@@ -210,6 +210,12 @@ the pushed commit. The build has no Cloudflare credentials.
    latest 256 first-parent commits of main and seven days, four successful
    main push checks and matching migration evidence. The run title names
    the product commit. Attestations identify the workflow commit.
+   Matching migration evidence means the source has the same migration files as
+   the confirmed production marker. Only Web may also carry newer files named
+   in `scripts/ci/web-pending-migrations.json` with their path, Git blob,
+   SHA-256 and the reason the website works without them. The list comes from
+   the workflow commit, at build and at publication. Remove an entry once
+   production has run its migration, then seal a new build.
 2. Builds each family in its own job (Node from `.node-version`, Bun 1.5.0,
    frozen install, no caches, extra swap). It generates the build metadata
    with `PLATFORM_BUILD_ENVIRONMENT=production` and runs `build-family.sh`.

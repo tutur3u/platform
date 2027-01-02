@@ -1,0 +1,14 @@
+[
+  {
+    "path": "apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
+    "blob": "c3c462367ea4ff2e465bf884ee53e79284fd8c63",
+    "sha256": "8eb91a37c5522382fe6a8ad78bc07958b6b54c4609bd99b5fcaef1da27c5b508",
+    "reason": "Desktop Canary access and install reports stay off without DESKTOP_CANARY_ACCESS_ENABLED, leaving an invitation uses a function from 20261229100043, and deleting an install report answers 503 while no report can exist."
+  },
+  {
+    "path": "apps/database/supabase/migrations/20261229100050_office_save_revisions.sql",
+    "blob": "76a2b2e0c2556e7602b93fb8dff0d5834055fe5d",
+    "sha256": "ea75c4de8a6f6098aa48feb23ba215e54f6d7108d837bd8a920cfcbb0fbf1fbf",
+    "reason": "It replaces the body of private.office_save_item with the same arguments, results and grants, so the website keeps saving through the existing version."
+  }
+]
