@@ -3,7 +3,15 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.ts';
 import { stringsFor } from '../../apps/desktop/app/src/main/strings.ts';
-import { CHAT, fitsNote, noteIn, stateOf, titleWords } from './chat-state.mjs';
+import {
+  APPS,
+  CHAT,
+  fitsNote,
+  hasContract,
+  noteIn,
+  stateOf,
+  titleWords,
+} from './chat-state.mjs';
 
 /** What an engine without pages answers. It names no version. */
 const said = {
@@ -42,6 +50,22 @@ test('an engine that says something else is refused, also without a version', ()
     assert.ok(!fitsNote(noteIn(app('0.7.0')), wrong));
 });
 
+test('only a Stable from before the contract goes without it', () => {
+  const note = noteIn(app('0.7.0'));
+  const old = { version: '0.7.0', format: 23 };
+  assert.ok(!fitsNote(note, old));
+  assert.ok(fitsNote(note, old, false));
+  for (const wrong of [
+    { format: 23 },
+    { ...old, version: '0.7.1' },
+    { ...old, format: 24 },
+  ])
+    assert.ok(!fitsNote(note, wrong, false));
+  assert.ok(!hasContract('stable', app('0.7.0')));
+  assert.ok(hasContract('stable', 'nativeContract'));
+  assert.ok(hasContract('nightly', app('0.7.0')));
+});
+
 test('a chat that could not start is never ready', () => {
   assert.equal(stateOf(true, false), 'ready');
   assert.equal(stateOf(false, true), 'failed');
@@ -51,6 +75,7 @@ test('a chat that could not start is never ready', () => {
 
 test('the check presses the name that the menu of this app has', () => {
   assert.equal(stringsFor('en').lumen, CHAT);
+  assert.equal(APPS.nightly.chat, CHAT);
 });
 
 test('a title is taken letter by letter', () => {

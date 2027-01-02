@@ -1,4 +1,4 @@
-// Usage: chat-check.mjs prepare | try, on a hosted Mac only.
+// Usage: chat-check.mjs prepare | try | update, on a hosted Mac only.
 // Opens a signed app on a Mac that never had it and goes to its chat, as a new
 // person does. The chat has to come: its page says that there are no chats yet,
 // the engine of this app has answered, and it has the contract and the format
@@ -6,7 +6,11 @@
 // and after a new start both are still there. Every entry is made up.
 // CHECK_APP names the app, CHECK_ZIP its file and ZIP_SHA256 its sum. With
 // OLDER_ZIP and OLDER_SHA256, that signed version was used here before, and the
-// new one takes its place. This is no test of the updater.
+// new one takes its place. That is no test of the updater.
+// `update` is one: the older version is installed and has a made-up task, and it
+// has to replace itself with CHECK_ZIP from the public website. UPDATE_BY says
+// how: `menu` presses Install now, and `quit` only quits, as most people do. Then
+// the task and the chat have to be there.
 // No app starts unless the preparation has ended well: a keychain made for this
 // run opens with its password and keeps an entry, and macOS asks nothing.
 import { createHash } from 'node:crypto';
@@ -30,13 +34,16 @@ import {
   Started,
   step,
   until,
+  works,
 } from '../desktop-canary/signed-use/mac.mjs';
+import { EMPTY_DAY } from '../desktop-canary/signed-use/steps.mjs';
 import { NOT_TESTED, RED, Stop } from '../desktop-canary/signed-use/words.mjs';
+import { isInstallingIn } from '../desktop-stable/proof.mjs';
 import { addRecord, answersFromIt, call } from './lumen-use.mjs';
 import {
   APPS,
-  CHAT,
   fitsNote,
+  hasContract,
   noteIn,
   OLDER_CHAT,
   stateOf,
@@ -50,8 +57,10 @@ const {
   ZIP_SHA256,
   OLDER_ZIP,
   OLDER_SHA256,
+  CHECK_VERSION,
+  UPDATE_BY,
 } = process.env;
-const { name, folder } = APPS[CHECK_APP];
+const { name, folder, id, chat } = APPS[CHECK_APP];
 const TARGET = {
   name,
   app: join('/Applications', `${name}.app`),
@@ -65,6 +74,9 @@ const FAILED = 'chats couldn’t be read';
 /** What `answersFromIt` asks, and what its made-up model says. */
 const QUESTION = 'How much rice is in stock?';
 const ANSWER = '^We have 12 kilos of rice\\.';
+const TASK = 'Buy rice';
+const RETURN = '36';
+const INSTALL = [name, 'Updates', 'Install now'];
 const need = (isDone, what, word = RED) => {
   if (!isDone) throw new Stop(word, what);
 };
@@ -122,7 +134,7 @@ function closeOffer(started) {
   if (started.shows('^Not Now$', 0)) started.hands('press', '^Not Now$');
 }
 /** Opens the chat and returns what its page says: `ready`, `failed` or null. */
-async function openChat(started, sign, item = CHAT) {
+async function openChat(started, sign, item = chat) {
   closeOffer(started);
   need(started.hands('menu', 'Go', item), 'The menu', NOT_TESTED);
   const state = await until(150, () =>
@@ -149,7 +161,11 @@ async function assertEngine() {
     join(TARGET.app, 'Contents/Resources/app.asar'),
     'latin1'
   );
-  need(fitsNote(noteIn(app), engine.said), 'Built for another engine');
+  const needsContract = hasContract(CHECK_APP, app);
+  need(
+    fitsNote(noteIn(app), engine.said, needsContract),
+    'Built for another engine'
+  );
   return engine.session;
 }
 async function quit(started) {
@@ -183,6 +199,11 @@ async function tryIt() {
       await started.home();
     });
   }
+  await useChat(started);
+}
+
+/** From the first look at the chat to the last quit. */
+async function useChat(started) {
   await step('the chat is ready', () => assertChat(started, NONE));
   let session;
   await step('the engine is the one that the app was built for', async () => {
@@ -209,10 +230,113 @@ async function tryIt() {
   await step('quit', () => quit(started));
 }
 
-const modes = { prepare, try: tryIt };
+const versionNow = () => {
+  try {
+    const list = join(TARGET.app, 'Contents/Info.plist');
+    const key = 'CFBundleShortVersionString';
+    return run('plutil', '-extract', key, 'raw', '-o', '-', list).trim();
+  } catch {
+    // The installer is just putting the new one there.
+    return '';
+  }
+};
+/** The app that runs from Applications, however it was started. */
+const pidNow = () => {
+  const line = run('ps', '-axww', '-o', 'pid=,args=')
+    .split('\n')
+    .find((one) => one.trimEnd().endsWith(` ${TARGET.program}`));
+  return line ? Number(line.trim().split(' ')[0]) : null;
+};
+/** macOS has put the new version there, and its installer has ended. */
+const isInstalled = () =>
+  versionNow() === CHECK_VERSION &&
+  !isInstallingIn(run('launchctl', 'list'), id);
+
+async function openTasks(started) {
+  closeOffer(started);
+  need(started.hands('menu', 'Go', 'Tasks'), 'Go > Tasks', NOT_TESTED);
+  need(started.shows('^New list$', 30), 'Tasks did not open');
+  // Home has a field with the same name.
+  const isAway = () => !started.shows(EMPTY_DAY, 0);
+  need(await until(10, isAway), 'Home did not go away');
+}
+async function addTask(started) {
+  await openTasks(started);
+  need(started.hands('click', '^Add a task$'), 'Add a task', NOT_TESTED);
+  run(PATHS.hands, 'type', TASK);
+  need(started.shows(`^${TASK}$`, 5), 'It was not typed', NOT_TESTED);
+  run(PATHS.hands, 'key', RETURN);
+  need(started.shows(`^${TASK}$`), 'The task was not added', NOT_TESTED);
+  picture('task');
+}
+
+const BY = {
+  async menu(started) {
+    closeOffer(started);
+    need(started.hands('menu', ...INSTALL), 'Install now', NOT_TESTED);
+    const pid = await until(300, () => {
+      const found = pidNow();
+      return found !== started.pid && isInstalled() && found;
+    });
+    need(pid, 'The new version did not start');
+    return new Started(TARGET, pid);
+  },
+  async quit(started) {
+    await quit(started);
+    need(await until(300, isInstalled), 'The new version was not installed');
+    need(!pidNow(), 'It started without being asked');
+    return Started.open(TARGET);
+  },
+};
+
+async function update() {
+  let started;
+  const fresh = join(temp, 'fresh');
+  await step('the preparation ended well', () => {
+    need(existsSync(marker), 'It is not prepared', NOT_TESTED);
+    need(OLDER_ZIP && Object.hasOwn(BY, UPDATE_BY), 'Which way', NOT_TESTED);
+    mkdirSync(fresh);
+    run('ditto', '-x', '-k', CHECK_ZIP, fresh);
+  });
+  await step('the older version has a task', async () => {
+    started = await Started.open(TARGET);
+    await started.firstPage();
+    await addTask(started);
+    need(versionNow() !== CHECK_VERSION, 'It is not the older', NOT_TESTED);
+  });
+  await step('it finds the new version by itself', async () => {
+    const isReady = () => started.asked('item', ...INSTALL) === 'plain';
+    need(await until(420, isReady), 'The update was not ready');
+    picture('ready');
+  });
+  await step(`the new version takes its place: ${UPDATE_BY}`, async () => {
+    started = await BY[UPDATE_BY](started);
+  });
+  await step('the installed app is the public one', () => {
+    const app = join(fresh, `${name}.app`);
+    need(works('diff', '-r', '--no-dereference', app, TARGET.app), 'Files');
+    const marks = ['-xattrname', 'com.apple.quarantine', '-print', '-quit'];
+    need(!run('find', TARGET.app, ...marks).trim(), 'It has the mark');
+    const isSigned = ['--verify', '--deep', '--strict', TARGET.app];
+    need(works('codesign', ...isSigned), 'The signature');
+    const isAllowed = ['--assess', '--type', 'execute', TARGET.app];
+    need(works('spctl', ...isAllowed), 'macOS refuses it');
+  });
+  await step('the task is still there', async () => {
+    await started.home();
+    await openTasks(started);
+    need(started.shows(`^${TASK}$`, 30), 'The task is gone');
+    picture('task-after-update');
+  });
+  await useChat(started);
+}
+
+const modes = { prepare, try: tryIt, update };
 const mode = process.argv[2];
-if (!Object.hasOwn(modes, mode ?? '')) throw new Error('prepare or try');
-setTimeout(() => process.exit(1), 10 * 60_000).unref();
+if (!Object.hasOwn(modes, mode ?? ''))
+  throw new Error('prepare, try or update');
+const minutes = mode === 'update' ? 20 : 10;
+setTimeout(() => process.exit(1), minutes * 60_000).unref();
 mkdirSync(PATHS.shown, { recursive: true });
 await modes[mode]();
 console.log(`PASS ${mode} ${CHECK_APP}`);
