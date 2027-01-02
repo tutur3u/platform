@@ -710,5 +710,28 @@
       "d62210eb05609211f9b98e5764705d314d900f6844c1c6f3b93a435f354a507e  apps/gateway/src/worker.ts",
       "61e7604e4fa687472568d3bcac8c3639839de23573b609f69592cf6ef318954b  apps/web/src/lib/desktop/provider-session.ts"
     ]
+  },
+  {
+    "scope": "Sign-in of the desktop app through the browser, switched off: start, approval, exchange and the list of ways.",
+    "reviewer": "independent reviewer (desktop sign-in through the browser)",
+    "reviewed": "2027-01-02",
+    "review_by": "2027-01-29",
+    "files": [
+      "f69eccc2e3cf154340c274c7c826d87a0477ee8b536cecf7666e847d284dab25  apps/web/src/lib/auth/desktop-sign-in/app-session.ts",
+      "322c0a0e6adb33f579b3dda8b96d6cd8e2a8d4fa7ceb243416711e2dc569019f  apps/web/src/lib/auth/desktop-sign-in/approve.ts",
+      "c07a1ffaeb884454661cc01d0476908491cd4dc39ac9a758e29ba0551a53be56  apps/web/src/lib/auth/desktop-sign-in/attempt.ts",
+      "1aea1fb7658e1b28f01d8d3e8055c87761f50091020d1056191c2b102cbbb785  apps/web/src/lib/auth/desktop-sign-in/browser-session.ts",
+      "e83d9293011d53981521e423a0290028be4c5a444d6cc4a306ba162f27a24ab5  apps/web/src/lib/auth/desktop-sign-in/channels.ts",
+      "f59634c8a6aadaa80ace0e055e0098d794f361b60e594ecf0190e067f132c47d  apps/web/src/lib/auth/desktop-sign-in/code.ts",
+      "7f8d801e64fa42bd5a497a6216dadf8defab1193f1f8707f63c3e79b10715a22  apps/web/src/lib/auth/desktop-sign-in/config.ts",
+      "0cd8d37d7af83142dbcb3cea06c4aa74494749c7bf025c43138f85b4cc29a38c  apps/web/src/lib/auth/desktop-sign-in/exchange.ts",
+      "5478d66ddc2ff95a2e038c31a93d75c1b33eca284813f54d3b30ad3cc0f84f00  apps/web/src/lib/auth/desktop-sign-in/notice.ts",
+      "da9589bb677b592752095c7abd693e45df2d2e4bcbeefb2aa5d0b3301847821b  apps/web/src/lib/auth/desktop-sign-in/offer.ts",
+      "64ca59594dd320e2c39505e9eb31caab459161908df76c64d4e22ae647f47c78  apps/web/src/lib/auth/desktop-sign-in/proof.ts",
+      "5b9728bcdc0fbcfd7ea6e6295189531f203887af1c55b80489e23b0e95fc3810  apps/web/src/lib/auth/desktop-sign-in/request.ts",
+      "570e20d4dffc8eaab567e549ad4aff225731b445fc16f654cc629975d98eb610  apps/web/src/lib/auth/desktop-sign-in/start.ts",
+      "43bb0ad41f8cda3f0a235bf8be0eea09fbcbd151151aee6c1f20dad4fea02e40  apps/web/src/lib/auth/desktop-sign-in/store.ts",
+      "2dd2758cf34114be5d9d5b3c028f104eac2d1c0bda4307e21a0aebe93b57fe19  apps/web/src/lib/auth/desktop-sign-in/ways.ts"
+    ]
   }
 ]
