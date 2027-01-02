@@ -90,6 +90,7 @@ const NAMES = [
   'localModels.background',
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
+  ...['val.use', 'val.rename', 'keys.check'],
   ...['keys.add', 'keys.replace', 'keys.use', 'keys.rename', 'keys.remove'],
 ];
 const OTHERS = [

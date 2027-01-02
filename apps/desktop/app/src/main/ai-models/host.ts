@@ -5,6 +5,7 @@ import type { ModelName } from '../../shared/ai-models.ts';
 import { AI_KEYS_HERE } from '../key-window/key-apps.ts';
 import { hasKeychain } from '../key-window/default-keychain.ts';
 import { keyPlaceIn } from '../key-window/key-place.ts';
+import { watchRemoval } from '../key-window/removed-entry.ts';
 import { askForKey, type TypedKey } from '../key-window/key-window.ts';
 import { appLanguage } from '../language.ts';
 import { lockTurn, whileOpen } from '../lock/state.ts';
@@ -60,6 +61,7 @@ export function aiModelsHost({
     maySendKey: async () => (await lumen()?.maySendKey()) ?? false,
     keyPlace: () => (hasKeys ? keyPlaceIn(lumenFolder) : null),
     hasKeychain,
+    watchRemoval: (provider, id) => watchRemoval(lumenFolder, provider, id),
     lockTurn,
     // The lock closes both windows, and none opens over the lock.
     async askKey(question, until) {

@@ -41,6 +41,7 @@ test('unavailable policy, lock and account changes stop use', async (t) => {
     session: () => (allowed ? session : null),
     hasKey: () => false,
     removeKey: async () => false,
+    removeOne: async () => false,
   });
   t.after(() => {
     val.dispose();
@@ -87,6 +88,7 @@ test('a replacement session cannot accept a notice opened in the old session', a
     session: () => session,
     hasKey: () => false,
     removeKey: async () => false,
+    removeOne: async () => false,
   });
   t.after(() => {
     val.dispose();

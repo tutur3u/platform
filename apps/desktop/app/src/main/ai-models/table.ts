@@ -5,6 +5,7 @@ import {
   type KeysHere,
   type ModelName,
   type ProviderKeys,
+  type Replaced,
 } from '../../shared/ai-models.ts';
 import type { KeyQuestion } from '../key-window/key-page.ts';
 import type { KeyPlace } from '../key-window/key-place.ts';
@@ -18,6 +19,7 @@ import type { KeptKeys } from './kept-keys.ts';
 import { type LumenHost, openLumen } from './open-lumen.ts';
 import {
   added,
+  answered,
   anything,
   background,
   choices,
@@ -44,8 +46,16 @@ export type AiModelsHost = LumenHost & {
   lockTurn(): number;
   /** Where the engine puts a key now, null if that can't be told. */
   keyPlace(): KeyPlace | null;
-  /** Whether macOS has a keychain for this person. Only asks, in no window. */
-  hasKeychain(): Promise<boolean>;
+  /**
+   * Whether macOS has a keychain for this person, null if it doesn't say.
+   * Only asks, in no window.
+   */
+  hasKeychain(): Promise<boolean | null>;
+  /** Looks at this key now, and then whether the keychain has it no more. */
+  watchRemoval(
+    provider: KeyProvider,
+    id: string
+  ): Promise<() => Promise<boolean>>;
   /** Null when the person closed the window. No page ever gets the key. */
   askKey(
     question: KeyQuestion,
@@ -63,6 +73,8 @@ export type AiModelsHost = LumenHost & {
 };
 
 const KB = 1_024;
+/** macOS may ask the person for the key first, and they get time to answer. */
+const CHECK_MS = 170_000;
 const NAMES = Object.keys(FROM_PAGE) as Name[];
 const CODES: ReadonlySet<string> = new Set(AI_MODELS_CODES);
 /** What the person can still say or see, but no page. */
@@ -96,7 +108,7 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       await host.start().catch(() => false);
     if (!host.engine() && name === 'models.local' && isCurrent())
       return host.kept.read(keysHere());
-    const { still, get, sent, change } = await openLumen(
+    const { still, ask, get, sent, change } = await openLumen(
       host,
       projects,
       page,
@@ -149,16 +161,32 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       if (!key) throw new Failed('key_slot_changed');
       return { service: found, key };
     };
-    const slots = (provider: KeyProvider, id?: string) =>
-      `/api/keys/${provider}/slots${id === undefined ? '' : `/${id}`}`;
     /**
      * Without a keychain, macOS would offer a new one in a window of its own
      * as soon as a key is saved, and the engine would take a key that it can't
      * find for one that is deleted. So nothing is sent then.
      */
     const needsKeychain = async () => {
-      if (!(await host.hasKeychain())) throw new Failed('keychain_missing');
+      const isThere = await host.hasKeychain();
+      if (isThere === null) throw new Failed('keychain_unclear');
+      if (!isThere) throw new Failed('keychain_missing');
       still();
+    };
+    const slots = (provider: KeyProvider, id?: string) =>
+      `/api/keys/${provider}/slots${id === undefined ? '' : `/${id}`}`;
+    /** Removed only if the list and the keychain both have it no more. */
+    const removeKey = async (provider: KeyProvider, id: string) => {
+      const isInFile = host.keyPlace() === 'file';
+      if (!isInFile) await needsKeychain();
+      const isGone = isInFile
+        ? async () => true
+        : await host.watchRemoval(provider, id);
+      still();
+      await change({ method: 'DELETE', path: slots(provider, id) }, removed);
+      // Read again: the engine's answer alone doesn't say that it is deleted.
+      const after = await ofProvider().catch(() => null);
+      const isListed = after?.keys.some((one) => one.id === id) ?? true;
+      return { removed: !isListed && (await isGone()) };
     };
     /** The service, if a new key would go into the keychain for sure. */
     const serviceOf = async () => {
@@ -180,9 +208,10 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       if (!answer || answer === 'remove') throw new Failed('cancelled');
       const turn = host.lockTurn();
       still();
-      if (!(await host.maySendKey())) throw new Failed('failed');
-      if (!(await host.maySend())) throw new Failed('failed');
+      // This can take a while, so what may be sent is asked after it.
       await needsKeychain();
+      if (!(await host.maySendKey()) || !(await host.maySend()))
+        throw new Failed('app_unconfirmed');
       // Locked meanwhile, also if it is open again.
       if (host.lockTurn() !== turn) throw new Failed('cancelled');
       // Second: right before it is sent, with no wait in between.
@@ -271,23 +300,47 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
         await serviceOf();
         const { service, key } = await savedKey();
         const made = await addKey(service);
-        // The old key stays until the new one is saved, and in use if it was.
-        if (service.active === key.id || service.active === null)
-          await change(
+        // From here on the new key is saved, so each later step has a word of
+        // its own and none of them makes the whole fail.
+        const { id } = made;
+        const use = () =>
+          change(
             {
               method: 'PUT',
               path: `/api/keys/${given.provider}/active`,
-              body: { slot: made.id },
+              body: { slot: id },
             },
             done
           );
-        await change(
-          { method: 'DELETE', path: slots(given.provider, key.id) },
-          removed
-        );
-        const after = await ofProvider().catch(() => null);
-        const left = after?.keys.some((one) => one.id === key.id) ?? true;
-        return { removed: !left };
+        if (service.active === key.id || service.active === null) {
+          const isUsed = await use().then(
+            () => true,
+            () => false
+          );
+          // The old key stays as long as it may be the one in use.
+          if (!isUsed) return { id, isUsed, removed: false } satisfies Replaced;
+        }
+        const { removed: isGone } = await removeKey(
+          service.provider,
+          key.id
+        ).catch(() => ({ removed: false }));
+        return { id, isUsed: true, removed: isGone } satisfies Replaced;
+      }
+      case 'keys.check': {
+        const { service, key } = await savedKey();
+        if (key.state !== 'saved') throw new Failed('key_not_set');
+        if (!(await host.maySend())) throw new Failed('app_unconfirmed');
+        still();
+        const path = `${slots(service.provider, key.id)}/check`;
+        try {
+          return answered(await ask({ method: 'POST', path }, KB, CHECK_MS));
+        } catch (error) {
+          // An engine from before this has no such address.
+          const isOlder =
+            error instanceof Failed &&
+            ['not_found', 'unknown_provider'].includes(error.message);
+          throw isOlder ? new Failed('cannot_check') : error;
+        }
       }
       case 'keys.use': {
         const { service, key } = await savedKey();
@@ -321,18 +374,13 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
         const { service, key } = await savedKey();
         if (host.keyPlace() !== 'file') await needsKeychain();
         const isUsed = service.active === key.id;
-        const question = { service: service.label, label: key.label, isUsed };
+        const question = {
+          ...{ service: service.label, label: key.label, isUsed },
+          others: service.keys.map((one) => one.label),
+        };
         if (!(await host.askRemoval(question))) throw new Failed('cancelled');
         still();
-        if (host.keyPlace() !== 'file') await needsKeychain();
-        await change(
-          { method: 'DELETE', path: slots(given.provider, key.id) },
-          removed
-        );
-        // Read again: only the list says whether it is really deleted.
-        const after = await ofProvider().catch(() => null);
-        const left = after?.keys.some((one) => one.id === key.id) ?? true;
-        return { removed: !left };
+        return removeKey(service.provider, key.id);
       }
     }
   };
@@ -345,7 +393,8 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
       (name) => name !== 'models.local' && name !== 'models.state'
     ),
     foregroundSettings: ['models.state'],
-    asks: ['keys.add', 'keys.replace', 'keys.remove'],
+    // A check can make macOS ask for the key.
+    asks: ['keys.add', 'keys.replace', 'keys.remove', 'keys.check'],
     async run(name, value, isCurrent, page) {
       const one = NAMES.find((known) => known === name);
       if (!one) return { ok: false, why: 'failed' };

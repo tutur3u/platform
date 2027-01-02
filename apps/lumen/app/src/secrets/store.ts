@@ -46,7 +46,7 @@ export class SecretStore {
   private readonly names: Set<string>;
   /** The labeled keys of each provider and the one in use; see `KeySlots`. */
   readonly slots: KeySlots;
-  private readonly keychain: Keychain;
+  readonly keychain: Keychain;
   /** Which keys background work may use; see `BackgroundKeys`. */
   readonly background: BackgroundKeys;
   /** Whether the system keychain is turned off with LUMEN_KEYCHAIN=off. */
@@ -71,7 +71,7 @@ export class SecretStore {
     readonly definitions: readonly { name: string; label: string; background?: false }[] = SECRETS,
     private readonly fileOptions: FileStoreOptions = {},
     /** The keychain keys read in this run, in memory only; see `KeyReads`. */
-    private readonly reads = new KeyReads()
+    readonly reads = new KeyReads()
   ) {
     // A keychain passed in (tests) wins; otherwise the setting picks it.
     this.keychainSetting = keychain ? 'on' : keychainMode();

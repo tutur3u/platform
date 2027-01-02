@@ -1,7 +1,7 @@
 import { LumenError } from '../errors';
 import { refuseOffline } from '../net/offline';
 import type { KeyUse } from '../secrets/key-reads';
-import { slotChanged, storageName } from '../secrets/key-slots';
+import { slotChanged, storageName, unknownSlot } from '../secrets/key-slots';
 import { labeledKeys } from '../secrets/labeled-keys';
 import type { SecretStore } from '../secrets/store';
 import { cleanValue, ownKeyUnreadable } from '../secrets/store-errors';
@@ -116,6 +116,32 @@ export class ProjectKeys {
     // Another choice may have been made while the system asked for the key.
     if (!this.allowed) throw new LumenError('project_stays_here', 409);
     return this.of(provider) === store ? value : store === this.own ? this.shared.get(provider, use) : this.own.get(provider, use);
+  }
+
+  /**
+   * One saved key of a provider, in use or not, for a request about that key which the person makes now. `still`
+   * throws when it may not be sent any more: the project stays here, or the key was removed or replaced meanwhile.
+   */
+  async one(provider: string, id: string): Promise<{ value: string; still: () => void }> {
+    const allowed = () => {
+      refuseOffline();
+      if (!this.allowed) throw new LumenError('project_stays_here', 409);
+      if (this.lost(provider)) throw ownKeyUnreadable();
+    };
+    allowed();
+    const store = this.of(provider);
+    const name = storageName(provider, id);
+    if (!store.slots.find(provider, id)) throw unknownSlot();
+    const entry = store.keychainEntry(name)?.account;
+    const value = await store.getStored(name);
+    if (!value) throw new LumenError('key_not_set', 409);
+    return {
+      value,
+      still: () => {
+        allowed();
+        if (this.of(provider) !== store || !store.storedHeld(name) || store.keychainEntry(name)?.account !== entry) throw slotChanged();
+      },
+    };
   }
 
   /** `use` goes on to the store: background work is refused there once the person stopped allowing the key. */

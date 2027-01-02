@@ -57,6 +57,7 @@ export const enAudit = {
   'audit.keyEdit': 'Changed a key or its name',
   'audit.keyRemove': 'Removed a key',
   'audit.keyView': 'Opened a key to view it',
+  'audit.keyCheck': 'Asked the provider whether it takes a key',
   'audit.keyUse': 'Chose which key to use',
   'audit.keyAllow': 'Allowed a key',
   'audit.keyStop': 'Ended the background use of a key',

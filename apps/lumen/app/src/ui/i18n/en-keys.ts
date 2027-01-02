@@ -54,6 +54,7 @@ export const enKeys = {
   'keys.inUseFor': '{provider} key for every chat, Generate and Ask',
   'keys.addInSettings': 'Add a key',
   'error.key_not_set': 'That key is not saved.',
+  'error.key_already_saved': 'This key is already saved for this provider. Nothing was added.',
   'error.invalid_key_label': 'Use a name of 1 to 40 characters that no other key of this provider has.',
   'error.key_view_open': 'A window asking to show a key is already open.',
   'error.key_slots_damaged': 'The list of saved keys (key-slots.json) is damaged, so no AI key is used and none can be chosen. Restore it from a backup, or remove it to go back to each provider\'s Default key.',

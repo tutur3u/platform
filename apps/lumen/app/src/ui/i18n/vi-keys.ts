@@ -56,6 +56,7 @@ export const viKeys: Record<keyof typeof enKeys, string> = {
   'keys.inUseFor': 'Khóa {provider} cho mọi cuộc trò chuyện, Tạo và Hỏi',
   'keys.addInSettings': 'Thêm khóa',
   'error.key_not_set': 'Khóa này chưa được lưu.',
+  'error.key_already_saved': 'Khóa này đã được lưu cho nhà cung cấp này. Không thêm gì mới.',
   'error.invalid_key_label': 'Dùng tên dài 1 đến 40 ký tự, chưa có ở khóa nào khác của nhà cung cấp này.',
   'error.key_view_open': 'Đã có một cửa sổ đang hỏi để hiện khóa.',
   'error.key_slots_damaged': 'Danh sách khóa đã lưu (key-slots.json) bị hỏng, nên không khóa AI nào được dùng hay chọn được. Hãy khôi phục tệp từ bản sao lưu, hoặc xóa tệp để quay lại khóa Mặc định của từng nhà cung cấp.',

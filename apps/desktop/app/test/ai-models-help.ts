@@ -52,6 +52,8 @@ async function standIn(t: TestContext) {
     /** What the engine says of a pause for all of its own work. */
     meta: { version: '0.7.0' } as object,
     first: [] as object[],
+    /** What a service says to a key. */
+    answer: 'accepted',
     store: 'keychain',
     slots: 'ok',
     openai: {
@@ -104,6 +106,7 @@ async function standIn(t: TestContext) {
     if (asked === 'GET /api/keys') return status();
     if (asked === 'GET /api/meta') return say.meta;
     if (asked === 'POST /api/keys/openai/slots') return { id: '89abcdef' };
+    if (asked.endsWith('/check')) return { answer: say.answer };
     if (asked.startsWith('DELETE ')) return { keychainChecked: true };
     return { ok: true };
   };
@@ -153,7 +156,10 @@ export async function aModelsApp(t: TestContext) {
     places: ['keychain'] as (KeyPlace | null)[],
     looks: 0,
     /** What macOS says of the keychain, each time. The last one stays. */
-    keychains: [true],
+    keychains: [true] as (boolean | null)[],
+    /** Whether the keychain has a key no more after its removal. */
+    isGone: true,
+    watched: [] as string[],
     typed: { key: KEY } as TypedKey | null,
     during: () => {},
     /** Ends when the window for a key may close. */
@@ -186,7 +192,11 @@ export async function aModelsApp(t: TestContext) {
     },
     hasKeychain: async () =>
       (now.keychains.length > 1 ? now.keychains.shift() : now.keychains[0]) ??
-      false,
+      null,
+    async watchRemoval(provider, id) {
+      now.watched.push(`${provider} ${id}`);
+      return async () => now.isGone;
+    },
     async askKey(question, until) {
       now.windows.push(question);
       now.until = until;

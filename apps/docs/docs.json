@@ -204,6 +204,7 @@
               "platform/features/desktop-ai-engine",
               "platform/features/desktop-updates",
               "platform/features/desktop-app-icons",
+              "platform/features/desktop-ai-keys",
               "platform/features/mobile-workspace-tools",
               "platform/features/mobile-settings-shell",
               "platform/features/mobile-telemetry-privacy",

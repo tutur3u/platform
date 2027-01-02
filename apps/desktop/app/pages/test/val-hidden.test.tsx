@@ -73,8 +73,13 @@ test('Labs, Models and Chat have no Val controls after all three calls are refus
 });
 
 test('Val is one row like the others, with one line about its key', async () => {
-  const base = { on: true, saved: false, connected: false, round: 1 };
-  const saved = { ...base, saved: true };
+  const base = {
+    ...{ on: true, saved: false, connected: false, round: 1 },
+    ...{ active: null, keys: [] },
+  };
+  const key = { id: 'default', label: '', state: 'saved' };
+  const other = { ...key, id: '0123abcd', label: 'Lab' };
+  const saved = { ...base, saved: true, active: 'default', keys: [key] };
   const draw = (state: object, language: string) => {
     let html = '';
     Object.defineProperty(globalThis, 'navigator', {
@@ -100,21 +105,26 @@ test('Val is one row like the others, with one line about its key', async () => 
         ['en', { ...models.en, ...en }],
         ['vi', { ...models.vi, ...vi }],
       ] as const) {
-        for (const [state, line, control] of [
-          [base, 'val.who', 'aiModels.addFor'],
-          [saved, 'aiModels.keySaved', 'aiModels.keyActions'],
+        for (const [state, line, buttons] of [
+          [base, 'val.who', 1],
+          [saved, 'val.needsCheck', 2],
+          [{ ...saved, connected: true }, 'aiModels.keySaved', 2],
+          [{ ...saved, on: false }, 'val.isOff', 1],
+          [{ ...saved, problem: 'damaged' }, 'val.damaged', 2],
           [
-            { ...saved, connected: true },
-            'aiModels.connected',
-            'aiModels.keyActions',
+            { ...saved, keys: [key, other], active: null },
+            'aiModels.noneUsed',
+            5,
           ],
-          [{ ...saved, on: false }, 'val.isOff', 'aiModels.keyActions'],
-          [{ ...saved, problem: 'damaged' }, 'val.damaged', 'aiModels.keyActions'],
         ] as const) {
           const html = draw(state, language);
           expect(html).toContain(words[line]);
-          expect(html).toContain(words[control].replace('{service}', 'RMIT Val'));
-          expect(html.match(/<button/g)).toHaveLength(1);
+          expect(html.match(/<button/g)).toHaveLength(buttons);
+          // The first key has no name of its own until the person gives it one.
+          if (state.keys.length)
+            expect(html).toContain(
+              words['aiModels.keyNumber'].replace('{n}', '1')
+            );
           expect(html.match(/<h[1-6]/g)).toHaveLength(1);
         }
       }

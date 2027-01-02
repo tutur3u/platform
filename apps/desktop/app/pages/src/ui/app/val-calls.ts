@@ -6,8 +6,12 @@ export async function valState<T>(name: 'val.catalogue' | 'val.keyState') {
   return result.ok ? (result.value as T | null) : null;
 }
 
+export type ValRequest = `val.${
+  | ('verify' | 'enroll' | 'remove')
+  | ('list' | 'use' | 'rename')}`;
+
 export async function requestVal(
-  name: 'val.verify' | 'val.enroll' | 'val.remove' | 'val.list',
+  name: ValRequest,
   value: object
 ): Promise<ValReply> {
   const result = await call(name, value, 'unknown');
@@ -22,13 +26,17 @@ export async function requestVal(
 
 export function errorFor(
   reply: ValReply,
-  operation?: 'val.verify' | 'val.enroll' | 'val.remove' | 'val.list'
+  operation?: ValRequest
 ) {
   switch (reply.kind) {
     case 'refused':
       return `val.${reply.code}` as const;
     case 'not sent':
-      return 'val.notSent';
+      return operation === 'val.list' ? 'val.checkNotSent' : 'val.notSent';
+    case 'already-saved':
+      return 'aiModels.key_already_saved';
+    case 'name-taken':
+      return 'aiModels.invalid_key_label';
     case 'uncertain':
       return operation === 'val.enroll' ? 'val.saveUnknown' : 'val.uncertain';
     case 'save-engine':

@@ -58,6 +58,7 @@ export const viAudit: Record<keyof typeof enAudit, string> = {
   'audit.keyEdit': 'Đổi khóa hoặc tên khóa',
   'audit.keyRemove': 'Xóa khóa',
   'audit.keyView': 'Mở khóa để xem',
+  'audit.keyCheck': 'Hỏi nhà cung cấp xem khóa có dùng được không',
   'audit.keyUse': 'Chọn khóa để dùng',
   'audit.keyAllow': 'Cho phép dùng khóa',
   'audit.keyStop': 'Ngừng cho việc chạy nền dùng khóa',

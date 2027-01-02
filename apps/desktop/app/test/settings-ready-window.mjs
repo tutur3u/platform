@@ -115,7 +115,10 @@ function aMac(signedIn, running = true) {
   const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="18" fill="teal"/></svg>')}`;
   const answers = {
     'settings.startEngine': () => true,
-    'val.keyState': () => ({ on: false, saved: false, round: 1 }),
+    'val.keyState': () => ({
+      ...{ on: false, saved: false, round: 1, active: null },
+      keys: [],
+    }),
     'look.state': () => ({
       ...firstLook(),
       language,

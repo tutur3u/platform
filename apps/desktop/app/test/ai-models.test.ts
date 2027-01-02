@@ -206,7 +206,7 @@ test('a new key takes the place of the old one only after it was saved', async (
     if (asked === `DELETE ${slots}/${SECOND.id}`) say.openai.slots = [FIRST];
   };
   assert.deepEqual(await call('keys.replace', replace), {
-    value: { removed: true },
+    value: { id: '89abcdef', isUsed: true, removed: true },
   });
   const all = changesSent();
   assert.deepEqual(
@@ -265,7 +265,9 @@ test('nothing about keys happens without a click', async (t) => {
   for (const name of table.names.filter((one) => !free.includes(one)))
     assert.equal(await call(name, ADD), 'failed', name);
   assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
-  assert.deepEqual(table.asks, ['keys.add', 'keys.replace', 'keys.remove']);
+  assert.deepEqual(table.asks, [
+    ...['keys.add', 'keys.replace', 'keys.remove', 'keys.check'],
+  ]);
 });
 
 test('no window opens unless the key would go into the keychain', async (t) => {
@@ -299,6 +301,71 @@ test('without a keychain of macOS no key is asked for, sent or removed', async (
   assert.deepEqual(await call('keys.remove', old), { code });
   assert.deepEqual([now.windows.length, now.removals.length], [1, 1]);
   assert.deepEqual(changesSent(), []);
+});
+
+test('no answer about the keychain is not called a missing one', async (t) => {
+  const { call, changesSent, now } = await aModelsApp(t);
+  const code = 'keychain_unclear';
+  now.keychains = [null];
+  assert.deepEqual(await call('keys.add', ADD), { code });
+  const old = { provider: 'openai', id: 'default' };
+  assert.deepEqual(await call('keys.remove', old), { code });
+  assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
+});
+
+test('what may be sent is asked after macOS has told of the keychain', async (t) => {
+  const { call, changesSent, now } = await aModelsApp(t);
+  // The yes ends while macOS looks for the keychain a second time.
+  let asked = 0;
+  Object.defineProperty(now, 'keychains', {
+    get() {
+      asked += 1;
+      // The stand-in reads the list twice for each question.
+      if (asked === 4) now.filesForKey = false;
+      return [true];
+    },
+  });
+  assert.deepEqual(await call('keys.add', ADD), { code: 'app_unconfirmed' });
+  assert.equal(asked, 4);
+  assert.deepEqual(changesSent(), []);
+});
+
+test('a key counts as removed only if the keychain has it no more', async (t) => {
+  const { call, changesSent, now, say } = await aModelsApp(t);
+  say.during = (asked) => {
+    if (asked.startsWith('DELETE ')) say.openai.slots = [FIRST];
+  };
+  now.isGone = false;
+  const id = SECOND.id;
+  const left = { value: { removed: false } };
+  const old = { provider: 'openai', id };
+  const replaced = {
+    value: { id: '89abcdef', isUsed: true, removed: false },
+  };
+  assert.deepEqual(await call('keys.remove', old), left);
+  say.openai.slots = [FIRST, SECOND];
+  assert.deepEqual(await call('keys.replace', { ...ADD, ...old }), replaced);
+  assert.deepEqual(now.watched, [`openai ${id}`, `openai ${id}`]);
+
+  // The keychain went away after the new key was saved: the old one stays.
+  say.openai.slots = [FIRST, SECOND];
+  now.isGone = true;
+  const before = changesSent().length;
+  for (const last of [false, null]) {
+    now.keychains = [true, true, last];
+    assert.deepEqual(await call('keys.replace', { ...ADD, ...old }), replaced);
+  }
+  const sent = changesSent().slice(before);
+  assert.ok(sent.every(({ method }) => method !== 'DELETE'));
+  assert.equal(sent.filter(({ method }) => method === 'POST').length, 2);
+
+  // A key in a file is in no keychain.
+  now.places = ['file'];
+  now.isGone = false;
+  assert.deepEqual(await call('keys.remove', old), {
+    value: { removed: true },
+  });
+  assert.equal(now.watched.length, 2);
 });
 
 test('the place is looked at again right before the key goes, and after it', async (t) => {
@@ -337,8 +404,12 @@ test('a key is let go after a no, a lock, a restart or an unclear app', async (t
       ] as const),
       { code: 'offline' },
     ],
-    ['files', (now) => (now.files = false), { code: 'failed' }],
-    ['unclear', (now) => (now.filesForKey = false), { code: 'failed' }],
+    ['files', (now) => (now.files = false), { code: 'app_unconfirmed' }],
+    [
+      'unclear',
+      (now) => (now.filesForKey = false),
+      { code: 'app_unconfirmed' },
+    ],
   ];
   for (const [name, prepare, expected] of cases) {
     const { call, changesSent, now } = await aModelsApp(t);
@@ -472,6 +543,7 @@ test('a key is used, renamed and removed by its id, one at a time', async (t) =>
   });
   assert.deepEqual(now.removals.at(-1), {
     ...{ service: 'OpenAI', label: 'Bakery', isUsed: false },
+    others: ['', 'Bakery'],
   });
   // Gone meanwhile, so nobody is asked about it.
   const asked = now.removals.length;
@@ -518,7 +590,10 @@ test('only opening the page starts Lumen, and another version gets nothing', asy
 });
 
 test('the question before a key goes says what it does, and Return says no', () => {
-  const used = { service: 'OpenAI', label: 'Bakery', isUsed: true };
+  const used = {
+    ...{ service: 'OpenAI', label: 'Bakery', isUsed: true },
+    others: ['Bakery', '', 'Khóa 1'],
+  };
   const en = removalQuestion(used, 'en');
   assert.match(en.detail, /every Lumen project that uses it/);
   assert.match(en.message, /Remove this OpenAI key\?/);
@@ -526,7 +601,7 @@ test('the question before a key goes says what it does, and Return says no', () 
   assert.deepEqual([en.defaultId, en.cancelId], [1, 1]);
   const vi = removalQuestion({ ...used, isUsed: false, label: '' }, 'vi');
   assert.match(vi.message, /Gỡ khóa OpenAI/);
-  assert.match(vi.detail, /Mặc định/);
+  assert.match(vi.detail, /Khóa 2/);
   assert.match(vi.detail, /mọi dự án Lumen dùng khóa đó/);
   assert.doesNotMatch(vi.detail, /chưa dùng được/);
 });

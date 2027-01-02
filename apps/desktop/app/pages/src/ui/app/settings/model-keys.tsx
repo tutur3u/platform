@@ -1,28 +1,16 @@
-import { Button } from '@tuturuuu/ui/button';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type {
+  AiModelsAnswer,
   AiModelsState,
   ProviderKeys,
   SavedKey,
 } from '../../../../../src/shared/ai-models';
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '../../components/single-line-menu';
-import type { MessageKey } from '../../i18n/en';
 import { useI18n } from '../../i18n';
-import { KeyRow } from './key-row';
-import { freeName, models, useChange, wordsFor } from './models-calls';
-import { NameForm } from './name-form';
+import type { KeyActions, KeyResult } from './key-actions';
+import { KeyList } from './key-list';
+import { models, modelsQuery, readModelsAgain, wordsFor } from './models-calls';
 
-/** The services that answered since this page is open. */
-const READY = ['settings-key-check'] as const;
-
-/** One service with its keys. Only their names are here, and never a key. */
+/** The keys of one service that Lumen keeps. */
 export function ServiceKeys({
   service,
   state,
@@ -32,152 +20,92 @@ export function ServiceKeys({
 }) {
   const { t } = useI18n();
   const client = useQueryClient();
-  const { isBusy, problem, setProblem, change } = useChange();
-  const [isChecking, setIsChecking] = useState(false);
-  const [naming, setNaming] = useState<SavedKey | null>(null);
-  const { data: ready = [] } = useQuery<string[]>({
-    queryKey: READY,
-    queryFn: () => [],
-    enabled: false,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  const { provider, label, keys, active } = service;
-  const mark = (isReady: boolean) =>
-    client.setQueryData<string[]>(READY, (old = []) => [
-      ...old.filter((one) => one !== provider),
-      ...(isReady ? [provider] : []),
-    ]);
-  const used = keys.find((key) => key.id === active) ?? keys[0];
-  const nameOf = (key: SavedKey) => key.label || t('aiModels.firstKey');
-  const next = () => freeName(service, (n) => t('aiModels.keyNumber', { n }));
+  const { provider, label, keys, active, refused } = service;
 
-  /** Asks the service for its models, which only works with the key. */
-  const check = async () => {
-    setProblem(null);
-    setIsChecking(true);
-    try {
-      const answer = await models.state();
-      if ('code' in answer) {
-        const words = wordsFor(answer.code);
-        if (words) setProblem(words);
-        return;
-      }
-      const isReady = answer.value.models.some(
-        (model) => model.provider === provider
-      );
-      mark(isReady);
-      if (!isReady) setProblem('aiModels.notConnected');
-    } finally {
-      setIsChecking(false);
-    }
-  };
-  const save = async (work: Parameters<typeof change>[0]) => {
-    mark(false);
-    if (await change(work)) await check();
-  };
-  const add = () => void save(() => models.addKey(provider, next()));
-  const replace = (key: SavedKey) =>
-    void save(() => models.replaceKey(provider, key.id, next()));
-  const remove = async (key: SavedKey) => {
-    const done = await change(() => models.removeKey(provider, key.id));
-    if (!done) return;
-    mark(false);
-    if (!done.value.removed) setProblem('aiModels.keyLeft');
-  };
-
-  const canChange = state.keys !== 'never';
-  const canAdd = state.keys === 'keychain';
-  const fault: MessageKey | null =
-    used && used.state !== 'saved'
-      ? `aiModels.key.${used.state}`
-      : used && used.id === active && service.refused
-        ? 'aiModels.key.refused'
-        : used && active === null && canChange
-          ? 'aiModels.noneUsed'
-          : null;
-  const isKeyBusy = isBusy || isChecking || state.waiting === true;
-  const words = () => {
-    if (isChecking) return t('aiModels.connecting');
-    if (problem) return t(problem);
-    if (fault) return t(fault);
-    if (!used) return t('aiModels.noKey');
-    // The service is known to have no model, whatever its key is.
-    if (state.more.some((one) => one.provider === provider && one.need === 'setup'))
-      return t('chat.app.needSetup', { who: label });
-    const status = t(
-      ready.includes(provider) ? 'aiModels.connected' : 'aiModels.keySaved'
-    );
-    return keys.length > 1 ? `${status} · ${nameOf(used)}` : status;
-  };
-  const item = (words: MessageKey, run: () => void, isLast = false) => (
-    <DropdownMenuItem
-      onSelect={run}
-      {...(isLast && { variant: 'destructive' as const })}
-    >
-      {t(words)}
-    </DropdownMenuItem>
-  );
-  const menu = used && canChange && (
-    <>
-      {used.state === 'saved' && item('aiModels.check', () => void check())}
-      {canAdd && item('aiModels.replace', () => replace(used))}
-      {canAdd && item('aiModels.addAnother', add)}
-      {keys.length > 1 ? (
-        <>
-          <DropdownMenuSeparator />
-          {keys.map((key) => (
-            <DropdownMenuSub key={key.id}>
-              <DropdownMenuSubTrigger>
-                {key.state === 'saved'
-                  ? nameOf(key)
-                  : `${nameOf(key)} · ${t(`aiModels.key.${key.state}`)}`}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {key.id !== active &&
-                  key.state === 'saved' &&
-                  item(
-                    'aiModels.use',
-                    () => void save(() => models.useKey(provider, key.id))
-                  )}
-                {key.id !== 'default' &&
-                  item('aiModels.rename', () => setNaming(key))}
-                {item('aiModels.remove', () => void remove(key), true)}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))}
-        </>
-      ) : (
-        item('aiModels.remove', () => void remove(used), true)
-      )}
-    </>
-  );
-  return (
-    <KeyRow
-      name={label}
-      status={words()}
-      isProblem={!isChecking && (problem !== null || fault !== null)}
-      isBusy={isKeyBusy}
-      {...(!used && canAdd && { add })}
-      {...(used &&
-        problem === 'aiModels.notConnected' && { again: () => void check() })}
-      menu={menu}
-    >
-      {naming && (
-        <NameForm
-          key={naming.id}
-          label={t('aiModels.keyName')}
-          most={40}
-          first={naming.label}
-          save={t('aiModels.saveName')}
-          isBusy={isBusy}
-          onCancel={() => setNaming(null)}
-          onSave={(name) =>
-            void change(() => models.renameKey(provider, naming.id, name)).then(
-              (done) => done && setNaming(null)
-            )
+  /**
+   * What is known from the answer that saved the key. It shows at once, and
+   * stays if the list can't be read again after it.
+   */
+  const show = (key: SavedKey, isUsed: boolean) =>
+    client.setQueryData<AiModelsState>(modelsQuery.queryKey, (old) =>
+      old?.providers
+        ? {
+            ...old,
+            providers: old.providers.map((one) =>
+              one.provider === provider &&
+              !one.keys.some(({ id }) => id === key.id)
+                ? {
+                    ...one,
+                    keys: [...one.keys, key],
+                    active: isUsed ? key.id : one.active,
+                  }
+                : one
+            ),
           }
-        />
-      )}
-    </KeyRow>
+        : old
+    );
+  async function tell<Value>(
+    work: Promise<AiModelsAnswer<Value>>,
+    done: (value: Value) => KeyResult = () => ({ isDone: true })
+  ): Promise<KeyResult> {
+    const answer = await work;
+    const result: KeyResult =
+      'code' in answer
+        ? { isDone: false, words: wordsFor(answer.code) }
+        : done(answer.value);
+    await readModelsAgain(client);
+    return result;
+  }
+  const saved = (id: string, name: string): SavedKey => ({
+    ...{ id, label: name, state: 'saved' },
+  });
+  const actions: KeyActions = {
+    add: (name) =>
+      tell(models.addKey(provider, name), ({ id }) => {
+        // Lumen uses a new key at once only if there was none in use.
+        show(saved(id, name), active === null);
+        return { isDone: true };
+      }),
+    replace: (key, name) =>
+      tell(
+        models.replaceKey(provider, key.id, name),
+        ({ id, isUsed, removed }) => {
+          show(saved(id, name), isUsed && (active === key.id || !active));
+          if (!isUsed) return { isDone: true, note: 'aiModels.savedNotUsed' };
+          return removed
+            ? { isDone: true }
+            : { isDone: true, note: 'aiModels.keyLeft' };
+        }
+      ),
+    use: (key) => tell(models.useKey(provider, key.id)),
+    rename: (key, name) => tell(models.renameKey(provider, key.id, name)),
+    remove: (key) =>
+      tell(models.removeKey(provider, key.id), ({ removed }) =>
+        removed ? { isDone: true } : { isDone: true, note: 'aiModels.keyLeft' }
+      ),
+    async check(key) {
+      const answer = await models.checkKey(provider, key.id);
+      return 'code' in answer
+        ? { isDone: false, words: wordsFor(answer.code) }
+        : { isDone: true, answer: answer.value };
+    },
+  };
+  const canChange = state.keys !== 'never';
+  // The service is known to have no model, whatever its key is.
+  const needsSetup =
+    keys.length > 0 &&
+    state.more.some((one) => one.provider === provider && one.need === 'setup');
+  return (
+    <KeyList
+      actions={actions}
+      service={{
+        ...{ label, keys, active, refused },
+        ...(needsSetup && { words: t('chat.app.needSetup', { who: label }) }),
+        isWaiting: state.waiting === true,
+        canAdd: state.keys === 'keychain',
+        ...{ canChange, canRemove: canChange },
+        ...{ canNameFirst: false, keepsName: false },
+      }}
+    />
   );
 }

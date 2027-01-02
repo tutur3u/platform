@@ -1,6 +1,10 @@
 export const en = {
   'val.who': 'For RMIT students and staff',
   'val.isOff': 'Key saved. Val is turned off in Labs.',
+  'val.needsCheck':
+    'Key saved. Check it, so that Chat gets the models of Val.',
+  'val.checkNotSent':
+    'The key wasn’t checked, because nothing was sent. Go online and try again.',
   'val.removeFailed': 'Key deletion could not be confirmed.',
   'val.saveUnknown':
     'The key may have been saved. Check its status before trying again.',
@@ -31,6 +35,10 @@ export const en = {
 export const vi: Record<keyof typeof en, string> = {
   'val.who': 'Dành cho sinh viên và nhân viên RMIT',
   'val.isOff': 'Đã lưu khóa. Val đang tắt trong mục Thử nghiệm.',
+  'val.needsCheck':
+    'Đã lưu khóa. Hãy kiểm tra khóa để Trò chuyện có các mô hình của Val.',
+  'val.checkNotSent':
+    'Chưa kiểm tra được khóa vì chưa gửi gì đi. Hãy kết nối mạng rồi thử lại.',
   'val.removeFailed': 'Chưa xác nhận được việc xóa khóa.',
   'val.saveUnknown':
     'Khóa có thể đã được lưu. Hãy kiểm tra trạng thái trước khi thử lại.',

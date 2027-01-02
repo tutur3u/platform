@@ -7,9 +7,10 @@ import { useState } from 'react';
 import type {
   AiModelsAnswer,
   AiModelsState,
+  KeyAnswer,
   KeyProvider,
   ModelName,
-  ProviderKeys,
+  Replaced,
 } from '../../../../../src/shared/ai-models';
 import type { MessageKey } from '../../i18n/en';
 import { call } from '../../this-mac';
@@ -35,13 +36,16 @@ export const models = {
     ask<{ id: string }>('keys.add', { provider, label }),
   /** The old key stays until the new one is saved. */
   replaceKey: (provider: KeyProvider, id: string, label: string) =>
-    ask<{ removed: boolean }>('keys.replace', { provider, id, label }),
+    ask<Replaced>('keys.replace', { provider, id, label }),
   useKey: (provider: KeyProvider, id: string) =>
     ask<null>('keys.use', { provider, id }),
   renameKey: (provider: KeyProvider, id: string, label: string) =>
     ask<null>('keys.rename', { provider, id, label }),
   removeKey: (provider: KeyProvider, id: string) =>
     ask<{ removed: boolean }>('keys.remove', { provider, id }),
+  /** Sends this key to its own service and to nobody else. */
+  checkKey: (provider: KeyProvider, id: string) =>
+    ask<KeyAnswer>('keys.check', { provider, id }),
 };
 
 /** What the state couldn't be read for. */
@@ -74,17 +78,6 @@ export function wordsFor(code: string): MessageKey | null {
 /** Each choice in the list has one word, and a page never puts them together. */
 export const wordOf = ({ provider, model }: ModelName) =>
   `${provider}/${model}`;
-
-/** The first name of the form "Key 2" that no key of this service has. */
-export function freeName(
-  { keys }: Pick<ProviderKeys, 'keys'>,
-  name: (n: number) => string
-): string {
-  const taken = new Set(keys.map(({ label }) => label.toLocaleLowerCase()));
-  let n = 1;
-  while (taken.has(name(n).toLocaleLowerCase())) n += 1;
-  return name(n);
-}
 
 export const readModelsAgain = (client: QueryClient) =>
   client.invalidateQueries({ queryKey: modelsQuery.queryKey });

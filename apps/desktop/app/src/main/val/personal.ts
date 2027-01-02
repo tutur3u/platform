@@ -5,7 +5,8 @@ import type { ValService } from './actions.ts';
 import type { ValEnrollment } from './enroll.ts';
 import { mark } from './approval.ts';
 import { keptModels } from './kept-models.ts';
-import { modelsOf, valSlot, type Encryption } from './slot.ts';
+import { valKeyring } from './keyring.ts';
+import type { Encryption } from './slot.ts';
 import type { ProtectedVal, TrustedKeySession } from './start.ts';
 import { exchangeVal } from './transport.ts';
 
@@ -45,8 +46,8 @@ function notSaved(why: NotSaved): NotSaved {
 
 export function personalVal(path: string, options: PersonalOptions) {
   const localPath = options.localPath ?? join(dirname(path), 'local.key');
-  const accountSlot = valSlot(path, options.encryption);
-  const localSlot = valSlot(localPath, options.encryption);
+  const accountKeys = valKeyring(path, options.encryption);
+  const localKeys = valKeyring(localPath, options.encryption);
   // string = valid account, null = signed-out local profile, undefined = unknown/paused
   let person: string | null | undefined;
   let active: TrustedKeySession | null = null;
@@ -81,8 +82,8 @@ export function personalVal(path: string, options: PersonalOptions) {
   const targetFor = (owner: string | null | undefined) => {
     if (owner === undefined) return null;
     if (owner === null)
-      return { slot: localSlot, id: SIGNED_OUT_ID, path: localPath };
-    return { slot: accountSlot, id: owner, path };
+      return { keys: localKeys, id: SIGNED_OUT_ID, path: localPath };
+    return { keys: accountKeys, id: owner, path };
   };
   function wait(now: number) {
     // A long timer can come late after sleep or a changed clock, so look again
@@ -138,7 +139,7 @@ export function personalVal(path: string, options: PersonalOptions) {
     expires = until;
     person = next;
     wait(now);
-    if (!extendsSession && !accountSlot.settle(next))
+    if (!extendsSession && !accountKeys.settle(next))
       console.warn('[Val] Key removal could not be confirmed');
     return next;
   };
@@ -164,7 +165,7 @@ export function personalVal(path: string, options: PersonalOptions) {
   };
   const generation = () => {
     const target = targetFor(person);
-    return profileRev * 65536 + (target ? target.slot.generation() : 0);
+    return profileRev * 65536 + (target ? target.keys.generation() : 0);
   };
   const api: ProtectedVal &
     ValEnrollment &
@@ -174,12 +175,33 @@ export function personalVal(path: string, options: PersonalOptions) {
     hasKey: (owner) => {
       if (owner !== person) return false;
       const target = targetFor(owner);
-      return target ? target.slot.exists() : false;
+      return target ? target.keys.exists() : false;
     },
     removeKey: async (owner) => {
       if (pending || !usable() || owner !== person) return false;
       const target = targetFor(owner);
-      return target ? target.slot.remove() : false;
+      return target ? target.keys.removeAll() : false;
+    },
+    async removeOne(owner, key) {
+      if (pending || !usable() || owner !== person) return false;
+      const target = targetFor(owner);
+      return target ? target.keys.remove(target.id, key) : false;
+    },
+    keys(session) {
+      const target = targetFor(person);
+      return target && session === active && session.current()
+        ? target.keys.list(target.id)
+        : null;
+    },
+    use(session, key) {
+      const target = targetFor(person);
+      if (!target || session !== active || !session.current()) return false;
+      return target.keys.use(target.id, key);
+    },
+    rename(session, key, label) {
+      const target = targetFor(person);
+      if (!target || session !== active || !session.current()) return false;
+      return target.keys.rename(target.id, key, label);
     },
     generation,
     permitted: () => person !== undefined && !stopped && options.allowed(),
@@ -189,28 +211,35 @@ export function personalVal(path: string, options: PersonalOptions) {
       const target = targetFor(person);
       if (!target || active !== session || !session.current() || signal.aborted)
         return false;
-      const key = await target.slot.open(target.id);
+      const key = await target.keys.open(target.id);
       if (!key) return false;
       key.fill(0);
       return session.current() && !signal.aborted;
     },
-    async readKeyStatus(s, signal) {
+    async readKeyStatus(s, signal, key) {
       const target = targetFor(person);
       return target && s === active && s.current() && !signal.aborted
-        ? target.slot.state(target.id)
+        ? target.keys.state(target.id, key)
         : 'unknown';
     },
     keptModels(session) {
       const target = targetFor(person);
       if (!target || session !== active || !session.current()) return null;
-      return keptModels(modelsOf(target.path)).read(target.slot.seal());
+      const key = target.keys.activeOf(target.id);
+      if (key === null) return null;
+      return keptModels(target.keys.modelsPath(key)).read(
+        target.keys.seal(key)
+      );
     },
-    keepModels(session, ids) {
+    keepModels(session, ids, which) {
       const target = targetFor(person);
       if (!target || session !== active || !session.current()) return;
-      keptModels(modelsOf(target.path)).write(target.slot.seal(), ids);
+      const key = which ?? target.keys.activeOf(target.id);
+      if (key === null) return;
+      const list = keptModels(target.keys.modelsPath(key));
+      list.write(target.keys.seal(key), ids);
     },
-    async enrollNative({ parent, current, signal, replace }) {
+    async enrollNative({ parent, current, signal, replace, label }) {
       const target = targetFor(person);
       if (!target || !current()) return notSaved('save-changed');
       const own = new AbortController();
@@ -244,12 +273,12 @@ export function personalVal(path: string, options: PersonalOptions) {
           // Once more: the app's files may have changed while somebody typed.
           if (!(await options.admit())) return notSaved('save-engine');
           if (!current()) return notSaved('save-changed');
-          const before = target.slot.seal();
-          if (await target.slot.save(target.id, key, current, replace))
-            return 'saved';
-          // Written, but not confirmed. Only the next look can tell.
-          if (target.slot.exists() && target.slot.seal() !== before)
-            return 'unknown';
+          const saved = await target.keys.save(target.id, key, current, {
+            ...(label !== undefined && { label }),
+            ...(replace !== undefined && { replace }),
+          });
+          if (saved === 'same') return 'already-saved';
+          if (saved !== 'no') return saved;
           return notSaved(current() ? 'save-keychain' : 'save-changed');
         } finally {
           key.fill(0);
@@ -270,7 +299,9 @@ export function personalVal(path: string, options: PersonalOptions) {
         active?.current();
       if (!target || mark(target.id) !== proof.owner || !valid())
         return { kind: 'not sent' };
-      const key = await target.slot.open(target.id);
+      // A check may be about a key that is not in use.
+      const which = action.kind === 'models' ? action.key : undefined;
+      const key = await target.keys.open(target.id, which);
       if (!key) return { kind: 'key-error' };
       try {
         if (!valid() || !(await options.admit()) || !valid())

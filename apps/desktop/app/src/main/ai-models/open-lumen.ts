@@ -23,6 +23,15 @@ export type LumenHost = {
 
 const KB = 1_024;
 
+/**
+ * Errors of the engine itself that still say for sure what is in the way. Any
+ * other one leaves open whether something was done.
+ */
+const CLEAR: ReadonlySet<string> = new Set([
+  ...['key_not_saved', 'keychain_unavailable', 'keychain_off'],
+  ...['key_file_busy', 'key_change_running', 'key_unavailable'],
+]);
+
 /** Speaks with one engine about one library, for as long as both stay the same. */
 export async function openLumen(
   host: LumenHost,
@@ -45,13 +54,13 @@ export async function openLumen(
   still();
   projects.set(page, project);
 
-  const ask = async (request: Request, takes = 64 * KB) => {
+  const ask = async (request: Request, takes = 64 * KB, ms = LIMIT_MS) => {
     const answer = await send(
       engine,
       request,
       project,
       { sends: 4 * KB, takes },
-      AbortSignal.timeout(LIMIT_MS)
+      AbortSignal.timeout(ms)
     ).catch((error: unknown) => {
       throw error instanceof Failed ? error : new Failed('offline');
     });
@@ -75,7 +84,8 @@ export async function openLumen(
     } catch (error) {
       if (error instanceof Declined) throw error;
       host.changed();
-      throw new Failed('unknown');
+      const isClear = error instanceof Failed && CLEAR.has(error.message);
+      throw isClear ? error : new Failed('unknown');
     }
   };
   const change = async <Value>(
@@ -86,5 +96,5 @@ export async function openLumen(
     still();
     return sent(request, check);
   };
-  return { engine, project, still, get, sent, change };
+  return { engine, project, still, ask, get, sent, change };
 }

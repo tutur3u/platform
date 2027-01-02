@@ -1,10 +1,16 @@
 import { chatBody, isPlainMessage } from '../../shared/val/conversation.ts';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import https from 'node:https';
-import type { ValReply } from '../../shared/val/actions.ts';
+import type { NoModels, ValReply } from '../../shared/val/actions.ts';
 import { isOn, onChange } from '../offline/gate.ts';
 import type { ValOperation } from './actions.ts';
 import { modelId, valReader } from './stream.ts';
+
+/** No connection was made, so Val got nothing. */
+const NEVER_CONNECTED = new Set([
+  ...['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'],
+  ...['ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN'],
+]);
 
 function refusal(
   status: number | undefined,
@@ -62,24 +68,29 @@ export async function exchangeVal(
     let response: IncomingMessage | undefined;
     let settled = false;
     let dispatched = false;
-    const timer = setTimeout(fail, models ? 30_000 : 120_000);
+    const timer = setTimeout(end, models ? 30_000 : 120_000);
     function finish(reply: ValReply) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      signal.removeEventListener('abort', fail);
+      signal.removeEventListener('abort', end);
       stopHearing();
       resolve(reply);
       response?.destroy();
       request?.destroy();
     }
-    function fail() {
-      finish({
-        kind: !dispatched ? 'not sent' : models ? 'failed' : 'uncertain',
-      });
+    function fail(why: NoModels = 'no_answer') {
+      if (!dispatched) finish({ kind: 'not sent' });
+      else finish(models ? { kind: 'failed', why } : { kind: 'uncertain' });
     }
-    const stopHearing = onChange(fail);
-    signal.addEventListener('abort', fail, { once: true });
+    function end() {
+      fail();
+    }
+    /** Only the code is looked at. The rest may name the request. */
+    const noWay = ({ code = '' }: NodeJS.ErrnoException) =>
+      fail(NEVER_CONNECTED.has(code) ? 'no_connection' : 'no_answer');
+    const stopHearing = onChange(end);
+    signal.addEventListener('abort', end, { once: true });
     try {
       request = https.request({
         protocol: 'https:',
@@ -100,27 +111,30 @@ export async function exchangeVal(
               }),
         },
       });
-      request.on('error', fail);
-      request.once('close', fail);
+      request.on('error', noWay);
+      request.once('close', end);
       request.once('response', (incoming) => {
-        incoming.on('error', fail);
+        incoming.on('error', end);
         if (settled) return incoming.destroy();
         response = incoming;
-        incoming.once('aborted', fail);
-        incoming.once('close', fail);
+        incoming.once('aborted', end);
+        incoming.once('close', end);
         if (incoming.statusCode !== 200) {
           const reply = refusal(
             incoming.statusCode,
             incoming.headers['retry-after']
           );
-          return reply ? finish(reply) : fail();
+          const isDown = (incoming.statusCode ?? 0) >= 500;
+          return reply
+            ? finish(reply)
+            : fail(isDown ? 'service_down' : 'unclear');
         }
         const type = incoming.headers['content-type']
           ?.split(';')[0]
           ?.trim()
           .toLowerCase();
         if (type !== (models ? 'application/json' : 'text/event-stream'))
-          return fail();
+          return fail('unclear');
         const reader = valReader(models, token, (text) => {
           if (!settled) progress(text);
         });
@@ -130,7 +144,7 @@ export async function exchangeVal(
             const reply = reader.push(chunk);
             if (reply) finish(reply);
           } catch {
-            fail();
+            fail('unclear');
           }
         });
         incoming.once('end', () => {
@@ -138,7 +152,7 @@ export async function exchangeVal(
           try {
             finish(reader.end());
           } catch {
-            fail();
+            fail('unclear');
           }
         });
       });

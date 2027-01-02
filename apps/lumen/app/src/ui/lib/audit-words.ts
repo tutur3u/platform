@@ -81,6 +81,7 @@ export const AUDIT_WORDS: Readonly<Record<string, keyof typeof enAudit>> = {
   'DELETE /api/keys/:provider/slots/:slot': 'audit.keyRemove',
   'DELETE /api/keys/:provider/older': 'audit.keyRemove',
   'POST /api/keys/:provider/slots/:slot/view': 'audit.keyView',
+  'POST /api/keys/:provider/slots/:slot/check': 'audit.keyCheck',
   'PUT /api/keys/:provider/active': 'audit.keyUse',
   'POST /api/keys/:provider/allow': 'audit.keyAllow',
   'DELETE /api/keys/:provider/allow': 'audit.keyStop',

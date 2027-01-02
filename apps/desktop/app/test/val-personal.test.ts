@@ -159,7 +159,7 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   );
   assert.deepEqual(await one.ask('enroll'), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.deepEqual(requests.splice(0), ['GET']);
   one.close();
@@ -282,7 +282,7 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   );
   assert.deepEqual(await next.ask('enroll'), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.deepEqual(requests, ['GET', 'POST', 'POST', 'GET']);
   assert.deepEqual(await next.ask('withdraw', { withKey: true }), {
@@ -295,7 +295,7 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   );
   assert.deepEqual(await next.ask('enroll'), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   next.follow(null);
   assert.ok(existsSync(slot));

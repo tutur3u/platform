@@ -27,7 +27,7 @@ function fixture(t: test.TestContext) {
   });
   t.after(() => val.stop());
   val.follow(null, 0);
-  const enroll = (replace?: true) => {
+  const enroll = (replace?: string) => {
     const session = val.api.session();
     assert.ok(session);
     return val.api.enrollNative({
@@ -80,28 +80,30 @@ test('a no after the key was typed saves nothing and keeps the old key', async (
     await new Promise((done) => setTimeout(done, 20));
     return false;
   };
-  assert.equal(await enroll(true), 'save-backups');
+  assert.equal(await enroll('default'), 'save-backups');
   assert.equal(await saved(), OLD);
   say.prepare = async () => true;
   let asked = 0;
   say.admit = async () => ++asked === 1;
-  assert.equal(await enroll(true), 'save-engine');
+  assert.equal(await enroll('default'), 'save-engine');
   assert.equal(asked, 2);
   assert.equal(await saved(), OLD);
   say.admit = async () => true;
-  assert.equal(await enroll(true), 'saved');
+  assert.equal(await enroll('default'), 'saved');
   assert.equal(await saved(), NEW);
 });
 
 test('a refusal of the keychain says so and keeps the old key', async (t) => {
-  const { enroll, saved, encryption, files } = fixture(t);
+  const { say, enroll, saved, encryption, files } = fixture(t);
+  say.enter = async () => Buffer.from(OLD);
   assert.equal(await enroll(), 'saved');
+  say.enter = async () => Buffer.from(NEW);
   const before = files();
   encryption.encryptStringAsync = async () => {
     throw new Error('The keychain says no');
   };
-  assert.equal(await enroll(true), 'save-keychain');
-  assert.equal(await saved(), NEW);
+  assert.equal(await enroll('default'), 'save-keychain');
+  assert.equal(await saved(), OLD);
   assert.deepEqual(files(), before);
 });
 

@@ -184,7 +184,7 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
   await accept();
   assert.deepEqual(await call('val.enroll', { round: await round() }), {
     ok: true,
-    value: { kind: 'done', connected: true },
+    value: { kind: 'done', answer: 'accepted', connected: true },
   });
   assert.deepEqual(await call('val.list', { round: await round() }), done);
   const catalogue = await call('val.catalogue');

@@ -4,12 +4,14 @@ import { renderToString } from 'react-dom/server';
 import {
   AI_MODELS_CODES,
   type AiModelsState,
+  freeName,
+  KEY_ANSWERS,
+  shownNames,
 } from '../../src/shared/ai-models';
 import { KeyControls } from '../src/ui/app/settings/api-keys';
 import { groupsOf } from '../src/ui/app/settings/model-select';
 import { ModelControls } from '../src/ui/app/settings/models';
 import {
-  freeName,
   models,
   modelsQuery,
   wordsFor,
@@ -91,19 +93,22 @@ test('both pages have their words in both languages', () => {
     expect(html).toContain(words['aiModels.defaults']);
     expect(html).toContain(words['aiModels.first']);
     expect(html).toContain(words['aiModels.kept']);
-    expect(html).toContain(`${words['aiModels.keySaved']} · Bakery`);
+    expect(html).toContain(words['aiModels.keysSaved'].replace('{n}', '2'));
+    expect(html).toContain('>Bakery</span>');
+    expect(html).toContain(words['aiModels.inUse']);
+    expect(html).toContain(words['aiModels.keyShort.removing']);
     expect(html).toContain(words['aiModels.noKey']);
   }
 });
 
 test('a key can be added only where it goes into the keychain', () => {
   expect(draw()).toContain('Add a key for Google Gemini');
-  // A service has either a key or a way to add one.
-  expect(draw()).not.toContain('Add a key for OpenAI');
+  // Another one can be added beside a key that is there.
+  expect(draw()).toContain('Add a key for OpenAI');
   for (const keys of ['file', 'never', null] as const)
     expect(draw({ keys })).not.toContain('Add a key for');
-  expect(draw({ keys: 'never' })).not.toContain('More for the OpenAI key');
-  expect(draw({ keys: 'file' })).toContain('More for the OpenAI key');
+  expect(draw({ keys: 'never' })).not.toContain('More for the key');
+  expect(draw({ keys: 'file' })).toContain('More for the key Bakery, OpenAI');
   expect(draw({ providers: null })).toContain(en['aiModels.key_slots_damaged']);
 });
 
@@ -115,7 +120,7 @@ test('one short line says how a key is, and every service looks the same', () =>
   const key = { id: '0123abcd', label: 'Bakery', state: 'saved' as const };
   const alone = one({ keys: [key] });
   expect(alone).toContain(`>${en['aiModels.keySaved']}</p>`);
-  expect(alone).not.toContain('Bakery');
+  expect(alone).toContain('>Bakery</span>');
   for (const state of ['gone', 'removing'] as const)
     expect(one({ keys: [{ ...key, state }] })).toContain(
       en[`aiModels.key.${state}`]
@@ -124,7 +129,8 @@ test('one short line says how a key is, and every service looks the same', () =>
     en['aiModels.key.refused']
   );
   expect(one({ keys: [key], active: null })).toContain(en['aiModels.noneUsed']);
-  // One name, one line and one control each, and no heading of its own.
+  // One name and one line each, one control for the service and one for each
+  // key, and no heading of its own.
   const rowsOf = (html: string) =>
     html
       .split('data-key-row=')
@@ -132,14 +138,17 @@ test('one short line says how a key is, and every service looks the same', () =>
       .map((row) => row.split('data-not-loaded')[0] ?? '');
   const rows = rowsOf(draw());
   expect(rows.length).toBe(2);
-  for (const row of rows) {
+  for (const [at, row] of rows.entries()) {
+    const keysHere = STATE.providers?.[at]?.keys.length ?? 0;
     expect(row.match(/<h4/g)).toHaveLength(1);
-    expect(row.match(/<button/g)).toHaveLength(1);
+    expect(row.match(/<button/g)).toHaveLength(1 + keysHere);
   }
   // Until the engine is there, the list is shown and nothing can be pressed.
   const waiting = rowsOf(draw({ waiting: true }));
   expect(waiting.length).toBe(2);
-  for (const row of waiting) expect(row).toMatch(/<button[^>]*disabled=""/);
+  for (const row of waiting)
+    for (const button of row.match(/<button[^>]*>/g) ?? [])
+      expect(button).toContain('disabled=""');
 });
 
 test('without saving, the page says what still works and how to stop it, and offers nothing that would fail', () => {
@@ -154,10 +163,10 @@ test('without saving, the page says what still works and how to stop it, and off
       language
     );
     expect(html).toContain(words['aiModels.keptNever']);
-    expect(html).toContain(words['aiModels.keySaved']);
+    expect(html).toContain(words['aiModels.keysSaved'].replace('{n}', '2'));
     for (const id of ['add', 'kept', 'noneUsed', 'keptUnclear'] as const)
       expect(html).not.toContain(words[`aiModels.${id}`]);
-    for (const id of ['addFor', 'keyActions'] as const)
+    for (const id of ['addFor', 'moreFor'] as const)
       expect(html).not.toContain(words[`aiModels.${id}`].replace(/\{.*/, ''));
   }
   const [inEnglish, inVietnamese] = [en, vi].map(
@@ -218,10 +227,13 @@ test('what the lock cut off may be done, and is not said to have failed', async 
 
 test('a new key gets a name that no other one has', () => {
   const name = (n: number) => `Key ${n}`;
-  const keys = ['key 1', 'Key 3'].map((label, id) => ({
+  const taken = ['key 1', 'Key 3'];
+  expect(freeName(taken, name)).toBe('Key 2');
+  // A key without a name shows with a number that no other one has.
+  const keys = ['', 'Key 1', ''].map((label, id) => ({
     ...{ id: String(id), label, state: 'saved' as const },
   }));
-  expect(freeName({ keys }, name)).toBe('Key 2');
+  expect(shownNames(keys, name)).toEqual(['Key 2', 'Key 1', 'Key 3']);
 });
 
 test('a service without a model says so instead of its key alone', () => {
@@ -242,4 +254,24 @@ test('a service without a model says so instead of its key alone', () => {
   expect(rowOf('setup', [])).toContain(en['aiModels.noKey']);
   for (const need of ['key', 'wait'] as const)
     expect(rowOf(need)).toContain(en['aiModels.keySaved']);
+});
+
+test('every answer of a service and every reason has plain words', () => {
+  for (const words of [en, vi]) {
+    const said = KEY_ANSWERS.map((one) => words[`aiModels.answer.${one}`]);
+    expect(new Set(said).size).toBe(KEY_ANSWERS.length);
+    for (const text of said) {
+      expect(text).toContain('{service}');
+      expect(text).toContain('{name}');
+    }
+    const reasons = AI_MODELS_CODES.filter((code) => code !== 'cancelled').map(
+      (code) => words[`aiModels.${code}`]
+    );
+    // No status, no code and no name from inside the app.
+    for (const text of [...said, ...reasons])
+      expect(text).not.toMatch(/HTTP|\b[45]\d\d\b|JSON|error|Lumen|_/);
+  }
+  // Nobody knows that here, so nobody says it.
+  expect(en['aiModels.failed']).not.toContain('Nothing was changed');
+  expect(en['aiModels.unknown']).not.toContain('Nothing was changed');
 });

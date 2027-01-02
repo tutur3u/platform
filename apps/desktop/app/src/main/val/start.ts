@@ -21,7 +21,10 @@ export type ProtectedVal = {
   session(): TrustedKeySession | null;
   settling?(): Promise<void> | undefined;
   hasKey(person: string | null): boolean;
+  /** All of them. */
   removeKey(person: string | null): Promise<boolean>;
+  /** Only this one. The others stay, and none takes its place. */
+  removeOne(person: string | null, key: string): Promise<boolean>;
 };
 
 export type StartValOptions = {
@@ -257,7 +260,7 @@ export function startVal(
         saved: keys.hasKey(scope),
       };
     },
-    async remove(round: number) {
+    async remove(round: number, key: string) {
       const agreement = activeAgreement();
       if (
         scope === undefined ||
@@ -270,7 +273,7 @@ export function startVal(
       if (round !== publicRound) return false;
       const owner = scope;
       agreement.pause();
-      return (await keys.removeKey(owner)) && !keys.hasKey(owner);
+      return keys.removeOne(owner, key);
     },
     async approve(
       action: Parameters<typeof review>[0],
