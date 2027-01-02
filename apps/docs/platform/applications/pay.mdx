@@ -51,6 +51,34 @@ Web. See [Search indexing](/platform/features/search-indexing).
 [Storefront](/platform/applications/storefront) explain the separate ownership
 boundaries.
 
+## Pause plan purchases
+
+The runtime flag `PLAN_PURCHASES_OPEN` decides whether a workspace may start a
+paid plan or change to another paid plan. It applies to every workspace and is
+off by default. Purchases are open only while its stored platform rule is `on`.
+A missing or malformed flag counts as closed. When the flag store fails, each
+running instance keeps its last good copy for up to ten minutes and then counts
+as closed.
+
+While it is off, the subscription checkout and plan change routes answer `409`
+with the code `PLAN_PURCHASES_PAUSED` before anything is charged, for every
+client. The billing page disables the upgrade button and explains the pause.
+
+These stay available: seat changes, credit packs, cancellation and its undo,
+invoices, payment methods, renewals and webhooks. A checkout that was already
+open can still be paid, and a plan change the provider already applied is still
+recorded. Plan changes in the provider's own customer portal follow the
+provider's settings, not this flag.
+
+To open purchases, set the flag's production platform rule to `on` on the
+[feature flags dashboard](/build/development-tools/feature-flags); setting it to
+`off` pauses them again. Both take effect within about a minute while the flag
+store is readable, and need no release of Pay. The Admin app must already run a
+version whose catalog contains the flag.
+
+Regression coverage: `apps/pay/src/lib/plan-purchases.test.ts` and
+`apps/pay/src/app/api/payment/subscriptions/[subscriptionId]/plan-purchases-paused.test.ts`.
+
 ## Workspace pricing catalog
 
 Web public pricing and the workspace upgrade dialog use the existing Plus and Pro

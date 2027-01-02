@@ -18,6 +18,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { arePlanPurchasesOpen } from '@/lib/plan-purchases';
 import { getRequiredWorkspaceSeats } from '@/lib/subscription-seats';
 import { AiCreditBillingCard } from './ai-credit-billing-card';
 import { BillingClient } from './billing-client';
@@ -63,6 +64,7 @@ export default async function BillingPage({
     seatStatus,
     requiredSeats,
     orders,
+    planPurchasesOpen,
     locale,
     t,
   ] = await Promise.all([
@@ -73,6 +75,7 @@ export default async function BillingPage({
     getSeatStatus(sbAdmin, wsId),
     getRequiredWorkspaceSeats(sbAdmin, wsId),
     fetchWorkspaceOrders(sbAdmin, wsId),
+    arePlanPurchasesOpen(),
     getLocale(),
     getTranslations('billing'),
   ]);
@@ -123,6 +126,7 @@ export default async function BillingPage({
         products={products}
         seatStatus={seatStatus}
         requiredSeats={requiredSeats}
+        planPurchasesOpen={planPurchasesOpen}
         openPlansOnLoad={
           // Only a product from the fetched catalog opens the plan list.
           typeof plan === 'string' &&

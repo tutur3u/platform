@@ -1389,6 +1389,34 @@
       }
     },
     {
+      "key": "PLAN_PURCHASES_OPEN",
+      "family": "runtime",
+      "kind": "operational",
+      "scope": "global",
+      "description": "Workspaces may start a paid plan or change to another paid plan. Off refuses both on the server; seats, credit packs, cancellation and renewals are unaffected.",
+      "owner": "pay",
+      "createdAt": "2027-01-03",
+      "apps": ["pay"],
+      "appsComplete": true,
+      "sources": ["apps/pay/src/lib/plan-purchases.ts"],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false,
+      "runtime": {
+        "type": "boolean",
+        "scopes": ["platform"],
+        "controllers": {
+          "platform": "platform-admin"
+        },
+        "envFallback": null,
+        "clientExposed": true
+      }
+    },
+    {
       "key": "TASKS_NAVIGATION_SHELL",
       "family": "runtime",
       "kind": "release",

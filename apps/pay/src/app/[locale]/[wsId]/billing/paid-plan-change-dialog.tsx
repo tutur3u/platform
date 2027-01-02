@@ -15,6 +15,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { isPlanPurchasesPausedError } from '@/lib/plan-purchases-paused';
 import { BillingStatusRefresh } from './billing-status-refresh';
 
 export interface PaidPlanSelection {
@@ -57,8 +58,11 @@ export function PaidPlanChangeDialog({
       onChanged();
       router.refresh();
     },
-    onError: (error) =>
-      toast.error(t('plan-update-failed'), { description: error.message }),
+    onError: (error) => {
+      if (isPlanPurchasesPausedError(error))
+        toast.info(t('plan-purchases-paused'));
+      else toast.error(t('plan-update-failed'), { description: error.message });
+    },
   });
   return (
     <Dialog

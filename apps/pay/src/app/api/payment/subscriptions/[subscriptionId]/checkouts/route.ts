@@ -19,6 +19,10 @@ import {
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BASE_URL } from '@/constants/common';
+import {
+  arePlanPurchasesOpen,
+  planPurchasesPausedResponse,
+} from '@/lib/plan-purchases';
 import { getSubscriptionTransitionSeats } from '@/lib/subscription-seats';
 
 const checkoutPreferences = z.object({
@@ -85,6 +89,8 @@ export async function POST(
       { status: 403 }
     );
   }
+
+  if (!(await arePlanPurchasesOpen())) return planPurchasesPausedResponse();
 
   const { data: workspace, error: workspaceError } = await supabase
     .from('workspaces')

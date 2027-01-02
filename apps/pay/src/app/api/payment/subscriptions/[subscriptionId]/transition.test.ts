@@ -19,6 +19,10 @@ vi.mock('@tuturuuu/payment-core/polar-subscription-helper', () => ({
 vi.mock('@tuturuuu/satellite/workspace-access', () => ({
   resolveSatelliteRequestActor: mocks.resolve,
 }));
+vi.mock('@/lib/plan-purchases', () => ({
+  arePlanPurchasesOpen: async () => true,
+  planPurchasesPausedResponse: vi.fn(),
+}));
 
 import { POST as change } from './change/route';
 import { POST as preview } from './preview/route';
