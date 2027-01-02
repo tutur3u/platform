@@ -34,6 +34,8 @@ jobs:
     permissions:
       # Superseding main pushes read the caller's last green main run.
       actions: read
+      # The proof for a changed queue workflow is a check run.
+      checks: read
       contents: read
     outputs:
       decision: ${{ steps.select.outcome == 'success' && steps.select.outputs.planned == 'true' && steps.select.outputs.run || '' }}
@@ -107,6 +109,35 @@ jobs:
           [[ "$(git rev-parse --verify refs/remotes/origin/main)" == "$base" ]]
           git merge-base --is-ancestor "$base" "$head"
           echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      # Only main can check a change of the files that decide about a verdict.
+      # Both verdicts need this job, so a missing proof stops the queue. The gate
+      # of the base commit decides, not the one of the candidate. Without a
+      # checkout the queue stops too. A pull request then keeps its broad run.
+      - name: Require the proof for a changed queue workflow
+        id: workflow_proof
+        if: >-
+          (inputs.selector == 'test' || inputs.selector == 'typecheck') &&
+          (github.event_name == 'merge_group' ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) ||
+          (github.event_name == 'pull_request' && steps.verify_checkout.outcome == 'success'))
+        timeout-minutes: 3
+        shell: bash
+        env:
+          BASE: ${{ steps.landing.outputs.base || github.event.merge_group.base_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD: ${{ github.sha }}
+          PULL_HEAD: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse --verify HEAD)" == "$HEAD" ]]
+          trusted="${BASE:-$(git rev-parse --verify HEAD^1)}"
+          for file in gate rules; do
+            git show "$trusted:scripts/ci/queue-workflow-$file.mjs" > "$RUNNER_TEMP/queue-workflow-$file.mjs"
+          done
+          node "$RUNNER_TEMP/queue-workflow-gate.mjs"
 
       - id: main_base
         if: steps.verify_checkout.outcome == 'success'
