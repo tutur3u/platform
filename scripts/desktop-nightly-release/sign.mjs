@@ -27,9 +27,8 @@ import {
   ENTITLEMENTS,
   inspect,
 } from './audit.mjs';
-import { approvalText } from './approval.mjs';
+import { admission } from './approval.mjs';
 import {
-  assertApproval,
   ENGINE_IDENTIFIER,
   IDENTIFIER,
   PRODUCT,
@@ -84,7 +83,7 @@ async function whole() {
 
 async function sign() {
   assert.equal(process.env.APPLE_TEAM_ID, TEAM, 'Another team');
-  assertApproval(approvalText(request), request);
+  admission(request).check();
   // Read again, because this step is the first one with the credentials.
   const archive = await inspect(app, request, 'whole');
   await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {

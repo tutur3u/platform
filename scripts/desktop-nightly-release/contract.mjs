@@ -68,7 +68,8 @@ export const titleOf = ({ build, source }) =>
 export const approvalPath = ({ build }) =>
   `scripts/desktop-nightly-release/approvals/${build}.json`;
 
-function timeOf(text) {
+/** Milliseconds of a time such as 2027-01-07T01:00:00Z. */
+export function timeOf(text) {
   assert.match(text ?? '', TIME, 'Invalid time');
   const time = new Date(text);
   assert.ok(!Number.isNaN(time.getTime()), 'Invalid time');

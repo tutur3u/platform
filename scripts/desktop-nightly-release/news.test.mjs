@@ -6,6 +6,7 @@ import test from 'node:test';
 import { changeOnce } from '../desktop-dev/make.mjs';
 import {
   assertApproved,
+  assertOwnNews,
   buildsIn,
   checksumOf,
   earlierBuilds,
@@ -218,8 +219,49 @@ test('history holds one file for each build, all older than the next one', (t) =
   assert.deepEqual(read(), [yesterday, first]);
   assert.throws(() => read({}, '27010601'), /27010601/u);
   assert.throws(() => read({ at: yesterday.at }), /27010601/u);
+  const offer = (build, news, withdrawn = false) => ({
+    build,
+    news,
+    withdrawn,
+  });
+  const withOffers = (...releases) =>
+    earlierBuilds(facts, facts.number, folder, { releases });
+  const noon = record(27010602, '2027-01-06T05:00:00Z', [entry('noon')]);
+  // A publication by hand is in both, and the words of its file count.
+  assert.deepEqual(withOffers(offer(27010602, noon), offer(27010601, null)), [
+    noon,
+    yesterday,
+    first,
+  ]);
+  assert.deepEqual(
+    withOffers(offer(27010602, noon, true), offer(27010601, null, true)),
+    [first]
+  );
+  assert.throws(() => withOffers(offer(27010602, null)), /Unknown what/u);
   write('27010602.json', yesterday);
   assert.throws(() => read());
+});
+
+test('without an approval the words are new, of this day and in both languages', () => {
+  const request = { build: String(facts.number) };
+  const now = Date.parse(facts.at) + 1000;
+  const good = { ...next([entry('one')]), version: `1.1.${facts.number}` };
+  const check = (build, earlier = []) =>
+    assertOwnNews(build, request, earlier, now);
+  check(good);
+  for (const wrong of [
+    { ...good, changes: [] },
+    { ...good, number: 27010102 },
+    { ...good, version: '1.1.27010102' },
+    { ...good, at: '2027-01-01T01:00:00Z' },
+    { ...good, at: new Date(now + 60_000).toISOString().replace('.000', '') },
+    { ...good, more: true },
+    { ...good, changes: [{ ...good.changes[0], channels: ['nightly'] }] },
+    { ...good, changes: [{ ...good.changes[0], text: { en: 'Only' } }] },
+    { ...good, changes: [good.changes[0], good.changes[0]] },
+  ])
+    assert.throws(() => check(wrong), JSON.stringify(wrong));
+  assert.throws(() => check(good, [{ ...good, number: 27010601 }]));
 });
 
 test('an old build leaves the page, but its changes still count as told', () => {

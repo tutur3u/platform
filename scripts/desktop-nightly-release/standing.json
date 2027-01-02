@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "kind": "nightly-standing",
+  "app": "com.tuturuuu.desktop.nightly",
+  "architecture": "arm64",
+  "enabled": false,
+  "valid_from": null,
+  "until": null
+}

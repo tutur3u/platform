@@ -9,8 +9,9 @@ import { requirePolicy, versionOfEngine } from './engine-pin.mjs';
 import {
   approvedNews,
   assertApproved,
+  assertOwnNews,
   changesOf,
-  earlierBuilds,
+  toldBefore,
   EMPTY,
   filled,
   nextBuild,
@@ -48,7 +49,8 @@ change(
 );
 
 const news = approvedNews(request);
-const earlier = earlierBuilds(news, request.build);
+const at = news?.at ?? new Date().toISOString().replace(/\.\d+Z$/u, 'Z');
+const earlier = toldBefore({ at }, request.build);
 const version = versionOf(request);
 const { version: ofSource } = JSON.parse(read('package.json'));
 change(
@@ -57,10 +59,11 @@ change(
   `"version": ${JSON.stringify(version)}`
 );
 const build = nextBuild(
-  { version, number: request.build, at: news.at },
+  { version, number: request.build, at },
   await changesOf(app),
   earlier
 );
-assertApproved(build, news, request.build);
+if (news) assertApproved(build, news, request.build);
+else assertOwnNews(build, request, earlier);
 change('src/shared/news/built.ts', EMPTY, filled(shown(build, earlier)));
 console.log(`PASS make with ${build.changes.length} new changes`);

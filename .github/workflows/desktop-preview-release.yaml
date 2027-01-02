@@ -113,6 +113,7 @@ jobs:
           test "$(git -C source rev-parse HEAD)" = "$NIGHTLY_SOURCE_SHA"
           node --test tools/scripts/desktop-nightly-release/*.test.mjs tools/scripts/desktop-stable/pinned-source.test.mjs
           node source/scripts/desktop-preview/stage.mjs "$RUNNER_TEMP/nightly"
+          node tools/scripts/desktop-nightly-release/offers.mjs
           node tools/scripts/desktop-nightly-release/make.mjs
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}

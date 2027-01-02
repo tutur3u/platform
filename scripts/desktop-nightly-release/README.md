@@ -80,6 +80,42 @@ It refuses every run until `policy.json` holds both engine checksums and
    that the check itself works. Each run uploads its pictures encrypted, for 3
    days.
 
+## Without a file of its own
+
+`standing.json` can let a build in that has no file in `approvals/`. It is off.
+Once on, it holds for 14 days at most, and only a reviewed change renews it. A
+file in `approvals/` always comes first. `stop.json` and `policy.json` stop both
+ways.
+
+The signer then proves all of this by itself, in the first job, before the first
+secret, before the certificate and after Apple's answer. It trusts no answer of
+another job. Anything missing or unclear refuses the build.
+
+| Proof | Where |
+| --- | --- |
+| On main's own line, newer than every Nightly that was offered, also one that was taken back | `shipped.mjs` |
+| An independent reader's mark on every change since the Nightly that people have: in what the app takes in, up to its commit, and in what releases it, up to the commit that runs | `marks.mjs` |
+| The same mark with a yes for security, if a change touches the release itself, the packaging, an update, a key or the start of the engine | `SENSITIVE` in `shipped.mjs` |
+| The required checks and Main Fast Checks are green on exactly this commit, and the last daily look at the security findings is green and at most 30 hours old | `standing.mjs` |
+| Canary offered this commit, for at least 6 hours as its newest, and did not take it back. This says the same commit, not the same files | `../desktop-line/canary.mjs` |
+| A higher number than all before, one signed build a day, at most three tries | `approval.mjs`, `standing.mjs` |
+| The same signing files in the commit, on main and in the run | `approval.mjs` |
+
+`marks.mjs` finds no mark yet, because nothing that an author can set may count.
+`offers.mjs` has no address yet. So turning `standing.json` on signs nothing until
+both are there.
+
+Nobody approves the words as a whole. Each was read with its change. The build
+tells what is new, and the signer checks in the finished app that the words are
+new, in both languages and of this day.
+
+`next.mjs` prints the commit and the number to start with, or why there is none.
+A wrong answer only costs a refused start.
+
+Once the offers are public, a finished build that is not among them counts as
+used and never offered. It then needs no file in `history/` and no entry in
+`KEPT_BACK`, and the next build tells its news. Until then both stay as below.
+
 ## The version
 
 A Nightly is `1.1.BUILD`, whatever the source calls itself. So each one is newer
