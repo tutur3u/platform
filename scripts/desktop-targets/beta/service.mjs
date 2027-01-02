@@ -45,8 +45,8 @@ export function cleanWindowsEnvironment(edit) {
   edit(
     'src/main/lumen/engine.ts',
     [
-      'import { spawn, spawnSync }',
-      "import { windowsFolders } from '../system-folders.ts';\nimport { spawn, spawnSync }",
+      'import { spawnSync }',
+      "import { windowsFolders } from '../system-folders.ts';\nimport { spawnSync }",
     ],
     [
       String.raw`    for (const [name, value] of Object.entries(given))

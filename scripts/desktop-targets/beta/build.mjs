@@ -132,6 +132,8 @@ run(tools, process.execPath, [
   '--test',
   'identity.test.mjs',
   'service.test.mjs',
+  '../store/system-store.test.mjs',
+  '../source.test.mjs',
 ]);
 git(work, 'init', '-q', checkout);
 git(checkout, 'config', 'core.autocrlf', 'false');

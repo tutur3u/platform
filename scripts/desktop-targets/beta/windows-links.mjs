@@ -10,14 +10,15 @@ const moduleURL = (path) => pathToFileURL(resolve('dist/main', path)).href;
 
 test('Only one link of ours may follow the end of the options', async () => {
   assert.equal(process.platform, 'win32');
-  const storage = moduleURL('windows-storage.js');
+  const storage = moduleURL('system-store-here.js');
   const hooks = registerHooks({
     load(url, context, nextLoad) {
       if (url !== storage) return nextLoad(url, context);
       return {
         format: 'module',
         shortCircuit: true,
-        source: "export const sessionPartition = () => 'unused';",
+        source:
+          'export const systemStore = {}; export const admitStore = () => false;',
       };
     },
   });

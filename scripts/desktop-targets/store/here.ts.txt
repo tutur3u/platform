@@ -1,0 +1,39 @@
+import { randomUUID } from 'node:crypto';
+import { app, dialog, safeStorage } from 'electron';
+import { appLanguage } from './language.ts';
+import { guardStore } from './system-store.ts';
+
+export const systemStore = guardStore(
+  {
+    platform: process.platform,
+    isAvailable: () => safeStorage.isEncryptionAvailable(),
+    isAsyncAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+    backend: () => safeStorage.getSelectedStorageBackend(),
+    encrypt: (text) => safeStorage.encryptStringAsync(text),
+    decrypt: (sealed) => safeStorage.decryptStringAsync(sealed),
+  },
+  randomUUID
+);
+
+/** At the start, before any account store. False: the app has to close. */
+export async function admitStore(): Promise<boolean> {
+  if (await systemStore.admit(app.getPath('userData'))) return true;
+  const vi = appLanguage() === 'vi';
+  const linux = process.platform === 'linux';
+  await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Tuturuuu',
+    message: vi
+      ? 'Tuturuuu không thể giữ an toàn thông tin đăng nhập'
+      : 'Tuturuuu can’t keep your sign-in safe',
+    detail: linux
+      ? vi
+        ? 'Hãy cài đặt hoặc mở khóa một kho mật khẩu như GNOME Keyring hoặc KWallet rồi mở lại Tuturuuu. Ứng dụng sẽ đóng và không lưu gì.'
+        : 'Set up or unlock a password store such as GNOME Keyring or KWallet, then reopen Tuturuuu. The app will close and save nothing.'
+      : vi
+        ? 'Windows không bảo vệ được dữ liệu của tài khoản này. Ứng dụng sẽ đóng và không lưu gì.'
+        : 'Windows can’t protect data for this account. The app will close and save nothing.',
+    buttons: [vi ? 'Đóng' : 'Close'],
+  });
+  return false;
+}

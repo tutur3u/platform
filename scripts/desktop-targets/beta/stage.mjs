@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { applyStore } from '../store/apply.mjs';
 import { RELEASE } from '../../desktop-stable/contract.mjs';
 import { changeOnce } from '../../desktop-stable/make.mjs';
 import { versionOf } from './identity.mjs';
@@ -51,15 +52,6 @@ if (included) {
 const build = 'src/shared/build.ts';
 const metadata = read(build);
 assert.ok(metadata.includes(commit));
-if (included)
-  edit(
-    'engine/guardian.cjs',
-    ["service.once('exit', () => {", "service.once('exit', (code) => {"],
-    [
-      'process.exit(closing ? 0 : 1);',
-      'process.exit(closing ? 0 : code === 74 ? 74 : 1);',
-    ]
-  );
 if (included && windows)
   edit('engine/guardian.cjs', [
     "const errors = openSync(log, 'w', 0o600);",
@@ -85,15 +77,16 @@ write(curtain, lines.join('\n'));
 const main = 'src/main/main.ts';
 const before = read(main);
 const oldGate = before.slice(
-  before.indexOf('const refused = async'),
-  before.indexOf('/** The links of our own pages')
+  before.indexOf('const refusedBy = async'),
+  before.indexOf('/** One alarm for the timers of Track')
 );
-assert.ok(oldGate.includes('refusal({'));
+assert.match(oldGate, /\brefusal\(\s*\{/u);
+assert.match(oldGate, /^const refused = \(\) => refusedBy\(\);$/mu);
 edit(
   main,
   [
-    "import { type Refusal, refusal } from './this-mac/gate.ts';",
-    "import { betaRefusal, engineRefusal, allowStart } from './beta-start.ts';",
+    "import { type Refusal, refusal, type run } from './this-mac/gate.ts';",
+    "import type { Refusal } from './this-mac/gate.ts';\nimport { betaRefusal, engineRefusal, allowStart } from './beta-start.ts';",
   ],
   [
     '  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);',
@@ -106,7 +99,10 @@ edit(
         ? "PROTOCOL_SCHEME, process.execPath, ['--']);"
         : 'PROTOCOL_SCHEME);'),
   ],
-  [oldGate, 'const refused = betaRefusal;\n\n'],
+  [
+    oldGate,
+    'const refusedBy = async (_ask?: unknown) => betaRefusal();\nconst refused = () => refusedBy();\n',
+  ],
   [
     "    process.platform === 'darwin',\n    lumenFolder()",
     '    true,\n    lumenFolder()',
@@ -162,7 +158,6 @@ if (windows) {
   if (words.some((word) =>`,
     ]
   );
-  write('src/main/windows-storage.ts', template('windows-storage.ts.txt'));
   const put = 'src/main/put-file.ts';
   const mover = read(put);
   const parts = ['const run = (', '/**\n * Moves a file to its place, because'];
@@ -248,42 +243,6 @@ if (windows) {
       'detail: isWithoutMarks ? noMarksBody : notSavedBody,',
     ]
   );
-  write(
-    main,
-    "import { secureStorage } from './windows-storage.ts';\n" + read(main)
-  );
-  edit(main, [
-    '  if (!(await mayStart(',
-    '  if (!(await secureStorage())) { app.exit(1); return; }\n  if (!(await mayStart(',
-  ]);
-  edit('src/main/config.ts', [
-    "export const SESSION_PARTITION = 'persist:tuturuuu-desktop';",
-    "export { sessionPartition } from './windows-storage.ts';",
-  ]);
-  for (const name of [
-    'account-person',
-    'chat/account',
-    'home/start',
-    'libraries/start',
-    'main',
-    'notices/start',
-    'notifications/start',
-    'profile/website',
-    'settings/profile',
-    'sign-in-cookie',
-    'web-page',
-  ]) {
-    const file = 'src/main/' + name + '.ts';
-    const use =
-      name === 'web-page'
-        ? 'partition: SESSION_PARTITION,'
-        : 'session.fromPartition(SESSION_PARTITION)';
-    edit(
-      file,
-      [use, use.replace('SESSION_PARTITION', 'sessionPartition()')],
-      ['SESSION_PARTITION', 'sessionPartition']
-    );
-  }
   // Windows does not support opening a directory for fsync. Flush the
   // actual file with a writable handle before the atomic rename.
   edit('src/main/this-mac/disk.ts', [
@@ -291,8 +250,19 @@ if (windows) {
     "function flush(path: string): void {\n  if (statSync(path).isDirectory()) return;\n  const file = openSync(path, 'r+');",
   ]);
 }
+applyStore({ read, write, edit, template });
 write(main, "import './runtime-env.ts';\n" + read(main));
-edit('src/main/lumen-start.ts', ['keychain: isPackaged,', 'keychain: false,']);
+// The signature of the engine is checked with macOS tools. Here the engine and
+// its guardian are compared with the checksums built into the app, before each
+// start (`engineRefusal`).
+edit(
+  'src/main/lumen-start.ts',
+  ['keychain: isPackaged,', 'keychain: false,'],
+  [
+    '    ...(isPackaged\n      ? {\n          signedIdentity',
+    "    ...(isPackaged && process.platform === 'darwin'\n      ? {\n          signedIdentity",
+  ]
+);
 edit('src/main/updates/start.ts', [
   'export function startUpdates(host: Host): Updates {',
   "export function startUpdates(host: Host): Updates | null {\n  if (process.platform !== 'darwin') return null;",
@@ -357,17 +327,9 @@ write(changes, news.source);
 console.log('Left out news', news.left.map(({ id }) => id).join(' '));
 if (included) {
   assert.equal(version, versionOf(windows ? 'windows-x64' : 'linux-x64'));
-  write(
-    'src/main/lumen/desktop-service.ts',
-    changeOnce(
-      template('desktop-service.ts.txt'),
-      ["meta.version === '0.7.3'", `meta.version === '${version}'`],
-      'desktop-service.ts.txt'
-    )
-  );
-  const { adaptService, cleanWindowsEnvironment } =
-    await import('./service.mjs');
-  adaptService(edit, version);
-  if (windows) cleanWindowsEnvironment(edit);
+  if (windows) {
+    const { cleanWindowsEnvironment } = await import('./service.mjs');
+    cleanWindowsEnvironment(edit);
+  }
 }
 computerText(root, windows ? 'Windows' : 'Linux', { read, write, edit });
