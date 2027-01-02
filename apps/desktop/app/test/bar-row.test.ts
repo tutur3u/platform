@@ -276,3 +276,46 @@ test('Shift+Tab from the library reaches the visible fold control only', () => {
     assert.deepEqual(sent, outside ? ['prevented', 'bar:outside'] : []);
   }
 });
+
+test('a ready and a failed update are said once, and progress never', () => {
+  const written: string[] = [];
+  const region = {
+    text: '',
+    get textContent() {
+      return this.text;
+    },
+    set textContent(next: string) {
+      this.text = next;
+      written.push(next);
+    },
+  };
+  let hear = (_event: unknown, _state: unknown) => {};
+  runInNewContext(CODE, {
+    ipcRenderer: {
+      on: (channel: string, run: typeof hear) => {
+        if (channel === 'bar:state') hear = run;
+      },
+      send: () => {},
+    },
+    addEventListener: () => {},
+    document: {
+      documentElement: { style: { setProperty: () => {} }, dataset: {} },
+      activeElement: null,
+      querySelector: (wanted: string) =>
+        wanted === 'nav > .said' ? region : null,
+      querySelectorAll: () => [],
+    },
+  });
+  const told = (look: string, label: string) =>
+    hear(null, { look: {}, update: { look, share: null, label } });
+  told('busy', 'Downloading version 53 · 10%');
+  told('busy', 'Downloading version 53 · 11%');
+  told('ready', 'Version 53 is ready');
+  told('ready', 'Version 53 is ready');
+  told('failed', 'Couldn’t install version 53');
+  assert.deepEqual(written, [
+    'Version 53 is ready',
+    'Couldn’t install version 53',
+  ]);
+  assert.ok(pageOf('en').includes('<p class="said" role="status"></p>'));
+});

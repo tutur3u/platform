@@ -54,27 +54,30 @@ function drawProfile(row: HTMLElement, { profile }: State): void {
   if (count) count.textContent = badge;
   row.ariaLabel = badge ? `${label}, ${badge} ${unread}` : label;
 }
-function mark(press: string, name: string, value: boolean | string) {
+const mark = (press: string, name: string, value: boolean | string) =>
   element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
+/** Written only when it changes, so that a screen reader says it once. */
+function tell(node: Element | null, text: string) {
+  if (node && node.textContent !== text) node.textContent = text;
 }
 function draw(): void {
   if (!state) return;
-  const { active, waiting, look } = state;
+  const { active, waiting, look, update } = state;
   const root = document.documentElement;
-  root.dataset.update = state.update?.look ?? 'none';
-  mark('update', 'label', state.update?.label ?? '');
+  root.dataset.update = update?.look ?? 'none';
+  mark('update', 'label', update?.label ?? '');
+  const isNews = update?.look === 'ready' || update?.look === 'failed';
+  tell(element('nav > .said'), isNews ? update.label : '');
   for (const [name, value] of Object.entries(look))
     root.style.setProperty(name, value);
   root.dataset.signedIn = state.signedIn ? 'yes' : 'no';
   root.dataset.library = state.here ? 'mac' : 'online';
   root.dataset.pins = state.pins ?? (state.here ? 'out' : 'in');
-  const online = element('span.online'); // Only ever as text.
-  if (online) online.textContent = state.library;
+  tell(element('span.online'), state.library); // Only ever as text.
   drawPicture('.library img', state.picture);
   root.dataset.saves = state.saves ?? 'nowhere';
-  root.dataset.folded = state.folded ? 'yes' : 'no';
-  root.dataset.offline = state.offline ? 'yes' : 'no';
-  root.dataset.outside = state.outside ? 'yes' : 'no';
+  for (const is of ['folded', 'offline', 'outside'] as const)
+    root.dataset[is] = state[is] ? 'yes' : 'no';
   if (state.folded) togglePicker(false); // Its button isn't there.
   toOutside(document.activeElement);
   const handle = element('.grip');
@@ -370,8 +373,7 @@ function clearSide(): void {
   inSide('.side-list')?.replaceChildren(
     ...(side?.isShown && side.isComing ? quiet() : [])
   );
-  const said = inSide('.said[role=status]');
-  if (said) said.textContent = '';
+  tell(inSide('.said[role=status]'), '');
 }
 function drawSide(): void {
   const place = inSide('.side-list');
@@ -387,9 +389,7 @@ function drawSide(): void {
   place.role = 'region';
   drawDo(list);
   drawList(list, place, isNew);
-  const said = inSide('.said[role=status]');
-  if (said && said.textContent !== (list.heard ?? ''))
-    said.textContent = list.heard ?? '';
+  tell(inSide('.said[role=status]'), list.heard ?? '');
 }
 type Position = { grid: number; pins: number; button: HTMLElement | null };
 let previous: Position | null = null; // The picker is the grid itself.

@@ -260,6 +260,8 @@ export function barPageUrl(
     `<button type="button" data-app="user" class="guest" aria-describedby="stays" data-hint="${text.signIn}. ${text.signInStays}">${icon('user')}<span>${text.signIn}</span></button>`,
     `<p id="stays" class="guest">${text.signInStays}</p>`,
     `<button type="button" data-profile class="member" aria-haspopup="menu" aria-label="${text.you}" data-you="${text.you}" data-unread="${text.unread}"><i class="face"><em></em>${icon('user')}<img alt=""></i><span dir="auto"></span><b></b></button></div>`,
+    // Says that a version is ready or that one failed.
+    '<p class="said" role="status"></p>',
   ].join('');
   const html = `<!doctype html>
 <html lang="${languageOf(locale)}">
