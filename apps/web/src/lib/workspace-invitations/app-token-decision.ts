@@ -4,7 +4,11 @@ import { enforceSeatLimit } from '@tuturuuu/payment-core/seat-limits';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
-import { finalizeInvitedWorkspaceMembership } from './finalize-membership';
+import {
+  finalizeInvitedWorkspaceMembership,
+  WorkspaceFullError,
+  workspaceFullResponse,
+} from './finalize-membership';
 import { getPendingWorkspaceInvitationRoleIds } from './get-pending-role-ids';
 import {
   hasPendingInvitationSeatCompensation,
@@ -63,6 +67,9 @@ async function finalizeMembershipOrError(
     });
     return { response: null, ...result };
   } catch (roleError) {
+    if (roleError instanceof WorkspaceFullError) {
+      return { created: false, response: workspaceFullResponse() };
+    }
     console.error('Failed to assign invited workspace role', {
       error: roleError,
       userId,
@@ -124,7 +131,10 @@ export async function acceptAppTokenInvitation({
     return null;
   }
 
-  const seatCheck = await enforceSeatLimit(admin, workspaceId);
+  const seatCheck = await enforceSeatLimit(admin, workspaceId, invitation.type);
+  if (!seatCheck.allowed && seatCheck.freePlaces) {
+    return workspaceFullResponse(seatCheck.message);
+  }
   if (!seatCheck.allowed) {
     return NextResponse.json(
       { error: 'SEAT_LIMIT_REACHED', message: seatCheck.message },

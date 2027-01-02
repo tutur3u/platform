@@ -12,7 +12,11 @@ describe('seat-limits utils', () => {
   const createMockSupabase = (
     subscription: any,
     memberCount: number,
-    invites: { workspace: number; email: number } = { workspace: 0, email: 0 }
+    invites: { workspace: number; email: number } = { workspace: 0, email: 0 },
+    freePlaces: {
+      data: { max_members: number; pending: number; used: number }[] | null;
+      error: { message: string } | null;
+    } = { data: [], error: null }
   ) => {
     const product = subscription?.workspace_subscription_products ?? null;
     const dbSubscription = subscription
@@ -57,6 +61,7 @@ describe('seat-limits utils', () => {
         if (schemaName !== 'private') return {};
 
         return {
+          rpc: vi.fn().mockResolvedValue(freePlaces),
           from: vi.fn().mockImplementation((table) => {
             if (table !== 'workspace_subscription_products') return {};
 
@@ -276,6 +281,64 @@ describe('seat-limits utils', () => {
       expect(result.message).toContain(
         'No seats available for new invitations'
       );
+    });
+  });
+
+  describe('member limit of the Free plan', () => {
+    const free = (used: number, pending = 0) =>
+      createMockSupabase(null, used, undefined, {
+        data: [{ max_members: 50, pending, used }],
+        error: null,
+      }) as any;
+
+    it('lets the 50th member join, whatever is pending', async () => {
+      const result = await enforceSeatLimit(free(49, 30), wsId);
+      expect(result.allowed).toBe(true);
+    });
+
+    it('refuses the 51st member and says what to do', async () => {
+      const result = await enforceSeatLimit(free(50), wsId);
+      expect(result).toMatchObject({
+        allowed: false,
+        code: 'FREE_MEMBER_LIMIT_REACHED',
+        freePlaces: { maxMembers: 50, pending: 0, used: 50 },
+      });
+      expect(result.message).toContain('choose a paid plan');
+    });
+
+    it('refuses nobody twice: a workspace above the limit stays readable', async () => {
+      const seats = await getEffectiveAvailableSeats(free(73, 4), wsId);
+      expect(seats.effectiveAvailable).toBe(0);
+      expect(seats.status.isSeatBased).toBe(false);
+    });
+
+    it('sends invitations only as far as places are left', async () => {
+      expect((await canCreateInvitation(free(45, 4), wsId)).allowed).toBe(true);
+      expect((await canCreateInvitation(free(45, 5), wsId)).allowed).toBe(
+        false
+      );
+      const seats = await getEffectiveAvailableSeats(free(40, 3), wsId);
+      expect(seats.effectiveAvailable).toBe(7);
+    });
+
+    it('always has room for guests', async () => {
+      expect((await enforceSeatLimit(free(50), wsId, 'GUEST')).allowed).toBe(
+        true
+      );
+      expect((await canCreateInvitation(free(50), wsId, 'GUEST')).allowed).toBe(
+        true
+      );
+    });
+
+    it('leaves the decision to the database when the lookup fails', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const broken = createMockSupabase(null, 50, undefined, {
+        data: null,
+        error: { message: 'unavailable' },
+      }) as any;
+      expect((await enforceSeatLimit(broken, wsId)).allowed).toBe(true);
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
     });
   });
 });

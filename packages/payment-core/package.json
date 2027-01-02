@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./ai-credits-helper": "./src/ai-credits-helper.ts",
     "./billing-helper": "./src/billing-helper.ts",
+    "./free-member-limit": "./src/free-member-limit.ts",
     "./billing-provider": "./src/billing-provider.ts",
     "./polar-shadow": "./src/polar-shadow.ts",
     "./current-subscription": "./src/current-subscription.ts",

@@ -641,6 +641,59 @@ describe('POST /api/workspaces/[wsId]/accept-invite', () => {
       expect.objectContaining({ p_ws_id: POSTGRES_FIXTURE_WS_ID })
     );
   });
+  it.each(['MEMBER', 'GUEST'])(
+    'asks for a place for the invited type %s',
+    async (type) => {
+      mocks.adminEmailInviteIn.mockResolvedValueOnce({
+        data: [{ email: 'auth@example.com', type, ws_id: NORMALIZED_WS_ID }],
+        error: null,
+      });
+      mocks.enforceSeatLimit.mockResolvedValueOnce({
+        allowed: false,
+        freePlaces: { maxMembers: 50, pending: 0, used: 50 },
+        message: 'This workspace is full.',
+      } as never);
+      const { POST } =
+        await import('@/app/api/workspaces/[wsId]/accept-invite/route');
+      const response = await POST(new NextRequest('http://localhost/test'), {
+        params: Promise.resolve({ wsId: 'ws-1' }),
+      });
+      expect(mocks.enforceSeatLimit).toHaveBeenCalledWith(
+        expect.anything(),
+        NORMALIZED_WS_ID,
+        type
+      );
+      expect(response.status).toBe(403);
+      await expect(response.json()).resolves.toEqual({
+        code: 'FREE_MEMBER_LIMIT_REACHED',
+        error: 'FREE_MEMBER_LIMIT_REACHED',
+        errorCode: 'FREE_MEMBER_LIMIT_REACHED',
+        message: 'This workspace is full.',
+      });
+      expect(mocks.finalizeMembershipRpc).not.toHaveBeenCalled();
+    }
+  );
+  it('says the workspace is full when the last place went to somebody else', async () => {
+    mocks.adminEmailInviteIn.mockResolvedValueOnce({
+      data: [
+        { email: 'auth@example.com', type: 'MEMBER', ws_id: NORMALIZED_WS_ID },
+      ],
+      error: null,
+    });
+    mocks.finalizeMembershipRpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'FREE_MEMBER_LIMIT_REACHED' },
+    });
+    const { POST } =
+      await import('@/app/api/workspaces/[wsId]/accept-invite/route');
+    const response = await POST(new NextRequest('http://localhost/test'), {
+      params: Promise.resolve({ wsId: 'ws-1' }),
+    });
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      errorCode: 'FREE_MEMBER_LIMIT_REACHED',
+    });
+  });
   it('returns a stable error payload when member insertion fails without a message', async () => {
     mocks.adminEmailInviteIn.mockResolvedValueOnce({
       data: [

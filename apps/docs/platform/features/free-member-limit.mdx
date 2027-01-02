@@ -1,0 +1,57 @@
+---
+title: "Member limit of the Free plan"
+description: "A workspace on the Free plan has room for 50 members. What counts, what happens at the limit, and where it is enforced."
+updatedAt: "2027-01-02"
+---
+
+A workspace on the Free plan has room for 50 members. Paid plans are priced per
+person and have no such limit.
+
+The limit is installed switched off. Until `private.free_member_limit.enabled`
+is true, nobody is refused and no screen mentions places.
+
+## What counts
+
+- A full member takes a place. A guest takes none, and a contact without an
+  account is not a member.
+- A guest who becomes a full member needs a free place.
+- The creator always belongs, also after an ownership transfer.
+- A trial, a late payment and a review grant count as a paid plan.
+- Personal workspaces, the internal workspace and the workspaces listed in
+  `private.free_member_limit_exceptions` have no limit.
+
+## At the limit
+
+Nobody is removed. A workspace above the limit, for example after a paid plan
+ends, keeps every member and accepts new ones again once it is below 50 or on a
+paid plan.
+
+Invitations can be sent as far as places are left after the open ones. An open
+invitation reserves nothing: whoever joins first gets the place. Later ones are
+told that the workspace is full, and their invitation stays open.
+
+People who manage members see the places used above the member list.
+
+## Where it is enforced
+
+A trigger on `public.workspace_members` decides, so email invitations, invite
+links, connected apps, project teams and the mobile app all meet the same rule.
+It admits one newcomer per workspace at a time, so two people cannot share the
+last place. `private.needs_free_member_place` is the only place that says who
+counts.
+
+Servers ask `private.get_free_member_places` beforehand, through
+`@tuturuuu/payment-core/free-member-limit`, to answer early with a clear text. If
+that lookup fails, the trigger still decides. Refusals carry the code
+`FREE_MEMBER_LIMIT_REACHED`.
+
+Browser code and public pages read the number from
+`@tuturuuu/utils/free-member-limit`.
+
+## Regression coverage
+
+- `apps/database/supabase/tests/free-workspace-member-limit.sql`: every rule
+  above, and two sessions that race for the 50th place.
+- `packages/payment-core/src/seat-limits.test.ts`: joining and inviting.
+- `apps/web/src/__tests__/workspace-accept-invite-route.test.ts` and
+  `apps/web/src/legacy-api-routes/invite/[code]/route.test.ts`: the answers.

@@ -120,4 +120,47 @@ describe('invite code route', () => {
       message: 'A seat could not be assigned.',
     });
   });
+
+  const freePlanFull = {
+    allowed: false,
+    code: 'FREE_MEMBER_LIMIT_REACHED',
+    freePlaces: { maxMembers: 50, pending: 3, used: 50 },
+    message: 'This workspace is full.',
+  };
+
+  it('says that a Free workspace is full, without its numbers', async () => {
+    mocks.enforceSeatLimit.mockResolvedValue(freePlanFull);
+
+    const shown = await (await GET(request, context)).json();
+    expect(shown).toMatchObject({ freePlanFull: true, seatLimitReached: true });
+    expect(shown).not.toHaveProperty('freePlaces');
+
+    const response = await POST(request, context);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      code: 'FREE_MEMBER_LIMIT_REACHED',
+      error: 'FREE_MEMBER_LIMIT_REACHED',
+      errorCode: 'FREE_MEMBER_LIMIT_REACHED',
+      message: 'This workspace is full.',
+    });
+  });
+
+  it('gives the same answer when somebody else took the last place', async () => {
+    mocks.enforceSeatLimit.mockResolvedValue({ allowed: true });
+    mocks.assignSeatToMember.mockResolvedValue({ required: false });
+    const insert = vi.fn(async () => ({
+      error: { code: 'P0001', message: 'FREE_MEMBER_LIMIT_REACHED' },
+    }));
+    const from = mocks.from.getMockImplementation();
+    mocks.from.mockImplementation((table: string) =>
+      table === 'workspace_members' ? { insert } : from?.(table)
+    );
+
+    const response = await POST(request, context);
+    expect(insert).toHaveBeenCalledOnce();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      errorCode: 'FREE_MEMBER_LIMIT_REACHED',
+    });
+  });
 });
