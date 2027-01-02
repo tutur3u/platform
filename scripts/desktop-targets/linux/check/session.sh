@@ -4,7 +4,7 @@
 # admitted. In every other state the app has to say why, keep nothing of an
 # account and end.
 #   store      GNOME Keyring, unlocked
-#   second     unlocked, but the call that only the second store makes is denied
+#   second     unlocked, but one call the second store needs is denied
 #   none       no password store at all
 #   locked     GNOME Keyring locked, its question left unanswered
 #   dismissed  GNOME Keyring locked, its question dismissed
@@ -62,7 +62,7 @@ case $mode in
     ;;
 esac
 if [[ $mode == second ]]; then
-  # The first store's way in still works; the one call is refused.
+  # The library's way into the keyring still works; the one call is refused.
   printf probe | timeout 10s secret-tool store --label=Test desktop check
   test "$(timeout 10s secret-tool lookup desktop check)" = probe
   if dbus-send --session --print-reply --dest=org.freedesktop.secrets \
