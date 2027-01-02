@@ -62,7 +62,7 @@ describe('desktop beta platform cards', () => {
       facts: '0.27.28 beta · 1 MB · Windows 10 or later, 64-bit Intel or AMD',
       note: { title: 'The installer isn’t signed', sha256 },
     });
-    expect(options.windows.note?.texts.join()).toContain(
+    expect(options.windows.note?.points.join()).toContain(
       'SmartScreen may warn you.'
     );
     expect(options.linux.action).toBeNull();

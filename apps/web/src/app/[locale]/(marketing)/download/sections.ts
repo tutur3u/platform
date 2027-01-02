@@ -20,6 +20,7 @@ import type {
   DownloadAction,
   DownloadNote,
   DownloadOption,
+  NotePart,
 } from './download-option';
 import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
 import { qrCode } from './qr';
@@ -155,7 +156,28 @@ function devices(t: Text, locale: Locale, options: Options) {
   </div></section>`;
 }
 
-/** What to read before installing. Nothing here is folded away. */
+const fold = (title: string, content: string, id = '', about = '') =>
+  content
+    ? `<details class="dl-fold"${id && ` id="${id}"`}><summary><span>${title}${about && `<span class="sr"> · ${about}</span>`}</span></summary><div class="dl-in">${content}</div></details>`
+    : '';
+
+/** Names of buttons and menus stand in bold. */
+const rich = (text: string) =>
+  esc(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+const bullets = (points: readonly string[]) =>
+  `<ul class="dl-points">${points.map((text) => `<li>${rich(text)}</li>`).join('')}</ul>`;
+
+function notePart(t: Text, part: NotePart) {
+  if ('points' in part) return bullets(part.points);
+  const steps = part.steps.map(
+    ({ text, action }) =>
+      `<li>${[text && rich(text), action && anchor(t, action, 'link')].filter(Boolean).join(' ')}</li>`
+  );
+  return `<ol class="dl-steps">${steps.join('')}</ol>`;
+}
+
+/** What to read before installing: a few open points, the rest folded. */
 function before(t: Text, options: Options, primary: DownloadPlatform) {
   const known = [
     options[primary],
@@ -166,12 +188,33 @@ function before(t: Text, options: Options, primary: DownloadPlatform) {
   if (known.length === 0) return '';
   const groups = Array.from(
     new Map(known.map((note) => [note.id, note])).values(),
-    (note) => `<div class="dl-group" id="before-${note.id}" tabindex="-1">
-      <h3>${esc(note.system)} · ${esc(note.title)}</h3>
-      ${note.important.map((text) => `<p><strong>${esc(text)}</strong></p>`).join('')}${paragraphs(note.texts)}
-      ${note.sha256 ? `<p>${t('checksum')}</p><code class="dl-sum">${note.sha256}</code>` : ''}${note.links.length ? links(t, note.links) : ''}
-      ${(note.restore ?? []).map(({ steps, action }) => `<p>${esc(steps)}</p>${links(t, [action])}`).join('')}
-    </div>`
+    ({ id, system, title, points, sha256, links: actions, folds }) => {
+      const entries = [
+        ...(sha256
+          ? [
+              fold(
+                t('checksum'),
+                `<code class="dl-sum">${sha256}</code>`,
+                `before-${id}-checksum`,
+                esc(system)
+              ),
+            ]
+          : []),
+        ...folds.map((entry) =>
+          fold(
+            esc(entry.title),
+            entry.parts.map((part) => notePart(t, part)).join(''),
+            entry.id,
+            esc(system)
+          )
+        ),
+      ];
+      return `<div class="dl-group" id="before-${id}" tabindex="-1">
+      <h3>${esc(system)} · ${esc(title)}</h3>
+      ${points.length ? bullets(points) : ''}${actions.length ? links(t, actions) : ''}
+      ${entries.length ? `<div class="dl-folds">${entries.join('')}</div>` : ''}
+    </div>`;
+    }
   );
   return `<section class="dl-know dl-before" aria-labelledby="before"><div class="wrap">
     <h2 id="before">${t('before_install')}</h2>
@@ -181,11 +224,6 @@ function before(t: Text, options: Options, primary: DownloadPlatform) {
 
 const localized = (locale: Locale, path: string) =>
   `${locale === 'vi' ? '/vi' : ''}${path}`;
-
-const fold = (title: string, content: string, id = '') =>
-  content
-    ? `<details class="dl-fold"${id && ` id="${id}"`}><summary>${title}</summary><div class="dl-in">${content}</div></details>`
-    : '';
 
 /** For people who come from the separate Lumen app, or keep using it. */
 function lumen(t: Text, locale: Locale) {
