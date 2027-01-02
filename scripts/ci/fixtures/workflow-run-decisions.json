@@ -56,6 +56,7 @@
   "desktop-nightly-network.yaml": ["always"],
   "desktop-nightly-planner.yaml": ["always"],
   "desktop-nightly-release.yaml": ["always"],
+  "desktop-nightly-share.yaml": ["always"],
   "desktop-nightly-update.yaml": ["always"],
   "desktop-nightly-without-copy.yaml": ["always"],
   "desktop-preview-release.yaml": ["always"],
