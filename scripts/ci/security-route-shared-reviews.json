@@ -671,7 +671,6 @@
       "bf574092901e856ba51bbafc357fb9cdc7dd012e5d53ba36173ca2075c6e9e20  apps/admin/src/runtime/mounted-bearer.ts",
       "d06d78682cb169b1d77c71b2d471667da49fb5414ecbea0373106afabf63f1ff  apps/database/supabase/migrations/20260217110000_add_user_suspensions.sql",
       "a6fcf6245cf4b42df44e20646aeec02dec9ec374208cbcd5590363b20c645e7c  apps/database/supabase/migrations/20260505193000_add_qr_login_challenges.sql",
-      "f239a0a9af15b57e4e5db62eaf763287de2d231ef3f6f9ab251e5ea7fcff213d  apps/database/supabase/migrations/20260923130000_required_account_mfa.sql",
       "7fb9504f6eab9d745f72b58fb119f96cca7be23036afdd61078a3a312b51cfec  apps/database/supabase/migrations/20261129094200_external_app_session_state.sql",
       "9a30b3bdb034252bfc22bc4c28b0bbdc0e59b22a1c9d97931739542fd3895192  apps/database/supabase/migrations/20261229100043_desktop_canary_access.sql",
       "a2e36a4ffd45e07ade70b736bce400e11768250e959590d53ed30b31663e8b8d  apps/web/src/lib/auth/device-mfa/registry.ts",
@@ -685,7 +684,6 @@
       "88fc6648036520dc66003be9862929ec4c88fc4ac01d81db3748811bbab607f7  packages/auth/src/proxy/response-cookies.ts",
       "3dd590efd6545546ac23873198c086935a1aa3c4eff0f3bea9bbf4a6fb324ca4  packages/auth/src/proxy/signed-refresh.ts",
       "2e6e3fbe038c8110cc22cda51b4d31579079f1bc42d6389c0770ed01f3e680e4  packages/auth/src/proxy/supabase-app-claims.ts",
-      "115083ab61748dd2ceafb459f555f04d8c3c6b7c44ed617dfbfda16872f0b37a  packages/supabase/src/next/ended-sessions.ts",
       "3464d078b72bb9ca1f1813075f85a65454b68ee1f33379d919b851e3d610dc34  packages/supabase/src/next/moved-account.ts",
       "19a391e4b24ea66b43ff87a54ff45d67e5ae75d9e2769243929c202894a1f3e1  packages/supabase/src/next/proxy.ts",
       "8b9743370d64337832e87f836444334c12f658a75905849262e0d8673e730142  packages/supabase/src/next/secret-env.ts",
@@ -709,7 +707,7 @@
       "f66a14a8b30c5d3ecb75a80544c19050bec9af39e1a8ae25c74258e6959ac63b  apps/admin/src/lib/canary-access.ts",
       "ddfc51abaa1031df504c2a044fc89fc3bb57b6c211b49fccf3e0645c31a19415  apps/database/supabase/migrations/20261229100046_desktop_canary_admin.sql",
       "505ba2929f7f4f82027020f78788455b9352f69b0b2ebb291e4d7f5fe494056e  apps/gateway/src/forwarding-headers.ts",
-      "20bfdf4573e2155839b59df2f94cad89d8f4d6a2cd1397f2df0694fe571d46c7  apps/gateway/src/worker.ts",
+      "d62210eb05609211f9b98e5764705d314d900f6844c1c6f3b93a435f354a507e  apps/gateway/src/worker.ts",
       "61e7604e4fa687472568d3bcac8c3639839de23573b609f69592cf6ef318954b  apps/web/src/lib/desktop/provider-session.ts"
     ]
   }
