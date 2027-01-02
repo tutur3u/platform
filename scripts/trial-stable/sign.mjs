@@ -42,7 +42,10 @@ async function part(name, action) {
     process.exit(1);
   }
 }
-/** The pages from the internet in the window, and if one has a field. */
+/**
+ * The pages from the internet in the window, and if one has a field. What such a
+ * page holds itself, as the website's check for people, is a part of it.
+ */
 function pages() {
   const { stdout } = spawnSync(dump, [String(started.pid)], {
     encoding: 'utf8',
@@ -50,11 +53,14 @@ function pages() {
   });
   writeFileSync(join(PATHS.shown, 'last-page.txt'), stdout ?? '');
   const lines = (stdout ?? '').split('\n');
+  let within = Number.POSITIVE_INFINITY;
   const from = lines.flatMap((line, at) => {
-    const address = /^ *AXWebArea.* URL=(https:\S+)/u.exec(line)?.[1];
-    if (!address) return [];
-    const { host, pathname } = new URL(address);
     const depth = line.search(/\S/u);
+    if (depth >= 0 && depth <= within) within = Number.POSITIVE_INFINITY;
+    const address = /^ *AXWebArea.* URL=(https:\S+)/u.exec(line)?.[1];
+    if (!address || depth > within) return [];
+    within = depth;
+    const { host, pathname } = new URL(address);
     const after = lines.slice(at + 1);
     const end = after.findIndex((next) => next && next.search(/\S/u) <= depth);
     const inside = after.slice(0, end < 0 ? undefined : end);
