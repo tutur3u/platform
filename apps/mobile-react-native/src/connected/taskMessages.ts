@@ -33,6 +33,7 @@ const reasons: Record<
   full: 'taskFull',
   refused: 'taskRefused',
   noList: 'taskNoOpenList',
+  noDoneList: 'taskNoDoneList',
   // Nobody sees it: the screen that asked is closed.
   stopped: 'connectedUnavailable',
 };

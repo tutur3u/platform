@@ -140,17 +140,21 @@ describe('done and not done', () => {
     );
   });
 
-  test('a task in review counts as done, as in My Tasks', async () => {
+  test('a task in review is open, and a tick moves it to done', async () => {
     const server = new TasksServer();
-    server.add('t-1');
+    server.add('t-1', { list_id: 'l-review' });
     await open(server);
-    // Somebody moves it while the list is on the screen.
-    server.tasks.get('t-1')!.list_id = 'l-review';
+    expect(checked()).toBe(false);
     await check();
-    await waitFor(() => expect(screen.queryByText('Task t-1')).toBeNull());
-    expect(server.writes).toEqual([]);
+    await waitFor(() =>
+      expect(server.tasks.get('t-1')?.list_id).toBe('l-done')
+    );
     await press('task-section-completed');
-    expect(checked()).toBe(true);
+    await waitFor(() => expect(checked()).toBe(true));
+    await check();
+    await waitFor(() =>
+      expect(server.tasks.get('t-1')?.list_id).toBe('l-review')
+    );
   });
 
   test.each([
@@ -170,29 +174,47 @@ describe('done and not done', () => {
     expect(screen.getByLabelText(not)).toBeOnTheScreen();
   });
 
-  test('uses the closed list where the board has no done list', async () => {
+  test('a task in review is never late', async () => {
+    const server = new TasksServer();
+    server.add('t-1', {
+      list_id: 'l-review',
+      end_date: '2026-03-01T00:00:00Z',
+    });
+    await open(server);
+    expect(await screen.findByText('Task t-1')).toBeOnTheScreen();
+    expect(screen.queryByTestId('task-section-overdue')).toBeNull();
+    expect(screen.queryByText(/Mar/)).toBeNull();
+  });
+
+  test.each([
+    ['a closed list', { ws: 'team', list_id: 'l-team' }],
+    ['no such list', { list_id: 'l-single' }],
+  ])('a board with %s moves nothing and says so', async (_, place) => {
+    const server = new TasksServer();
+    server.add('t-1', place);
+    await open(server);
+    await check();
+    expect(
+      await screen.findByText('This board has no list for finished tasks.')
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Cancel'));
+    expect(screen.queryByTestId('task-done-for-me-confirm')).toBeNull();
+    expect(server.writes).toEqual([]);
+    expect(checked()).toBe(false);
+  });
+
+  test('the person can mark it for themselves, and take it back', async () => {
     const server = new TasksServer();
     server.add('t-1', { ws: 'team', list_id: 'l-team' });
     await open(server);
     await check();
-    await waitFor(() =>
-      expect(server.tasks.get('t-1')?.list_id).toBe('l-shelf')
-    );
-    expect(server.overrides.size).toBe(0);
-    await waitFor(() => expect(screen.queryByText('Task t-1')).toBeNull());
-  });
-
-  test('is personal on a board without a done list', async () => {
-    const server = new TasksServer();
-    server.add('t-1', { list_id: 'l-single' });
-    await open(server);
-    await check();
+    await fireEvent.press(await screen.findByText('Mark as done only for me'));
     await waitFor(() => expect(server.overrides.has('t-1')).toBe(true));
     await press('task-section-completed');
-    await screen.findByText('Task t-1');
+    expect(await screen.findByText('Done for you')).toBeOnTheScreen();
     await check();
     await waitFor(() => expect(server.overrides.has('t-1')).toBe(false));
-    expect(server.tasks.get('t-1')?.list_id).toBe('l-single');
+    expect(server.tasks.get('t-1')?.list_id).toBe('l-team');
   });
 
   test('a refusal is said and changes nothing', async () => {

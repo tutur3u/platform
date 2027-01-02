@@ -112,6 +112,7 @@ export function MyTaskCard({
                 calm
               />
             ) : null}
+            {task.mark ? <Badge label={task.mark} tone="neutral" calm /> : null}
             {progress ? <Badge label={progress} tone="neutral" calm /> : null}
             {task.priority !== null ? (
               <Badge

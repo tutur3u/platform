@@ -11,6 +11,7 @@ on:
     paths:
       - "apps/mobile-react-native/**"
       - "packages/ui/src/sorbet-tokens.json"
+      - "packages/utils/src/task-finished-lists.ts"
       - "packages/habits-core/**"
       - "bun.lock"
       - "package.json"
@@ -28,6 +29,7 @@ on:
     paths:
       - "apps/mobile-react-native/**"
       - "packages/ui/src/sorbet-tokens.json"
+      - "packages/utils/src/task-finished-lists.ts"
       - "packages/habits-core/**"
       - "bun.lock"
       - "package.json"
