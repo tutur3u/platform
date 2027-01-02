@@ -559,5 +559,7 @@ test('what a folded sidebar hides stays hidden', () => {
   // It has to count for more than the rule that shows every button there.
   const shows = first(':root[data-folded=yes] .side button {');
   const hides = first(':root[data-folded=yes] .side button.side-apps {');
-  assert.ok(weight(hides.split('{')[0] ?? '') > weight(shows.split('{')[0] ?? ''));
+  assert.ok(
+    weight(hides.split('{')[0] ?? '') > weight(shows.split('{')[0] ?? '')
+  );
 });

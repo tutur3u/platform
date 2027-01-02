@@ -1,18 +1,35 @@
-// Usage: electron test/update-window.mjs, after `bun run build`, on a computer
-// with a screen. It opens the sidebar's own page with its real script, open and
-// folded, and looks whether the update button is on the screen.
+// Usage: node test/update-window.mjs, after `bun run build`, on a computer with
+// a screen. It opens the sidebar's own page with its real script, open and
+// folded, in a window that is never shown, and looks whether the update button
+// is there. Node runs Electron, and removes its folder once it has ended.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BaseWindow } from 'electron';
+import { fileURLToPath } from 'node:url';
 
-const root = mkdtempSync(join(tmpdir(), 'update-window-'));
+if (!process.versions.electron) {
+  const folder = mkdtempSync(join(tmpdir(), 'update-window-'));
+  const { default: electron } = await import('electron');
+  const { status } = spawnSync(electron, [fileURLToPath(import.meta.url)], {
+    stdio: 'inherit',
+    env: { ...process.env, UPDATE_WINDOW_FOLDER: folder },
+  });
+  rmSync(folder, { recursive: true });
+  process.exit(status ?? 1);
+}
+const { app, BaseWindow } = await import('electron');
+
+const root = process.env.UPDATE_WINDOW_FOLDER;
+assert.ok(root, 'start it with node');
 app.setPath('userData', root);
 app.commandLine.appendSwitch('user-data-dir', root);
 app.commandLine.appendSwitch('use-mock-keychain');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// No icon in the Dock, and the focus stays where it is.
+app.setActivationPolicy('accessory');
 
 const say = (text) => process.stdout.write(`${text}\n`);
 const stop = setTimeout(() => {
@@ -31,8 +48,16 @@ const STATES = [
   ['no updater, or updates switched off', null, false],
   ['no update', news({ available: null }), false],
   ['checking', news({ is: 'checking' }), false],
-  ['no connection', news({ is: 'failed', failed: 'check', why: 'offline' }), false],
-  ['downloading', news({ is: 'loading', progress: { done: 4, total: 10 } }), true],
+  [
+    'no connection',
+    news({ is: 'failed', failed: 'check', why: 'offline' }),
+    false,
+  ],
+  [
+    'downloading',
+    news({ is: 'loading', progress: { done: 4, total: 10 } }),
+    true,
+  ],
   ['ready', news({ is: 'ready' }), true],
   ['download failed', news({ is: 'failed', failed: 'download' }), true],
 ];
@@ -64,7 +89,6 @@ async function run() {
     bar.view.setBounds({ x: 0, y: 0, width, height: 640 });
   wide(256);
   await done;
-  window.showInactive();
   const seen = () =>
     page.executeJavaScript(
       `document.querySelector('.foot .up').checkVisibility()`
@@ -73,7 +97,9 @@ async function run() {
   const look = async (name, expected) => {
     await sleep(100);
     const is = await seen();
-    say(`${is === expected ? 'ok   ' : 'WRONG'} ${name}: ${is ? 'there' : 'gone'}`);
+    say(
+      `${is === expected ? 'ok   ' : 'WRONG'} ${name}: ${is ? 'there' : 'gone'}`
+    );
     if (is !== expected) wrong.push(name);
   };
   await look('before the first state', false);
@@ -102,6 +128,5 @@ app.whenReady().then(async () => {
     app.exit(1);
   } finally {
     clearTimeout(stop);
-    rmSync(root, { recursive: true, force: true });
   }
 });
