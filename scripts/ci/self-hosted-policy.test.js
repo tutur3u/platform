@@ -86,13 +86,16 @@ test('production migrations and version listing require hosted Ubuntu', async ()
   const workflow = structuredClone(workflows[file]);
   assert.equal(
     workflow.jobs.deploy.if,
-    "github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true && inputs.expected_sha == github.sha && inputs.expected_pending_versions != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'"
+    "github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.list_only != true && inputs.unrecorded_version == '' && inputs.sync_ai_provider_login_passwords != true && inputs.expected_sha == github.sha && inputs.expected_pending_versions != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'"
   );
   assert.equal(
     workflow.jobs['list-versions'].if,
     "${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only == true }}"
   );
-  for (const id of ['deploy', 'list-versions']) {
+  const expected = workflow.jobs['expected-state'];
+  assert.equal(expected['runs-on'], 'ubuntu-latest');
+  expected['runs-on'] = ['self-hosted', 'tuturuuu-protected'];
+  for (const id of ['deploy', 'list-versions', 'record-unrecorded']) {
     const job = workflow.jobs[id];
     assert.equal(job['runs-on'], 'ubuntu-latest');
     assert.equal(job.environment, 'supabase-production-migrations');
@@ -101,6 +104,8 @@ test('production migrations and version listing require hosted Ubuntu', async ()
   assert.deepEqual(await lintSelfHostedWorkflows({ [file]: workflow }), [
     `${file}:deploy: runs-on must select a GitHub-hosted runner`,
     `${file}:list-versions: runs-on must select a GitHub-hosted runner`,
+    `${file}:expected-state: runs-on must select a GitHub-hosted runner`,
+    `${file}:record-unrecorded: runs-on must select a GitHub-hosted runner`,
   ]);
 });
 

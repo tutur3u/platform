@@ -42,6 +42,18 @@ on:
         description: "Read-only list of applied production migration versions. Never applies migrations."
         type: boolean
         default: false
+      unrecorded_version:
+        description: "Version of a migration that production may hold without its record. Compares it with a fresh database. Never applies migrations."
+        type: string
+        default: ""
+      stopped_run_id:
+        description: "With unrecorded_version: the production run that stopped at it. Leave empty to only compare the newest recorded migration."
+        type: string
+        default: ""
+      record_proof:
+        description: "With both inputs above: the approved proof of an earlier comparison. Records this one migration when the same proof comes out again."
+        type: string
+        default: ""
       sync_ai_provider_login_passwords:
         description: "Sync SCRAM-SHA-256 verifiers for the three AI provider credential login roles from protected environment secrets after Git verification and any pending migration"
         type: boolean
@@ -55,7 +67,7 @@ permissions:
 jobs:
   evaluate-prerequisites:
     name: Evaluate production prerequisites
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only != true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Cloudflare Web Production Marker' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch'))) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.list_only != true && inputs.unrecorded_version == '') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Cloudflare Web Production Marker' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch'))) }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
@@ -501,7 +513,7 @@ jobs:
     # Automatic completions only evaluate readiness. Do not replay a write.
     environment: supabase-production-migrations
     needs: [evaluate-prerequisites]
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true && inputs.expected_sha == github.sha && inputs.expected_pending_versions != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.list_only != true && inputs.unrecorded_version == '' && inputs.sync_ai_provider_login_passwords != true && inputs.expected_sha == github.sha && inputs.expected_pending_versions != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'
     permissions:
       contents: read
       deployments: write
@@ -843,3 +855,205 @@ jobs:
           printf '%s\n' "$listing" | "$GITHUB_WORKSPACE/scripts/ci/summarize-production-migration-list.sh" supabase/migrations
           # A run that stopped halfway can only go on when this record is readable.
           printf '%s\n' "$listing" | node "$GITHUB_WORKSPACE/scripts/ci/check-pending-migrations.mjs" record
+
+  expected-state:
+    name: Build the expected state of a migration
+    # Runs migration SQL on a fresh database in the runner. It has no secrets,
+    # no production environment and no identity token.
+    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version != '' && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true }}
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha256: ${{ steps.expected.outputs.sha256 }}
+    env:
+      SUPABASE_INTERNAL_IMAGE_REGISTRY: public.ecr.aws
+      UNRECORDED_VERSION: ${{ inputs.unrecorded_version }}
+    steps:
+      - name: Check out main migration catalog
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require exactly one version
+        run: '[[ "$UNRECORDED_VERSION" =~ ^[0-9]{14}$ ]]'
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Setup Supabase CLI
+        uses: ./.github/actions/setup-supabase-cli-with-retry
+
+      - name: Tie the proof to the run that stopped
+        if: inputs.stopped_run_id != '' || inputs.record_proof != ''
+        working-directory: apps/database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STOPPED_RUN_ID: ${{ inputs.stopped_run_id }}
+        run: node "$GITHUB_WORKSPACE/scripts/ci/prove-applied-migration.mjs" stopped "$UNRECORDED_VERSION" "$STOPPED_RUN_ID"
+
+      - name: Load the database image pinned by digest
+        uses: ./.github/actions/cache-supabase-images
+        with:
+          save: "false"
+          pull-budget-seconds: "600"
+          seed-image-catalog: cli-3.3.0
+          pin-cache-key: "true"
+
+      - name: Build the expected state in a fresh database
+        id: expected
+        working-directory: apps/database
+        run: |
+          set -euo pipefail
+          migration=$(git ls-files -- "supabase/migrations/${UNRECORDED_VERSION}_*.sql")
+          test -f "$migration"
+          # The fresh database starts with every earlier migration only.
+          git ls-files -- supabase/migrations | while read -r file; do
+            if [[ "${file##*/}" > "$UNRECORDED_VERSION" ]]; then rm -- "$file"; fi
+          done
+          rm -f supabase/seed.sql
+          supabase start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > "$RUNNER_TEMP/start.log" 2>&1 || { tail -40 "$RUNNER_TEMP/start.log"; exit 1; }
+          git checkout -- "$migration"
+          node "$GITHUB_WORKSPACE/scripts/ci/prove-applied-migration.mjs" expect "$UNRECORDED_VERSION" "$RUNNER_TEMP/expected.json"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/expected.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand over the expected state
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: expected-state
+          path: ${{ runner.temp }}/expected.json
+          if-no-files-found: error
+          retention-days: 7
+
+  record-unrecorded:
+    name: Prove and record an applied migration
+    # A migration that commits by itself can be in production without its record.
+    # This job never runs migration SQL there and never moves the marker. It
+    # writes the one missing record, and only for a proof that was approved.
+    if: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.expected_sha == github.sha && inputs.unrecorded_version != '' && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true }}
+    needs: [expected-state]
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    environment: supabase-production-migrations
+    permissions:
+      contents: read
+      # Reports the record to the deployment coordinator with GitHub OIDC.
+      id-token: write
+    steps:
+      - name: Check out main migration catalog
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Setup Supabase CLI
+        uses: ./.github/actions/setup-supabase-cli-with-retry
+
+      - name: Take over the expected state
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: expected-state
+          path: ${{ runner.temp }}
+
+      - name: Compare production with the expected state
+        if: inputs.record_proof == ''
+        env:
+          PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          EXPECTED_STATE_SHA256: ${{ needs.expected-state.outputs.sha256 }}
+          STOPPED_RUN_ID: ${{ inputs.stopped_run_id }}
+        run: |
+          set -euo pipefail
+          # Fail closed unless this is the production project the apply job allows.
+          if [ "$PRODUCTION_PROJECT_ID" != "nzamlzqfdwaaxdefwraj" ]; then
+            echo "::error::PRODUCTION_PROJECT_ID does not match the production project ref."
+            exit 1
+          fi
+          cd apps/database
+          supabase link --project-ref "$PRODUCTION_PROJECT_ID"
+          node "$GITHUB_WORKSPACE/scripts/ci/prove-applied-migration.mjs" compare "$RUNNER_TEMP/expected.json"
+
+      - name: Require coordinated main source
+        if: inputs.record_proof != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+        run: |
+          set -euo pipefail
+          test "$MODE" = enforce
+          test "$ORIGIN" = https://deploy.tuturuuu.com
+          TARGET_SHA="$GITHUB_SHA" bash scripts/ci/production-migration-target-current.sh
+
+      - name: Register with the deployment coordinator
+        id: coordinator
+        if: inputs.record_proof != ''
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: database
+          environment: production
+
+      - name: Check the deployment coordinator lease
+        if: inputs.record_proof != '' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: database
+          environment: production
+
+      - name: Record the approved migration
+        if: inputs.record_proof != '' && steps.coordinator.outputs.publish == 'true'
+        env:
+          PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          EXPECTED_STATE_SHA256: ${{ needs.expected-state.outputs.sha256 }}
+          STOPPED_RUN_ID: ${{ inputs.stopped_run_id }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PRODUCTION_DB_PASSWORD }}
+          RECORD_PROOF: ${{ inputs.record_proof }}
+        run: |
+          set -euo pipefail
+          # Fail closed unless this is the production project the apply job allows.
+          if [ "$PRODUCTION_PROJECT_ID" != "nzamlzqfdwaaxdefwraj" ]; then
+            echo "::error::PRODUCTION_PROJECT_ID does not match the production project ref."
+            exit 1
+          fi
+          cd apps/database
+          supabase link --project-ref "$PRODUCTION_PROJECT_ID"
+          # Compares again, renews the lease, writes one record and reads it back.
+          node "$GITHUB_WORKSPACE/scripts/ci/prove-applied-migration.mjs" record "$RUNNER_TEMP/expected.json"
+
+      - name: Explain a coordinator skip
+        if: always() && inputs.record_proof != '' && steps.coordinator.outputs.publish == 'false'
+        run: |
+          echo "::error::The deployment coordinator refused this production record; nothing was written."
+          exit 1
+
+      - name: Finish production coordination
+        if: always() && steps.coordinator.outcome == 'success'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: database
+          environment: production
+          job-status: ${{ job.status }}
