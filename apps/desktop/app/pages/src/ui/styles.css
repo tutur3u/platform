@@ -120,6 +120,8 @@ body,
 }
 [data-app-title] {
   background: var(--background);
+  /* One pixel of the screen at every zoom, like the sidebar's line. */
+  border-bottom-width: var(--top-line, 1px);
   user-select: none;
   app-region: drag;
 }
@@ -623,10 +625,4 @@ input[type="search"]::-webkit-search-cancel-button {
 
 :root[data-cursor] :is(button, a[href], summary, select, [role='button'], [role='tab'], [role='menuitem'], [role='switch'], [role='checkbox'], .cursor-pointer):not(.cursor-text, input, textarea, :disabled, [aria-disabled='true'], [data-disabled], [contenteditable='true'], [draggable='true'], [role='separator'], [role='slider']) {
   cursor: var(--control-cursor, pointer);
-}
-
-/* The title row's line is one pixel of the screen at every zoom, like the
-   sidebar's. */
-[data-app-title] {
-  border-bottom-width: var(--top-line, 1px);
 }
