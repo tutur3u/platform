@@ -467,6 +467,7 @@ describe('daily reports', () => {
       'Reading · Wednesday, December 17',
       'Read a story about a farm.',
       'Asked good questions.',
+      '9/10',
     ]) {
       expect(screen.getByText(text)).toBeOnTheScreen();
     }

@@ -1,6 +1,7 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database, Json } from '@tuturuuu/types';
 import { z } from 'zod';
+import type { PendingPost } from '../../../lib/approve-pending-post';
 import { MAX_APPROVAL_REJECTION_REASON_LENGTH } from '../../../features/reports/report-limits';
 
 export { cancelQueuedPostEmails } from '../../../lib/post-approval-reset';
@@ -23,6 +24,14 @@ export type PostApprovalCheckWithGroup = {
   user_id: string;
 };
 
+/** A pending result with what approving its post needs. */
+export type PendingPostCheck = Omit<
+  PostApprovalCheckWithGroup,
+  'user_group_posts'
+> & {
+  user_group_posts: PendingPost & { group_id: string | null };
+};
+
 /** A post check with everything its approver decides on. */
 export type ReviewedPostCheck = Omit<
   PostApprovalCheckWithGroup,
@@ -32,10 +41,12 @@ export type ReviewedPostCheck = Omit<
   is_completed: boolean | null;
   notes: string | null;
   review_revision: number;
-  user_group_posts: {
+  user_group_posts: PendingPost & {
     content: string | null;
     group_id: string | null;
     homework_content: Json;
+    formatted_content?: Json | null;
+    homework_details_content?: Json | null;
     notes: string | null;
     title: string | null;
   };
@@ -59,6 +70,8 @@ export type PostApprovalRow = {
     created_at: string | null;
     group_id: string | null;
     homework_content: Json;
+    formatted_content?: Json | null;
+    homework_details_content?: Json | null;
     id: string;
     modifier: {
       display_name: string | null;

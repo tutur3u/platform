@@ -15,6 +15,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import type { HomeworkDetails } from '@tuturuuu/users-core/lib/post-format';
+import { itemsToTick } from './homework-results';
 
 export function CheckAll({
   wsId,
@@ -23,6 +25,8 @@ export function CheckAll({
   users,
   completed,
   homework,
+  handIn,
+  handedIn = {},
   results,
   canApprovePosts = false,
   canUpdateUserGroupsPosts = false,
@@ -33,6 +37,9 @@ export function CheckAll({
   users: WorkspaceUser[];
   completed: boolean;
   homework: UserGroupPostHomeworkItem[];
+  handIn?: HomeworkDetails['hand_in'];
+  /** When each student's work was handed in. */
+  handedIn?: Record<string, string>;
   results: Record<string, UserGroupPostHomeworkResults>;
   canApprovePosts?: boolean;
   canUpdateUserGroupsPosts?: boolean;
@@ -47,22 +54,30 @@ export function CheckAll({
             wsId,
             groupId,
             postId,
-            users.map((user) => ({
-              is_completed: true,
-              // Marks already given stay with their items.
-              ...(homework.length > 0 && {
-                homework_results: Object.fromEntries(
-                  homework.map((item) => [
-                    item.id,
-                    {
-                      completed: true,
-                      score: results[user.id]?.[item.id]?.score ?? null,
-                    },
-                  ])
-                ),
-              }),
-              user_id: user.id,
-            }))
+            users.map((user) => {
+              const listed = itemsToTick(
+                homework,
+                results[user.id],
+                handIn,
+                Boolean(handedIn[user.id])
+              );
+              return {
+                is_completed: listed.length === homework.length,
+                // Marks already given stay with their items.
+                ...(homework.length > 0 && {
+                  homework_results: Object.fromEntries(
+                    listed.map((item) => [
+                      item.id,
+                      {
+                        completed: true,
+                        score: results[user.id]?.[item.id]?.score ?? null,
+                      },
+                    ])
+                  ),
+                }),
+                user_id: user.id,
+              };
+            })
           )
         : clearUserGroupPostChecks(
             wsId,

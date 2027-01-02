@@ -66,6 +66,7 @@ const report = {
   amount: null,
   currency: null,
 };
+const homework = { ...report, kind: 'homework', title: 'Unit 4' };
 const message = {
   ...common,
   kind: 'announcement',
@@ -126,11 +127,13 @@ describe('EASY parent notices', () => {
 
   it('lists notices of the verified parent only', async () => {
     mocks.rpc.mockResolvedValue({
-      data: { notices: [report, message] },
+      data: { notices: [report, homework, message] },
       error: null,
     });
     const response = await list(request());
-    expect(await response.json()).toEqual({ notices: [report, message] });
+    expect(await response.json()).toEqual({
+      notices: [report, homework, message],
+    });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(mocks.rpc).toHaveBeenCalledWith('read_partner_parent_notices', {
       p_partner: 'easy',

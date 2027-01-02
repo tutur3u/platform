@@ -413,9 +413,10 @@ describe('EASY parent reads', () => {
       p_parent_id: parent,
       p_child_id: child.id,
     };
-    expect(mocks.rpc.mock.calls.slice(-2)).toEqual([
+    expect(mocks.rpc.mock.calls.slice(-3)).toEqual([
       ['read_partner_parent_reports', owner],
       ['read_partner_parent_daily', owner],
+      ['read_partner_parent_hand_ins', owner],
     ]);
 
     // Daily reports that cannot be read leave the monthly ones.

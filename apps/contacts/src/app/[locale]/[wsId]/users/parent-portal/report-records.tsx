@@ -38,16 +38,7 @@ export function ReportRecords({
       {state.status === 'ready' && (
         <Heading item={item} preview={state.preview} />
       )}
-      {item.result && (
-        <PreviewSection title={t('records.overview')}>
-          <p className="wrap-anywhere whitespace-pre-wrap">{item.result}</p>
-        </PreviewSection>
-      )}
-      {item.feedback && (
-        <PreviewSection title={t('records.teacher_comment')}>
-          <p className="wrap-anywhere whitespace-pre-wrap">{item.feedback}</p>
-        </PreviewSection>
-      )}
+      <ReportText item={item} />
       {state.status === 'loading' ? (
         <LoadingRows srLabel={t('records.loading')} />
       ) : state.status === 'error' ? (
@@ -58,6 +49,25 @@ export function ReportRecords({
         <p className="text-muted-foreground">{t('records.none')}</p>
       )}
     </div>
+  );
+}
+
+/** What the teacher wrote in the report itself. */
+export function ReportText({ item }: { item: ParentPortalPreviewItem }) {
+  const t = useTranslations('parent-portal');
+  return (
+    <>
+      {item.result && (
+        <PreviewSection title={t('records.overview')}>
+          <p className="wrap-anywhere whitespace-pre-wrap">{item.result}</p>
+        </PreviewSection>
+      )}
+      {item.feedback && (
+        <PreviewSection title={t('records.teacher_comment')}>
+          <p className="wrap-anywhere whitespace-pre-wrap">{item.feedback}</p>
+        </PreviewSection>
+      )}
+    </>
   );
 }
 

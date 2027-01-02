@@ -52,10 +52,24 @@ export interface UserGroupPostRecipientSummary {
   sent: number;
 }
 
+/**
+ * Formatted text beside the plain text it says the same as. Documents are
+ * those of `@tuturuuu/users-core/lib/message-content`; the server checks them.
+ */
+export interface UserGroupPostHomeworkDetails {
+  note: { text: string; content: unknown } | null;
+  /** By homework item ID. */
+  items: Record<string, unknown>;
+  /** What families hand in, by homework item ID. */
+  hand_in?: Record<string, unknown>;
+  deadline?: string;
+}
+
 export interface UserGroupPostRecord {
   content: string | null;
   created_at: string;
   creator_id: string | null;
+  formatted_content?: unknown;
   group_id: string;
   homework_content?: UserGroupPostHomeworkItem[];
   id: string;
@@ -110,7 +124,10 @@ export function listUserGroupPosts(
 export function createUserGroupPost(
   workspaceId: string,
   groupId: string,
-  payload: Pick<UserGroupPostRecord, 'content' | 'notes' | 'title'>,
+  payload: Pick<
+    UserGroupPostRecord,
+    'content' | 'formatted_content' | 'notes' | 'title'
+  >,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ message: string }>(
@@ -131,9 +148,9 @@ export function updateUserGroupPost(
   payload: Partial<
     Pick<
       UserGroupPostRecord,
-      'content' | 'homework_content' | 'notes' | 'title'
+      'content' | 'formatted_content' | 'homework_content' | 'notes' | 'title'
     >
-  >,
+  > & { homework_details?: UserGroupPostHomeworkDetails },
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ message: string }>(
@@ -210,6 +227,77 @@ export function clearUserGroupPostChecks(
       method: 'DELETE',
     }
   );
+}
+
+export type HomeworkFileKind = 'image' | 'video' | 'audio' | 'pdf';
+/** By question. A question that did not pass can be handed in again. */
+export type HomeworkReview = Record<
+  string,
+  { passed: boolean; score: number | null; comment: string | null }
+>;
+export interface HandedInAttempt {
+  submittedAt: string;
+  /** By question. Links to files work for an hour. */
+  answers: Record<
+    string,
+    {
+      text: string;
+      files: {
+        id: string;
+        kind: HomeworkFileKind;
+        seconds: number | null;
+        /** Null when the file cannot be reached now. */
+        url: string | null;
+      }[];
+    }
+  >;
+  /** Both null until it is returned. */
+  review: HomeworkReview | null;
+  returnedAt: string | null;
+}
+
+function handedInHomeworkPath(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string
+) {
+  return `${userGroupPostsPath(workspaceId, groupId)}/${encodePathSegment(postId)}/homework/${encodePathSegment(userId)}`;
+}
+
+/** What one student handed in for a post, newest attempt first. */
+export function getHandedInHomework(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{ attempts: HandedInAttempt[] }>(
+    handedInHomeworkPath(workspaceId, groupId, postId, userId),
+    { cache: 'no-store' }
+  );
+}
+
+/** Marks the newest attempt and returns it to the parents at once. */
+export function returnHomework(
+  workspaceId: string,
+  groupId: string,
+  postId: string,
+  userId: string,
+  payload: { submittedAt: string; review: HomeworkReview },
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<{
+    returnedAt: string;
+    /** How many parents can see it now. */
+    told: number;
+  }>(handedInHomeworkPath(workspaceId, groupId, postId, userId), {
+    body: JSON.stringify(payload),
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
 }
 
 export function listUserGroupPostCheckLogs(

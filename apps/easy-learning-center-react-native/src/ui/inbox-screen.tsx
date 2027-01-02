@@ -1,9 +1,8 @@
-import { useState } from 'react';
 import { FlatList, Linking, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
-import type { ItemNotice, Notice } from '../data/notices';
+import type { AnnouncementNotice, ItemNotice, Notice } from '../data/notices';
 import { useStrings } from '../l10n/context';
-import type { StringKey } from '../l10n/strings';
+import type { StringKey, Translate } from '../l10n/strings';
 import { type Notices, type NoticesState, unreadCount } from '../state/notices';
 import { formatMoment, formatMoney } from './format';
 import type { IconName } from './icon';
@@ -19,6 +18,7 @@ import { useBrandTheme } from './theme';
 const icons: Record<Notice['kind'], IconName> = {
   report: 'assignment',
   daily: 'today',
+  homework: 'edit-note',
   grade: 'star-outline',
   invoice: 'receipt-long',
   announcement: 'campaign',
@@ -40,6 +40,12 @@ const titles: Record<
     'noticeDailies',
     'noticeDailyUpdated',
     'noticeDailiesUpdated',
+  ],
+  homework: [
+    'noticeHomework',
+    'noticeHomework',
+    'noticeHomeworkUpdated',
+    'noticeHomeworkUpdated',
   ],
   grade: [
     'noticeGrade',
@@ -120,8 +126,12 @@ export function InboxScreen(props: {
         <NoticeRow
           notice={item}
           onPress={() => {
+            if (item.kind === 'announcement') {
+              void notices.openMessage(item);
+              return;
+            }
             void notices.markRead([item.id]);
-            if (item.kind !== 'announcement') props.onOpen(item);
+            props.onOpen(item);
           }}
         />
       )}
@@ -157,10 +167,22 @@ function AlertsOffer(props: { notices: Notices; state: NoticesState }) {
   );
 }
 
+/** The server writes a file's place in the text in Vietnamese. */
+const preview = ({ body, rich }: AnnouncementNotice, t: Translate) =>
+  rich
+    ? body
+        .replace(/^\[Hình ảnh\]$/gmu, `[${t('image')}]`)
+        .replace(/^\[Video\]$/gmu, `[${t('video')}]`)
+    : body;
+
 function useNoticeText(notice: Notice) {
   const { t, language } = useStrings();
   if (notice.kind === 'announcement') {
-    return { title: notice.title, body: notice.body, lead: t('announcement') };
+    return {
+      title: notice.title,
+      body: preview(notice, t),
+      lead: t('announcement'),
+    };
   }
   const { count, updated, amount, currency } = notice;
   const one = count === 1;
@@ -182,21 +204,14 @@ function NoticeRow(props: { notice: Notice; onPress: () => void }) {
   const { t, language } = useStrings();
   const { colors } = useBrandTheme();
   const { notice, onPress } = props;
-  const [open, setOpen] = useState(false);
   const { title, body, lead } = useNoticeText(notice);
-  const announcement = notice.kind === 'announcement';
   const when = formatMoment(notice.createdAt, language);
   const muted = { color: colors.onSurfaceVariant };
   return (
     <Row
       testID={`notice-${notice.id}`}
       label={spoken(!notice.read && t('unread'), title, lead, body, when)}
-      expanded={announcement ? open : undefined}
-      leads={!announcement}
-      onPress={() => {
-        if (announcement) setOpen(!open);
-        onPress();
-      }}
+      onPress={onPress}
     >
       <View style={styles.row}>
         <Icon source={icons[notice.kind]} size={24} color={colors.primary} />
@@ -215,7 +230,7 @@ function NoticeRow(props: { notice: Notice; onPress: () => void }) {
           {body ? (
             <Text
               variant="bodyMedium"
-              numberOfLines={announcement && !open ? 3 : undefined}
+              numberOfLines={notice.kind === 'announcement' ? 3 : undefined}
             >
               {body}
             </Text>

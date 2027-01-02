@@ -7,6 +7,10 @@ import {
   getPermissions,
   normalizeWorkspaceId,
 } from '@tuturuuu/utils/workspace-helper';
+import {
+  approvePendingPost,
+  approvePendingPosts,
+} from '@tuturuuu/users-core/lib/approve-pending-post';
 import { NextResponse } from 'next/server';
 import {
   cancelQueuedPostEmails,
@@ -19,7 +23,7 @@ import {
   buildPostApprovalItemId,
   MutationSchema,
   type Params,
-  type PostApprovalCheckWithGroup,
+  type PendingPostCheck,
   parsePostApprovalItemId,
 } from './shared';
 
@@ -142,7 +146,7 @@ export async function PUT(request: Request, { params }: Params) {
           .schema('private')
           .from('user_group_post_checks')
           .select(
-            'post_id, user_id, approval_status, user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
+            'post_id, user_id, approval_status, user_group_posts!inner(group_id, post_approval_status, review_revision, workspace_user_groups!inner(ws_id))'
           )
           .eq('post_id', parsedItem.postId)
           .eq('user_id', parsedItem.userId)
@@ -156,7 +160,23 @@ export async function PUT(request: Request, { params }: Params) {
             { status: 404 }
           );
         }
-        const checkWithGroup = check as unknown as PostApprovalCheckWithGroup;
+        const pendingCheck = check as unknown as PendingPostCheck;
+        if (
+          !(await approvePendingPost(
+            sbAdmin,
+            parsedItem.postId,
+            pendingCheck.user_group_posts,
+            workspaceUser.virtual_user_id
+          ))
+        ) {
+          return NextResponse.json(
+            {
+              code: 'post_changed',
+              message: 'This post or result changed. Review it again.',
+            },
+            { status: 409 }
+          );
+        }
 
         const { error } = await sbAdmin
           .schema('private')
@@ -177,7 +197,7 @@ export async function PUT(request: Request, { params }: Params) {
           await enqueueApprovedPostEmails(sbAdmin, {
             wsId,
             postId: parsedItem.postId,
-            groupId: checkWithGroup.user_group_posts?.group_id ?? undefined,
+            groupId: pendingCheck.user_group_posts.group_id ?? undefined,
             senderPlatformUserId: user.id,
             userIds: [parsedItem.userId],
           });
@@ -303,7 +323,7 @@ export async function PUT(request: Request, { params }: Params) {
           .schema('private')
           .from('user_group_post_checks')
           .select(
-            'post_id, user_id, user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
+            'post_id, user_id, user_group_posts!inner(group_id, post_approval_status, review_revision, workspace_user_groups!inner(ws_id))'
           )
           .eq('user_group_posts.workspace_user_groups.ws_id', wsId)
           .eq('approval_status', 'PENDING');
@@ -314,14 +334,18 @@ export async function PUT(request: Request, { params }: Params) {
 
         const { data, error } = await q;
         if (error) throw error;
-        const pendingRows = (data ??
-          []) as unknown as PostApprovalCheckWithGroup[];
+        // A post edited meanwhile stays on the list with its results.
+        const pendingRows = await approvePendingPosts(
+          sbAdmin,
+          (data ?? []) as unknown as PendingPostCheck[],
+          workspaceUser.virtual_user_id
+        );
         allPendingIds = pendingRows.map((item) =>
           buildPostApprovalItemId(item.post_id, item.user_id)
         );
         pendingPostGroups.push(
           ...pendingRows.flatMap((item) => {
-            const groupId = item.user_group_posts?.group_id;
+            const groupId = item.user_group_posts.group_id;
             if (!groupId) return [];
             return [
               {

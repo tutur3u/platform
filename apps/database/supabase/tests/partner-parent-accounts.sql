@@ -35,6 +35,11 @@ $$;
 create function pg_temp.guardian(p_contact integer) returns uuid language sql stable as $$
   select (pg_temp.parents(p_contact) -> 0 ->> 'guardianId')::uuid
 $$;
+create function pg_temp.rename(p_contact integer, p_name text) returns void language sql volatile as $$
+  select private.staff_parent_portal_rename_parent('easy', pg_temp.aid(10), pg_temp.aid(1),
+    (p ->> 'guardianId')::uuid, case when p ->> 'guardianId' is null then (p ->> 'linkId')::uuid end, p_name)
+  from (select pg_temp.parents(p_contact) -> 0) parents(p)
+$$;
 -- Accepts an invite and gives the new link a known ID.
 create function pg_temp.accept(p_token integer, p_parent integer, p_link integer default null) returns jsonb
 language plpgsql volatile as $$
@@ -61,6 +66,7 @@ cross join (values
   ('private.staff_parent_portal_cancel_invite(text,uuid,uuid,uuid,text)'),
   ('private.staff_parent_portal_remove_guardian(text,uuid,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_disconnect(text,uuid,uuid,uuid)'),
+  ('private.staff_parent_portal_rename_parent(text,uuid,uuid,uuid,uuid,text)'),
   ('private.accept_parent_portal_invite(uuid,text,uuid)'),
   ('private.account_deletion_ends_parent_access(uuid)'),
   ('private.parent_portal_close_parents(uuid[])')) functions(f);
@@ -352,6 +358,34 @@ insert into public.tulearn_parent_student_links
   (id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, accepted_at)
 values (pg_temp.aid(34), pg_temp.aid(10), pg_temp.aid(8), null, pg_temp.aid(13), 'active', now());
 select is(pg_temp.status(13), 'to_verify', 'a link without a record is listed');
+select is(pg_temp.parents(13) -> 0 ->> 'email', 'other@example.com', 'with the email of its account');
+select is(jsonb_array_length(pg_temp.list('other@') -> 'students'), 1, 'which the search finds');
+select lives_ok($$select pg_temp.rename(13, ' Cô Hoa ')$$, 'staff name that parent');
+select is(pg_temp.parents(13) -> 0 ->> 'name', 'Cô Hoa', 'the list shows the name staff chose');
+select is((select display_name from public.users where id = pg_temp.aid(8)), 'Person 8', 'the account keeps its own name');
+select is((select string_agg(distinct p ->> 'parentName', ',') from jsonb_array_elements(
+  private.staff_parent_portal_message_people('easy', pg_temp.aid(10)) -> 'people') p
+  where p ->> 'parentId' = pg_temp.aid(8)::text), 'Cô Hoa', 'messages use the same name');
+select is((select parent_name from private.staff_parent_portal_families('easy', pg_temp.aid(10), false, false, false)
+  where link_id = pg_temp.aid(34)), 'Cô Hoa', 'so do families');
+select is((select f ->> 'parentName' from jsonb_array_elements(private.staff_parent_portal_class('easy',
+  pg_temp.aid(10), pg_temp.aid(51), true, true, true) -> 'families') f where f ->> 'linkId' = pg_temp.aid(34)::text),
+  'Cô Hoa', 'and classes');
+select pg_temp.invite(15, 'Hoa', 'other@example.com', 96);
+select lives_ok($$select pg_temp.rename(15, 'Hoa Trần')$$, 'renaming them where they are only invited');
+select is(pg_temp.parents(13) -> 0 ->> 'name', 'Hoa Trần', 'renames them for the other student too');
+select lives_ok($$select pg_temp.rename(13, 'Hoa Lê')$$, 'and the other way round');
+select is(pg_temp.parents(15) -> 0 ->> 'name', 'Hoa Lê', 'the invited parent follows');
+select private.staff_parent_portal_remove_guardian('easy', pg_temp.aid(10), pg_temp.aid(1), pg_temp.guardian(15), null);
+select throws_ok($$select pg_temp.rename(13, ' ')$$, '22023', null, 'a name cannot be empty');
+select throws_ok($$select private.staff_parent_portal_rename_parent('easy', pg_temp.aid(99), pg_temp.aid(1),
+  null, pg_temp.aid(34), 'X')$$, '0A000', null, 'another workspace cannot rename them');
+select throws_ok($$select private.staff_parent_portal_rename_parent('easy', pg_temp.aid(10), pg_temp.aid(1),
+  null, pg_temp.aid(98), 'X')$$, 'P0002', null, 'an unknown link has no parent to rename');
+savepoint connected;
+update public.tulearn_parent_student_links set status = 'revoked', revoked_at = now() where id = pg_temp.aid(34);
+select is((select count(*)::int from private.parent_portal_parent_names), 0, 'the name goes with the last connection');
+rollback to savepoint connected;
 delete from auth.users where id = pg_temp.aid(8);
 select is(pg_temp.status(13), 'account_deleted', 'also once its account is deleted');
 select lives_ok($$select private.staff_parent_portal_remove_guardian('easy', pg_temp.aid(10), pg_temp.aid(1), null, pg_temp.aid(34))$$,

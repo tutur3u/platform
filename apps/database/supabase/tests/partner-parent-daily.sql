@@ -163,7 +163,7 @@ select is((select count(*) from pg_temp.targets(jsonb_build_array(pg_temp.daily(
   array[pg_temp.pid(51)])), 0::bigint, 'no blocked row or family data for a nonmember');
 select ok(not exists (select from jsonb_array_elements(private.staff_parent_portal_class(
   'easy', pg_temp.pid(10), pg_temp.pid(50), true, true, true, true, true) -> 'families') f
-  cross join lateral jsonb_array_elements(f -> 'items') i where i ?| array['day','older']
+  cross join lateral jsonb_array_elements(f -> 'items') i where i ?| array['day','older','result']
   or i::text like '%postIds%'), 'old class clients receive only the old keys');
 
 -- The reports page sends what its status answer covers, and nothing newer.
@@ -218,13 +218,25 @@ select is(pg_temp.read() -> 0 -> 'lesson', jsonb_build_object('date',
     ((now() - interval '1 day') at time zone 'Asia/Ho_Chi_Minh')::date,
     'title', 'Post 60', 'summary', 'We read a story.', 'status', null, 'feedback', 'Asked good questions.',
     'homework', jsonb_build_array(jsonb_build_object('title', 'Workbook', 'description', 'Page 12',
-      'completed', true, 'score', null, 'maxScore', null)), 'homeworkCompleted', true),
-  'the parent reads the post, the note and the homework, without marks');
+      'completed', true, 'score', '9', 'maxScore', '10')), 'homeworkCompleted', true),
+  'the parent reads the post, the note and the homework with its mark');
 select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fam(31),
   jsonb_build_array(jsonb_build_object('releaseId', r.id, 'allowedKinds', array[kind])),
   array[pg_temp.pid(50)],pg_temp.pid(1)), kind = 'daily', 'withdrawal needs the actual release kind ' || kind)
 from private.parent_portal_releases r cross join (values ('daily'), ('report')) kinds(kind)
 where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
+select is((select jsonb_agg(private.parent_portal_daily(pg_temp.pid(60), pg_temp.pid(14)) #> '{homework,0,score}')
+  from (values (1)) t(n)), '["9"]'::jsonb, 'a mark within its maximum is sent');
+savepoint changed_maximum;
+update private.user_group_posts set homework_content = jsonb_set(homework_content, '{0,max_score}', '5') where id = pg_temp.pid(60);
+update private.user_group_posts set post_approval_status = 'APPROVED', approved_by = pg_temp.pid(16), approved_at = now() where id = pg_temp.pid(60);
+select is(private.parent_portal_daily(pg_temp.pid(60), pg_temp.pid(14)) #> '{homework,0,score}', 'null'::jsonb,
+  'a mark above a lowered maximum is left out');
+update private.user_group_posts set homework_content = jsonb_set(homework_content, '{0,max_score}', 'null') where id = pg_temp.pid(60);
+update private.user_group_posts set post_approval_status = 'APPROVED', approved_by = pg_temp.pid(16), approved_at = now() where id = pg_temp.pid(60);
+select is(private.parent_portal_daily(pg_temp.pid(60), pg_temp.pid(14)) #> '{homework,0,score}', 'null'::jsonb,
+  'a mark without a maximum is left out');
+rollback to savepoint changed_maximum;
 savepoint deleted_check;
 delete from private.user_group_post_checks where post_id = pg_temp.pid(60) and user_id = pg_temp.pid(14);
 select ok(private.staff_parent_portal_within('easy',pg_temp.pid(10),pg_temp.fam(31),

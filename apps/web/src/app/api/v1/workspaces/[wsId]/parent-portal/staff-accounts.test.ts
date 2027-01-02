@@ -115,6 +115,8 @@ describe('parent accounts of a workspace', () => {
     { ...invite, contactId: 'x' },
     { action: 'cancel' },
     { action: 'disconnect', guardianId },
+    { action: 'rename', guardianId, name: ' ' },
+    { action: 'rename', linkId: contactId, name: 'x'.repeat(121) },
     { action: 'other', guardianId },
   ])('refuses the change %j', async (body) => {
     expect((await call(body)).status).toBe(400);
@@ -194,6 +196,32 @@ describe('parent accounts of a workspace', () => {
       expect(deps.send).not.toHaveBeenCalled();
     }
   );
+
+  it('renames a recorded or a linked parent', async () => {
+    await call({ action: 'rename', guardianId, name: ' Lan ' });
+    const response = await call({
+      action: 'rename',
+      linkId: contactId,
+      name: 'Minh',
+    });
+    expect(await response.json()).toEqual({ renamed: true });
+    const actor = { ...base, p_actor: staff.id };
+    expect(deps.rpc.mock.calls).toEqual([
+      [
+        'staff_parent_portal_rename_parent',
+        { ...actor, p_guardian_id: guardianId, p_link_id: null, p_name: 'Lan' },
+      ],
+      [
+        'staff_parent_portal_rename_parent',
+        {
+          ...actor,
+          p_guardian_id: null,
+          p_link_id: contactId,
+          p_name: 'Minh',
+        },
+      ],
+    ]);
+  });
 
   it('cancels, disconnects and removes as the signed-in staff member', async () => {
     await call({ action: 'cancel', guardianId });

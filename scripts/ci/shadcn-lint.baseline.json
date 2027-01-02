@@ -1,7 +1,7 @@
 {
   "totals": {
     "shadcn/no-arbitrary-values": 3109,
-    "shadcn/no-inline-styles": 2583,
+    "shadcn/no-inline-styles": 2613,
     "shadcn/no-raw-colors": 2652,
     "shadcn/no-restyle": 18758,
     "shadcn/no-unknown-classes": 2175,
@@ -6340,6 +6340,9 @@
     "apps/web/src/components/email/templates/guest-email-template.tsx": {
       "shadcn/no-arbitrary-values": 1,
       "shadcn/no-raw-colors": 1
+    },
+    "apps/web/src/components/email/templates/post-email-content.tsx": {
+      "shadcn/no-inline-styles": 30
     },
     "apps/web/src/components/empty-screen.tsx": {
       "shadcn/no-restyle": 4,

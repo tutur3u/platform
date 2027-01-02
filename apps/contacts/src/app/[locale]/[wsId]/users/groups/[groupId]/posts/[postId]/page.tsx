@@ -4,6 +4,10 @@ import { Badge } from '@tuturuuu/ui/badge';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import {
+  readHomeworkDetails,
+  readPostContent,
+} from '@tuturuuu/users-core/lib/post-format';
 import { readHomeworkItems } from '@tuturuuu/users-core/lib/post-homework';
 import { postReviewDigest } from '@tuturuuu/users-core/lib/post-review-digest';
 import { format } from 'date-fns';
@@ -14,17 +18,20 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+import { canSendToParentApp } from '@/lib/parent-portal-access';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
 import { CheckAll } from './check-all';
 import { PostCheckHistory } from './check-history';
 import {
   getGroupData,
+  getHandedIn,
   getPostData,
   getPostStatus,
   getRecipientRows,
   type SearchParams,
 } from './data';
 import { HomeworkEditor } from './homework-editor';
+import { PostContent } from './post-content';
 import { UsersList } from './users-list';
 
 export const metadata: Metadata = {
@@ -64,6 +71,10 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
       const group = await getGroupData(wsId, groupId);
       const post = await getPostData(wsId, groupId, postId);
       const homework = readHomeworkItems(post.homework_content);
+      const details = readHomeworkDetails(post);
+      const handedIn = CONTACTS_EDUCATION_EXTRAS
+        ? await getHandedIn(wsId, postId)
+        : undefined;
       const status = await getPostStatus(wsId, groupId, postId);
       const recipients = await getRecipientRows(
         wsId,
@@ -131,7 +142,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
               </div>
             }
             description={
-              post?.title || post?.content ? (
+              !CONTACTS_EDUCATION_EXTRAS && (post?.title || post?.content) ? (
                 <div className="flex flex-col gap-2">
                   {post?.title && (
                     <h2 className="w-fit rounded border border-dynamic-blue/15 bg-dynamic-blue/15 px-2 font-semibold text-dynamic-blue text-xl uppercase">
@@ -159,6 +170,8 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
                   users={users}
                   completed={status.completed === status.count}
                   homework={homework}
+                  handIn={details.hand_in}
+                  handedIn={handedIn?.times}
                   results={Object.fromEntries(
                     recipients.map((recipient) => [
                       recipient.user_id,
@@ -181,6 +194,26 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             />
           </div>
           <Separator className="my-4" />
+          {CONTACTS_EDUCATION_EXTRAS && (
+            <>
+              <PostContent
+                canApprove={canApprovePosts}
+                canUpdate={canUpdateUserGroupsPosts}
+                groupId={groupId}
+                post={{
+                  title: post.title ?? '',
+                  body: {
+                    text: post.content ?? '',
+                    content: readPostContent(post),
+                  },
+                  notes: post.notes ?? '',
+                }}
+                postId={postId}
+                wsId={wsId}
+              />
+              <Separator className="my-4" />
+            </>
+          )}
           <div className="gird-cols-1 grid grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="flex w-full flex-col items-center gap-1 rounded border border-dynamic-purple/15 bg-dynamic-purple/15 p-4 text-dynamic-purple">
               <div className="flex items-center gap-2 font-bold text-xl">
@@ -258,7 +291,9 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             <>
               <HomeworkEditor
                 canUpdate={canUpdateUserGroupsPosts}
+                details={details}
                 groupId={groupId}
+                handedIn={handedIn}
                 items={homework}
                 postId={postId}
                 wsId={wsId}
@@ -267,7 +302,9 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             </>
           )}
           <UsersList
+            handedIn={handedIn}
             homework={homework}
+            homeworkDetails={details}
             recipients={recipients.map((recipient) => ({
               ...recipient,
               reviewed: postReviewDigest(post, {
@@ -283,6 +320,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             }}
             canUpdateUserGroupsPosts={canUpdateUserGroupsPosts}
             canApprovePosts={canApprovePosts}
+            canSendToApp={canSendToParentApp(permissions).daily}
           />
         </div>
       );

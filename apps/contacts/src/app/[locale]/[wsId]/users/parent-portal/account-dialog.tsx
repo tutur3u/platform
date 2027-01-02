@@ -35,6 +35,12 @@ function apply(
         ...target(request),
         ...typed,
       });
+    case 'rename':
+      return changeAccount(wsId, {
+        action: 'rename',
+        ...target(request),
+        name: typed.name,
+      });
     case 'verify':
       return verifyParentPortalFamily(wsId, parent?.linkId as string);
     case 'stop':
@@ -54,7 +60,7 @@ function apply(
   }
 }
 
-/** One question before an account changes; an invite also asks who it is for. */
+/** One question before an account changes; an invite and a rename also ask for details. */
 export function AccountDialog({
   onClose,
   request,
@@ -77,6 +83,8 @@ export function AccountDialog({
         ? `${parent.name} (${parent.email})`
         : (parent?.name ?? parent?.email ?? t('unnamed_guardian')),
   };
+  const invite = type === 'invite';
+  const asks = invite || type === 'rename';
   const change = useMutation({
     mutationFn: () => apply(wsId, request, typed),
     onSuccess: async () => {
@@ -92,15 +100,16 @@ export function AccountDialog({
         queryKey: ['parent-portal', wsId],
       });
       // What staff typed stays, except once the parent is on the list.
-      if (type === 'invite' && !isUnsentInvite(error)) return;
+      if (asks && !isUnsentInvite(error)) return;
       toast.error(t(accountFailure(error)));
       onClose();
     },
   });
-  const invite = type === 'invite';
-  const ready = typed.name !== '' && EMAIL.test(typed.email);
+  const ready = invite
+    ? typed.name !== '' && EMAIL.test(typed.email)
+    : typed.name !== '' && typed.name !== parent?.name;
   const submit = () => {
-    if (!change.isPending && (!invite || ready)) change.mutate();
+    if (!change.isPending && (!asks || ready)) change.mutate();
   };
   return (
     <ConfirmDialog
@@ -110,15 +119,15 @@ export function AccountDialog({
           : `accounts.confirm.${type}`
       )}
       description={t(`accounts.hint.${type}`)}
-      destructive={type !== 'invite' && type !== 'verify'}
-      disabled={invite && !ready}
+      destructive={!asks && type !== 'verify'}
+      disabled={asks && !ready}
       onClose={onClose}
       onConfirm={submit}
       open
       pending={change.isPending}
       title={t(`accounts.title.${type}`, names)}
     >
-      {invite && (
+      {asks && (
         <form
           className="space-y-4"
           noValidate
@@ -138,25 +147,27 @@ export function AccountDialog({
               value={name}
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="parent-email">{t('accounts.email')}</Label>
-            <Input
-              autoComplete="off"
-              disabled={change.isPending}
-              id="parent-email"
-              inputMode="email"
-              maxLength={320}
-              onChange={(event) => setEmail(event.target.value)}
-              type="email"
-              value={email}
-            />
-          </div>
+          {invite && (
+            <div className="space-y-2">
+              <Label htmlFor="parent-email">{t('accounts.email')}</Label>
+              <Input
+                autoComplete="off"
+                disabled={change.isPending}
+                id="parent-email"
+                inputMode="email"
+                maxLength={320}
+                onChange={(event) => setEmail(event.target.value)}
+                type="email"
+                value={email}
+              />
+            </div>
+          )}
           {change.isError && (
             <p className="text-destructive text-sm" role="alert">
               {t(accountFailure(change.error))}
             </p>
           )}
-          {/* Lets Enter send from either field. */}
+          {/* Lets Enter send from any field. */}
           <button className="hidden" type="submit" />
         </form>
       )}

@@ -1,4 +1,5 @@
 import type { Database } from '@tuturuuu/types';
+import type { PendingPost } from '@tuturuuu/users-core/lib/approve-pending-post';
 import { z } from 'zod';
 import { MAX_APPROVAL_REJECTION_REASON_LENGTH } from '@/features/reports/report-limits';
 
@@ -39,13 +40,11 @@ export type PostApprovalRow = {
   } | null;
 };
 
-export type PostApprovalCheckWithGroup = {
+/** A result with what approving its post needs. */
+export type PendingPostCheck = {
   post_id: string;
   user_id: string;
-  approval_status?: ApprovalStatus | null;
-  user_group_posts: {
-    group_id?: string | null;
-  } | null;
+  user_group_posts: PendingPost & { group_id: string | null };
 };
 
 export function buildPostApprovalItemId(postId: string, userId: string) {

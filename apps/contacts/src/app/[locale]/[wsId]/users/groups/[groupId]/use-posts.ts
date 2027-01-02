@@ -13,9 +13,13 @@ import {
   updateUserGroupPost,
 } from '@tuturuuu/internal-api/posts';
 import type { UserGroupPost as DBUserGroupPost } from '@tuturuuu/types/db';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { toast } from '@tuturuuu/ui/sonner';
+import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
+import { readPostContent } from '@tuturuuu/users-core/lib/post-format';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 
 const PAGINATION_LIMIT = 10;
 
@@ -27,7 +31,12 @@ export type UserGroupPost = DBUserGroupPost & {
 // Form input type for creating/editing posts (only fields that can be edited)
 export interface UserGroupPostFormInput {
   id?: string;
-  original?: Pick<UserGroupPostFormInput, 'title' | 'content' | 'notes'>;
+  /** The formatted `content`, when the dialog can format. */
+  formatted_content?: MessageContent | null;
+  original?: Pick<
+    UserGroupPostFormInput,
+    'title' | 'content' | 'formatted_content' | 'notes'
+  >;
   target?: { wsId: string; groupId: string | undefined };
   title: string | null;
   content: string | null;
@@ -155,11 +164,22 @@ export function useUpsertPostMutation(
         content: post.content,
         notes: post.notes,
       };
-      const payload: Partial<typeof fields> = {};
+      const formatted =
+        post.formatted_content === undefined
+          ? {}
+          : { formatted_content: post.formatted_content };
+      const payload: Partial<typeof fields & typeof formatted> = {};
       for (const field of ['title', 'content', 'notes'] as const) {
         if (!post.original || fields[field] !== post.original[field]) {
           payload[field] = fields[field];
         }
+      }
+
+      if (
+        JSON.stringify(post.formatted_content) !==
+        JSON.stringify(post.original?.formatted_content)
+      ) {
+        Object.assign(payload, formatted, { content: fields.content });
       }
 
       if (post.id) {
@@ -174,7 +194,10 @@ export function useUpsertPostMutation(
         return { kind: 'update' as const, id: post.id, draft: post };
       }
 
-      await createUserGroupPost(target.wsId, target.groupId, fields);
+      await createUserGroupPost(target.wsId, target.groupId, {
+        ...fields,
+        ...(post.formatted_content && formatted),
+      });
       return { kind: 'create' as const, id: post.id ?? '', draft: post };
     },
     onSuccess: (_, post) => {
@@ -213,6 +236,13 @@ export function useDeletePostMutation(
       toast.success(t('common.deleted'));
     },
     onError: (error: unknown) => {
+      if (
+        error instanceof InternalApiError &&
+        error.code === 'homework_handed_in'
+      ) {
+        toast.error(t('ws_post_details.homework.handed_in_keep_post'));
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('common.error'));
     },
   });
@@ -236,14 +266,19 @@ export function usePostDialog(wsId = '', groupId?: string) {
   }, [scope]);
 
   const openDialog = useCallback(
-    (postToEdit?: UserGroupPostFormInput) => {
-      const fields = postToEdit
-        ? {
-            title: postToEdit.title,
-            content: postToEdit.content,
-            notes: postToEdit.notes,
-          }
-        : { title: '', content: '', notes: '' };
+    (postToEdit?: UserGroupPostFormInput | UserGroupPost) => {
+      const fields = {
+        title: postToEdit?.title ?? '',
+        content: postToEdit?.content ?? '',
+        notes: postToEdit?.notes ?? '',
+        ...(CONTACTS_EDUCATION_EXTRAS
+          ? {
+              formatted_content: postToEdit
+                ? readPostContent(postToEdit)
+                : null,
+            }
+          : {}),
+      };
       setPost({
         ...fields,
         id: postToEdit?.id,
@@ -278,6 +313,7 @@ export function usePostDialog(wsId = '', groupId?: string) {
               original: {
                 title: submitted.title,
                 content: submitted.content,
+                formatted_content: submitted.formatted_content,
                 notes: submitted.notes,
               },
             };
@@ -304,11 +340,18 @@ export function usePostDialog(wsId = '', groupId?: string) {
     []
   );
 
+  const updateContent = useCallback(
+    (content: string, formatted_content: MessageContent | null) =>
+      setPost((prev) => prev && { ...prev, content, formatted_content }),
+    []
+  );
+
   return {
     isOpen,
     post,
     openDialog,
     closeDialog,
+    updateContent,
     updateField,
     setIsOpen,
   };

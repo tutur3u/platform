@@ -67,6 +67,7 @@ export type AccountChange =
     }
   | { action: 'cancel'; guardianId: string }
   | { action: 'disconnect'; linkId: string }
+  | { action: 'rename'; guardianId?: string; linkId?: string; name: string }
   | { action: 'remove'; guardianId?: string; linkId?: string };
 
 const api = getInternalApiClient();

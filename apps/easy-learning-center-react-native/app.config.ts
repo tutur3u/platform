@@ -39,9 +39,30 @@ if (push && !googleServicesFile) {
   throw new Error('EASY_PUSH needs EASY_GOOGLE_SERVICES_FILE.');
 }
 
+/** Why the app asks, in the phone's language. */
+const reasons = {
+  en: {
+    NSCameraUsageDescription:
+      'Take photos and videos of your child’s homework to hand in.',
+    NSMicrophoneUsageDescription:
+      'Record your child’s voice for homework you hand in.',
+    NSPhotoLibraryUsageDescription:
+      'Choose photos and videos of your child’s homework to hand in.',
+  },
+  vi: {
+    NSCameraUsageDescription:
+      'Chụp ảnh và quay video bài tập về nhà của con để nộp cho giáo viên.',
+    NSMicrophoneUsageDescription:
+      'Ghi âm giọng của con cho bài tập về nhà cần nộp.',
+    NSPhotoLibraryUsageDescription:
+      'Chọn ảnh và video bài tập về nhà của con để nộp cho giáo viên.',
+  },
+};
+
 const config: ExpoConfig = {
   name: displayName,
   icon: './assets/icon.png',
+  locales: { en: { ios: reasons.en }, vi: { ios: reasons.vi } },
   slug: 'easy-learning-center-react-native',
   scheme: `easy-learning-center-${flavor}`,
   version,
@@ -86,6 +107,23 @@ const config: ExpoConfig = {
       { supportedLocales: { ios: ['en', 'vi'], android: ['en', 'vi'] } },
     ],
     ['expo-secure-store', { faceIDPermission: false }],
+    // Asked only when a parent takes a photo or records homework. Choosing from
+    // the library needs no permission; iOS still wants its reason in the app.
+    [
+      'expo-image-picker',
+      {
+        photosPermission: reasons.en.NSPhotoLibraryUsageDescription,
+        cameraPermission: reasons.en.NSCameraUsageDescription,
+        microphonePermission: reasons.en.NSMicrophoneUsageDescription,
+      },
+    ],
+    [
+      'expo-audio',
+      {
+        microphonePermission: reasons.en.NSMicrophoneUsageDescription,
+        enableBackgroundPlayback: false,
+      },
+    ],
     'expo-status-bar',
     ...(push
       ? ([['expo-notifications', { mode: 'production' }]] satisfies [

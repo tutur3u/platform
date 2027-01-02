@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { ClassFamily } from './class-api';
 import { Details } from './invoice-details';
-import { Records } from './report-records';
+import { Records, ReportText } from './report-records';
 import { itemKey, GROUPS, type Held, type SendPlan } from './class-model';
 
 export type SendOutcome = {
@@ -95,11 +95,13 @@ export function ConfirmDialog({
 
 /** Asks what to do with the unsaved changes of a draft before leaving it. */
 export function LeaveDialog({
+  canSave = true,
   onClose,
   onDiscard,
   onSave,
   pending,
 }: {
+  canSave?: boolean;
   onClose: () => void;
   onDiscard: () => void;
   onSave: () => void;
@@ -117,7 +119,7 @@ export function LeaveDialog({
           <Button disabled={pending} onClick={onDiscard} variant="ghost">
             {t('messages.discard')}
           </Button>
-          <Button disabled={pending} onClick={onSave}>
+          <Button disabled={pending || !canSave} onClick={onSave}>
             {t(pending ? 'messages.saving' : 'messages.save')}
           </Button>
         </DialogFooter>
@@ -128,6 +130,7 @@ export function LeaveDialog({
 
 /** Who gets what, and who does not, before one press sends it all. */
 export function SendDialog({
+  canViewPosts,
   done,
   filtered,
   onClose,
@@ -137,6 +140,8 @@ export function SendDialog({
   plan,
   title,
 }: {
+  /** Without it, a report's class records come without lessons. */
+  canViewPosts: boolean;
   /** Families answered so far. */
   done: number;
   filtered: boolean;
@@ -148,7 +153,18 @@ export function SendDialog({
   title: string;
 }) {
   const t = useTranslations('parent-portal.by_class');
-  const [attachments, setAttachments] = useState(new Set<string>());
+  // A report goes with its class records unless staff leave them out. An
+  // invoice's details wait for a look, as a family may already read others.
+  const [attachments, setAttachments] = useState(
+    () =>
+      new Set(
+        plan.families.flatMap(({ family, items }) =>
+          items
+            .filter((item) => item.kind === 'report' && item.attachmentDigest)
+            .map((item) => itemKey(family, item))
+        )
+      )
+  );
   const needsConfirmation = plan.families.some(({ family, items }) =>
     items.some(
       (item) =>
@@ -189,8 +205,9 @@ export function SendDialog({
               <section key={key} className="space-y-2 text-sm">
                 <p>
                   {family.childName} · {family.parentName} · {item.title}{' '}
-                  {item.grade} {item.feedback}
+                  {item.grade} {item.kind !== 'report' && item.feedback}
                 </p>
+                {item.kind === 'report' && <ReportText item={item} />}
                 {copy && item.attachmentDigest && (
                   <>
                     {'lines' in copy ? (
@@ -208,7 +225,7 @@ export function SendDialog({
                         records={copy}
                         visibility={{
                           canViewAttendance: copy.attendance !== null,
-                          canViewPosts: true,
+                          canViewPosts,
                           canViewScores: false,
                         }}
                       />

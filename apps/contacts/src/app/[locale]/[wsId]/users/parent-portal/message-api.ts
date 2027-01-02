@@ -2,15 +2,15 @@ import {
   encodePathSegment,
   getInternalApiClient,
 } from '@tuturuuu/internal-api/client';
+import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
 import type { Audience } from './message-model';
-
-export const MESSAGE_TITLE_LIMIT = 120;
-export const MESSAGE_BODY_LIMIT = 2000;
 
 export type MessageDraft = Audience & {
   id: string;
   title: string;
   body: string;
+  /** Absent for a message of plain text. */
+  content?: MessageContent;
   /** The names of the chosen classes that still exist. */
   classNames: string[];
   /** Sent back on saving, so nobody overwrites a newer version. */
@@ -23,6 +23,7 @@ export type SentMessage = {
   id: string;
   title: string;
   body: string;
+  content?: MessageContent;
   sentAt: string;
   withdrawn: boolean;
   everyone: boolean;
@@ -94,6 +95,7 @@ export const saveMessageDraft = (
     revision: number;
     title: string;
     body: string;
+    content?: MessageContent | null;
     audience: Audience;
   }
 ) =>
@@ -104,6 +106,7 @@ export const saveMessageDraft = (
       revision: draft.revision,
       title: draft.title,
       body: draft.body,
+      ...(draft.content && { content: draft.content }),
       ...audienceOf(draft.audience),
     }
   );
@@ -131,6 +134,7 @@ export const sendMessage = (
     revision: number;
     title: string;
     body: string;
+    content?: MessageContent | null;
     audience: Audience;
   }
 ) =>
@@ -142,6 +146,7 @@ export const sendMessage = (
       revision: message.revision,
       title: message.title,
       body: message.body,
+      ...(message.content && { content: message.content }),
       ...audienceOf(message.audience),
     }
   );

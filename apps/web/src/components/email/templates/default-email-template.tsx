@@ -1,10 +1,19 @@
 import { Head, Html, Img, Tailwind } from '@tuturuuu/transactional/react/email';
 import type { UserGroupPost } from '@tuturuuu/types/db';
+import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
 import { cn } from '@tuturuuu/utils/format';
 import { formatPostEmailBodyDate } from '@/lib/post-email-queue/date-formatting';
+import { PostEmailContent } from './post-email-content';
 
 interface Props {
-  post: Pick<UserGroupPost, 'title' | 'content' | 'created_at'>;
+  post: Pick<UserGroupPost, 'title' | 'content' | 'created_at'> & {
+    /** Shown instead of the plain `content`. */
+    formatted?: MessageContent | null;
+    /** Families hand the homework in after this email. */
+    handIn?: boolean;
+  };
+  /** Where a mailbox finds a file of the post. */
+  mediaUrl: (mediaId: string) => string;
   groupName: string | undefined;
   isHomeworkDone?: boolean;
   username: string | undefined;
@@ -15,13 +24,17 @@ interface Props {
 
 const PostEmailTemplate = ({
   post,
+  mediaUrl,
   groupName,
-  isHomeworkDone,
+  isHomeworkDone: homeworkDone,
   username,
   notes,
   timezone,
   unsubscribeUrl,
 }: Props) => {
+  // Homework still to be handed in is not reported as undone.
+  const isHomeworkDone =
+    post.handIn && !homeworkDone ? undefined : homeworkDone;
   const vietnameseReportDate = formatPostEmailBodyDate(
     post.created_at,
     'vi',
@@ -106,11 +119,22 @@ const PostEmailTemplate = ({
                 <span className="font-semibold">Bài học:</span>{' '}
                 <span className="">{post.title || 'Không rõ'}</span>
               </p>
-              {post.content && (
-                <p className="text-muted-foreground text-sm">
-                  <span className="font-semibold">Nội dung:</span>{' '}
-                  <span className="whitespace-pre-line">{post.content}</span>
-                </p>
+              {post.formatted ? (
+                <div className="text-muted-foreground text-sm">
+                  <span className="font-semibold">Nội dung:</span>
+                  <PostEmailContent
+                    content={post.formatted}
+                    mediaUrl={mediaUrl}
+                    words={{ image: 'Hình ảnh', video: 'Xem video' }}
+                  />
+                </div>
+              ) : (
+                post.content && (
+                  <p className="text-muted-foreground text-sm">
+                    <span className="font-semibold">Nội dung:</span>{' '}
+                    <span className="whitespace-pre-line">{post.content}</span>
+                  </p>
+                )
               )}
               {notes && (
                 <p className="text-muted-foreground text-sm">
@@ -130,17 +154,19 @@ const PostEmailTemplate = ({
                 <div className="text-center font-semibold uppercase">
                   Daily learning progress report
                 </div>
-                <div
-                  className={cn(
-                    'font-semibold text-lg uppercase',
-                    isHomeworkDone ? 'text-green-600' : 'text-red-600'
-                  )}
-                >
-                  {(isHomeworkDone
-                    ? 'Homework completed'
-                    : 'Homework incompleted'
-                  ).toUpperCase()}
-                </div>
+                {!(post.handIn && isHomeworkDone === undefined) && (
+                  <div
+                    className={cn(
+                      'font-semibold text-lg uppercase',
+                      isHomeworkDone ? 'text-green-600' : 'text-red-600'
+                    )}
+                  >
+                    {(isHomeworkDone
+                      ? 'Homework completed'
+                      : 'Homework incompleted'
+                    ).toUpperCase()}
+                  </div>
+                )}
               </div>
               <p className="text-muted-foreground text-sm">
                 Easy Center kindly sends parents a report on the learning
@@ -156,11 +182,22 @@ const PostEmailTemplate = ({
                 <span className="font-semibold">Lesson:</span>{' '}
                 <span className="">{post.title || 'Unknown'}</span>
               </p>
-              {post.content && (
-                <p className="text-muted-foreground text-sm">
-                  <span className="font-semibold">Content:</span>{' '}
-                  <span className="whitespace-pre-line">{post.content}</span>
-                </p>
+              {post.formatted ? (
+                <div className="text-muted-foreground text-sm">
+                  <span className="font-semibold">Content:</span>
+                  <PostEmailContent
+                    content={post.formatted}
+                    mediaUrl={mediaUrl}
+                    words={{ image: 'Image', video: 'Watch the video' }}
+                  />
+                </div>
+              ) : (
+                post.content && (
+                  <p className="text-muted-foreground text-sm">
+                    <span className="font-semibold">Content:</span>{' '}
+                    <span className="whitespace-pre-line">{post.content}</span>
+                  </p>
+                )
               )}
               {notes && (
                 <p className="text-muted-foreground text-sm">

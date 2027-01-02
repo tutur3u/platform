@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/react';
+import { Dialog } from '@tuturuuu/ui/dialog';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApprovalItem } from '../hooks/use-approvals';
-import { ApprovalDetailSidebar } from './approval-detail-dialog-chrome';
+import {
+  ApprovalDetailHeader,
+  ApprovalDetailSidebar,
+} from './approval-detail-dialog-chrome';
 
 const translations: Record<string, string> = {
   'detail.metadata': 'Metadata',
@@ -17,6 +21,13 @@ const translations: Record<string, string> = {
   'labels.unknown_user': 'Unknown user',
   'labels.user': 'Recipient',
 };
+
+const extras = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => translations[key] ?? key,
@@ -47,6 +58,51 @@ function reportItem(overrides: Record<string, unknown> = {}): ApprovalItem {
     ...overrides,
   } as unknown as ApprovalItem;
 }
+
+describe('ApprovalDetailHeader', () => {
+  const noop = () => {};
+  it.each([
+    ['posts', 'PENDING', true, 1],
+    ['posts', 'APPROVED', true, 0],
+    ['posts', 'PENDING', false, 0],
+    ['reports', 'PENDING', true, 0],
+  ] as const)(
+    'says that the class post goes out too: %s %s with the education features %s',
+    (kind, status, enabled, shown) => {
+      extras.enabled = enabled;
+      const item = reportItem({ kind });
+      render(
+        <Dialog>
+          <ApprovalDetailHeader
+            canApprove
+            currentIndex={0}
+            formatDate={() => ''}
+            hasNext={false}
+            hasPrev={false}
+            isApproving={false}
+            isRejecting={false}
+            isUnapproving={false}
+            item={item}
+            items={[item]}
+            onApprove={noop}
+            onReject={noop}
+            onUnapprove={noop}
+            positionLabel={null}
+            rejectReason=""
+            setRejectReason={noop}
+            setShowRejectForm={noop}
+            showRejectForm={false}
+            status={status}
+            wsId="workspace-1"
+          />
+        </Dialog>
+      );
+      expect(screen.queryAllByText('actions.approvesClassPost')).toHaveLength(
+        shown
+      );
+    }
+  );
+});
 
 describe('ApprovalDetailSidebar', () => {
   beforeEach(() => {

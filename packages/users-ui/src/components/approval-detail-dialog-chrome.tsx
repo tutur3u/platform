@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { ApprovalItem } from '../hooks/use-approvals';
+import { ClassPostApprovalNotice } from './class-post-approval-notice';
 
 type ApprovalDetailHeaderProps = {
   canApprove: boolean;
@@ -128,6 +129,9 @@ export function ApprovalDetailHeader({
           <DialogDescription className="text-muted-foreground text-sm">
             {isReport ? t('detail.reportSubtitle') : t('detail.postSubtitle')}
           </DialogDescription>
+          {canApprove && !isReport && status === 'PENDING' && (
+            <ClassPostApprovalNotice />
+          )}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 lg:justify-end">
           {items.length > 1 && onNavigateToItem ? (

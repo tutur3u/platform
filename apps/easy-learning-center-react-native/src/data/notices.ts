@@ -11,7 +11,7 @@ export type ItemNotice = {
   id: string;
   createdAt: Date;
   read: boolean;
-  kind: 'report' | 'daily' | 'grade' | 'invoice';
+  kind: 'report' | 'daily' | 'homework' | 'grade' | 'invoice';
   /** True when the center corrected something it had already shared. */
   updated: boolean;
   childId: string;
@@ -29,7 +29,10 @@ export type AnnouncementNotice = {
   read: boolean;
   kind: 'announcement';
   title: string;
+  /** The words without formatting. */
   body: string;
+  /** The message has formatting, pictures or videos to ask for. */
+  rich: boolean;
 };
 export type Notice = ItemNotice | AnnouncementNotice;
 
@@ -52,12 +55,15 @@ function parseNotice(json: Json): Notice | null {
       kind,
       title: requireString(json, 'title'),
       body: requireString(json, 'body'),
+      // Only formatted messages say so.
+      rich: json.rich === true,
     };
   }
   // A kind added later must not hide the notices this version knows.
   if (
     kind !== 'report' &&
     kind !== 'daily' &&
+    kind !== 'homework' &&
     kind !== 'grade' &&
     kind !== 'invoice'
   ) {

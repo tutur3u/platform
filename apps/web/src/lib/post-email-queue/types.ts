@@ -6,6 +6,7 @@ import type {
   UserGroupPost,
   WorkspaceUser,
 } from '@tuturuuu/types/db';
+import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
 
 export type PostEmailQueueRow =
   Database['public']['Tables']['post_email_queue']['Row'];
@@ -76,6 +77,10 @@ export type PrefetchedPost = Pick<
   'id' | 'group_id' | 'title' | 'content' | 'created_at'
 > & {
   group_name?: WorkspaceUserGroupRow['name'] | null;
+  /** The formatted `content`, when it has one. */
+  formatted?: MessageContent | null;
+  /** Families hand the homework in after this email. */
+  handIn?: boolean;
   ws_id: WorkspaceUserGroupRow['ws_id'];
 };
 
@@ -190,6 +195,9 @@ export type PrefetchPostRow = Pick<
   UserGroupPost,
   'id' | 'group_id' | 'title' | 'content' | 'created_at'
 > & {
+  formatted_content?: unknown;
+  homework_content: unknown;
+  homework_details_content?: unknown;
   workspace_user_groups:
     | Pick<WorkspaceUserGroupRow, 'ws_id' | 'name'>
     | Array<Pick<WorkspaceUserGroupRow, 'ws_id' | 'name'>>

@@ -73,6 +73,7 @@ const family = (
 
 type Family = ReturnType<typeof family>;
 let classes: Record<string, Family[]>;
+let canViewPosts: boolean;
 let publish: (body: {
   families: { verificationId: string; items: { id: string }[] }[];
 }) => unknown;
@@ -96,6 +97,7 @@ beforeEach(() => {
   }));
   mocks.toastError.mockReset();
   mocks.toastSuccess.mockReset();
+  canViewPosts = true;
   classes = {
     [math]: [
       family(10, 'Sam', [
@@ -160,7 +162,7 @@ beforeEach(() => {
       canViewInvoices: true,
       canViewReports: true,
       canViewScores: true,
-      canViewPosts: true,
+      canViewPosts,
       canViewAttendance: true,
       canComment: true,
     };
@@ -234,6 +236,42 @@ describe('the parent portal by class', () => {
       releaseId: uuid(50).replace('8c', '8d'),
       version: uuid(99),
     });
+  });
+
+  it('sends a report with its class records unless staff leave them out', async () => {
+    const report = item(50, {
+      kind: 'report',
+      title: 'October',
+      result: 'Finished unit 5.',
+      feedback: 'Read every day.',
+      attachment: { attendance: null, lessons: [], marks: null },
+      attachmentDigest: digest,
+    });
+    classes = { [math]: [family(10, 'Sam', [report])], [art]: [] };
+    canViewPosts = false;
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
+    await screen.findByText(count('ready_to_send', { count: 1, parents: 1 }));
+    press('by_class.send_all');
+    const include = () =>
+      within(screen.getByRole('dialog')).getByRole<HTMLInputElement>(
+        'checkbox'
+      );
+    expect(screen.getByText('Finished unit 5.')).toBeTruthy();
+    expect(screen.getByText('Read every day.')).toBeTruthy();
+    expect(screen.getByText(/records.posts_hidden/)).toBeTruthy();
+    expect(include().checked).toBe(true);
+    fireEvent.click(include());
+    press('cancel');
+    press('by_class.send_all');
+    // Leaving them out holds for one send only.
+    expect(include().checked).toBe(true);
+    press(nested('send_items', { count: 1 }));
+    await screen.findByText(count('result', { count: 1, parents: 1 }));
+    expect(
+      posts(`${portal}/publish`)[0].families[0].items[0].attachmentDigest
+    ).toBe(digest);
   });
 
   it('takes back only what the send newly shared', async () => {
@@ -387,31 +425,23 @@ describe('the parent portal by class', () => {
     expect(posts(`${portal}/publish`)[0].families).toHaveLength(1);
   });
 
-  it('filters homework and exams in the side panel, and sends just those', async () => {
+  it('names homework and exams in the side panel and offers no filter for them', async () => {
     await openMath();
     press(/open_cell.*"group":"by_class\.group\.mark","name":"Sam"/u);
     const panel = await screen.findByRole('dialog');
-    expect(within(panel).getByText('BTVN 1')).toBeTruthy();
-    expect(within(panel).getByText('Midterm')).toBeTruthy();
-    fireEvent.click(
-      within(panel).getByRole('radio', { name: 'by_class.marks.homework' })
-    );
-    expect(within(panel).queryByText('Midterm')).toBeNull();
-    expect(within(panel).getByText(/^hidden:/u)).toBeTruthy();
+    expect(within(panel).getByText(/by_class.marks.homework/u)).toBeTruthy();
+    expect(within(panel).getByText(/by_class.marks.exam/u)).toBeTruthy();
+    expect(within(panel).queryByRole('radio')).toBeNull();
     fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
-
+    expect(
+      screen.queryByRole('combobox', { name: /by_class.marks|^marks/u })
+    ).toBeNull();
+    // Sending under any other filter still says so.
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'Sam' },
+    });
     press(count('send_class', { parents: 1 }));
     expect(await screen.findByText('filtered')).toBeTruthy();
-    press(nested('send_items', { count: 1 }));
-    await screen.findByText(count('result', { count: 1, parents: 1 }));
-    expect(posts(`${portal}/publish`)[0].families).toEqual([
-      {
-        verificationId: uuid(13),
-        items: [
-          { kind: 'metric', id: uuid(50), digest, expectedVersion: null },
-        ],
-      },
-    ]);
   });
 
   it('leaves one test out for the whole class from the column title', async () => {

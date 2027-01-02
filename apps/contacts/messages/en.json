@@ -77,6 +77,7 @@
       "approveAll": "Approve All ({count})",
       "approveAllProgress": "Approving {current}/{total}",
       "approved": "Approval recorded.",
+      "approvesClassPost": "Approving a result also approves its class post if that is still pending.",
       "cancel": "Cancel",
       "confirmReject": "Confirm Rejection",
       "feedbackRequired": "Report has no feedback.",
@@ -137,7 +138,8 @@
       "score": "Overall Score",
       "scores": "Daily Scores",
       "statusHistory": "Status History",
-      "title": "Approval Details"
+      "title": "Approval Details",
+      "homeworkDeadline": "Hand in by {time}"
     },
     "empty": "No approvals to review right now.",
     "filters": {
@@ -4145,7 +4147,7 @@
       "changed": "Someone else changed or sent this message. Copy your text, then open it again from the list.",
       "chosen_parents": "Chosen parents",
       "confirm": "{count, plural, one {Send to 1 parent?} other {Send to # parents?}}",
-      "confirm_hint": "This is how it appears in the parent app. The text can't be changed after sending.",
+      "confirm_hint": "This is how it appears in the parent app. The message can't be changed after sending.",
       "copy": "Copy to new draft",
       "delete": "Delete draft",
       "delete_hint": "This can't be undone.",
@@ -4164,10 +4166,45 @@
         "sent": "Sent"
       },
       "find_people": "Find a parent, student or class",
+      "format": {
+        "address": "Link address",
+        "bad_link": "Enter a web address, such as https://example.com.",
+        "bold": "Bold",
+        "bullets": "Bullet list",
+        "heading": "Heading",
+        "insert": "Insert",
+        "italic": "Italic",
+        "label": "Formatting",
+        "link": "Link",
+        "numbers": "Numbered list",
+        "remove_link": "Remove link",
+        "underline": "Underline"
+      },
       "from_center": "Message from the center",
       "has_read": "Read",
       "leave_hint": "Your changes to this message are not saved yet.",
       "leave_title": "Save this draft?",
+      "media": {
+        "bad_image": "This image can't be used. Choose a JPEG, PNG, WebP or GIF.",
+        "bad_video": "This video can't be played. Choose an MP4 or MOV file.",
+        "bad_youtube": "This is not a link to a YouTube video.",
+        "failed": "The file was not uploaded. Try again.",
+        "image": "Image",
+        "image_limit": "A text can have up to 10 images.",
+        "image_size": "This image is too large. The limit is 10 MB.",
+        "pick_video": "Choose a video file",
+        "remove": "Remove",
+        "storage_full": "The workspace has no storage left for this file.",
+        "unavailable": "This file could not be loaded.",
+        "uploading": "Uploading {percent}%",
+        "video": "Video",
+        "video_hint": "MP4 or MOV, up to 100 MB. For a longer video, use YouTube.",
+        "video_limit": "A text can have 1 uploaded video. Add others as YouTube links.",
+        "video_size": "This video is over 100 MB. Use a shorter one, or a YouTube link.",
+        "youtube": "YouTube link",
+        "youtube_limit": "A text can have up to 5 YouTube videos.",
+        "youtube_open": "Open the YouTube video"
+      },
       "more_hint": "Tick more parents to send it to them too.",
       "new": "New message",
       "no_match": "No messages match",
@@ -4200,6 +4237,8 @@
       "show_class": "Show parents of {name}",
       "tab": "Messages",
       "title": "Title",
+      "too_long": "The message is too long: {count} of {limit} characters.",
+      "unsupported": "The message has too many files or list levels. Remove some to save it.",
       "untitled": "No title",
       "withdraw_hint": "It disappears from the app for every parent who got it.",
       "withdraw_title": "Withdraw this message?",
@@ -4253,11 +4292,6 @@
         "none": "No month"
       },
       "marks": {
-        "label": "Marks",
-        "any": "All marks",
-        "only_homework": "Homework marks only",
-        "only_exam": "Exam marks only",
-        "all": "All",
         "homework": "Homework",
         "exam": "Exams"
       },
@@ -4397,7 +4431,9 @@
     },
     "daily_failed": "This daily report could not be loaded.",
     "from_reports": {
+      "app": "Parent app",
       "send": "Send to parent app ({count})",
+      "send_one": "Send to parent app",
       "choose": "Choose {name}",
       "choose_all": "Choose every row shown",
       "close": "Close",
@@ -4498,7 +4534,8 @@
         "stop": "Stop sharing",
         "cancel": "Cancel invite",
         "remove": "Remove from the list",
-        "disconnect": "Disconnect"
+        "disconnect": "Disconnect",
+        "rename": "Edit name"
       },
       "title": {
         "invite": "Invite a parent of {child}",
@@ -4506,7 +4543,8 @@
         "stop": "Stop sharing {child} with {parent}?",
         "cancel": "Cancel the invite to {parent}?",
         "remove": "Remove {parent} from {child}?",
-        "disconnect": "Disconnect {parent} from {child}?"
+        "disconnect": "Disconnect {parent} from {child}?",
+        "rename": "Edit the name of {parent}"
       },
       "hint": {
         "invite": "They sign in with this exact email and accept within 14 days. You then verify them before anything is shared.",
@@ -4514,7 +4552,8 @@
         "stop": "They lose access to everything already sent. Their Tuturuuu account and the student's records stay.",
         "cancel": "The link in the email stops working. You can invite them again.",
         "remove": "Their name and email are cleared from this list. The student's records and invoices stay.",
-        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back."
+        "disconnect": "Use this for the wrong person, or when the family asks. They lose access, also in Learn, and need a new invite and verification to come back.",
+        "rename": "Shown for every student of this parent in the parent portal. Their Tuturuuu account keeps its own name."
       },
       "confirm": {
         "invite": "Send invite",
@@ -4522,7 +4561,8 @@
         "stop": "Stop sharing",
         "cancel": "Cancel invite",
         "remove": "Remove",
-        "disconnect": "Disconnect"
+        "disconnect": "Disconnect",
+        "rename": "Save name"
       },
       "done": {
         "invite": "Invite sent to {email}.",
@@ -4530,7 +4570,8 @@
         "stop": "This parent can no longer see anything in the app.",
         "cancel": "Invite cancelled.",
         "remove": "Parent removed.",
-        "disconnect": "Parent disconnected."
+        "disconnect": "Parent disconnected.",
+        "rename": "Parent name saved."
       },
       "error": {
         "email_failed": "The email could not be sent. Check the address and invite again.",
@@ -7981,16 +8022,21 @@
       "empty": "No homework listed for this lesson.",
       "saved": "Homework saved",
       "save_failed": "Homework could not be saved. Try again.",
-      "item": "Item {number}",
+      "item": "Question {number}",
       "item_placeholder": "Workbook page 12",
       "max_score": "Marked out of",
       "not_marked": "No mark",
       "marked_out_of": "Out of {max}",
-      "remove": "Remove item {number}",
-      "description": "Instructions for item {number}",
-      "description_placeholder": "Instructions (optional)",
-      "add_item": "Add item",
-      "score_for": "Mark for {item}"
+      "remove": "Remove question {number}",
+      "description": "Instructions for question {number}",
+      "add_item": "Add question",
+      "score_for": "Mark for {item}",
+      "note": "Teacher's note",
+      "deadline": "Hand in by",
+      "deadline_at": "Hand in by {time}",
+      "handed_in_warning": "{count, plural, one {1 student has} other {# students have}} handed this homework in. They see your changes at once.",
+      "handed_in_keep_item": "Not saved: a question that students have handed in cannot be removed.",
+      "handed_in_keep_post": "This post cannot be deleted because students have handed in its homework."
     }
   },
   "ws-ai-workflows": {
@@ -12377,5 +12423,78 @@
     "load_error": "Plans could not be loaded.",
     "retry": "Retry",
     "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
+  },
+  "homework_hand_in": {
+    "advanced": "Advanced",
+    "advanced_of": "{kind}: advanced",
+    "asks": "To hand in: {list}",
+    "attempt": "Attempt",
+    "attempt_number": "Attempt {number}, {time}",
+    "comment": "Comment on question {number}",
+    "comment_label": "Comment",
+    "count": {
+      "audio": "{count} recordings",
+      "image": "{count} photos",
+      "pdf": "{count} PDF files",
+      "video": "{count} videos"
+    },
+    "file": {
+      "audio": "Recording {number} of question {question}",
+      "pdf": "Open PDF file {number}",
+      "video": "Video {number} of question {question}"
+    },
+    "file_missing": "This file cannot be opened right now.",
+    "from": "from",
+    "handed_in_again_at": "Handed in again {time}",
+    "handed_in_at": "Handed in {time}",
+    "kind": {
+      "audio": "Recordings",
+      "image": "Photos",
+      "pdf": "PDF files",
+      "text": "Written answer",
+      "video": "Videos"
+    },
+    "last_comment": "Last comment: {comment}",
+    "late": "Late",
+    "legend": "To hand in for question {number}",
+    "load_failed": "The work could not be loaded.",
+    "mark": "Mark",
+    "max_of": "{kind}: at most",
+    "min_of": "{kind}: at least",
+    "minutes": "up to {minutes} minutes each",
+    "minutes_label": "Minutes at most",
+    "not_handed_in": "Not handed in",
+    "nothing": "Nothing was handed in for this question.",
+    "open_image": "Open photo {number} of question {question}",
+    "passed": "Passed",
+    "question": "Question {number}. {title}",
+    "range": "{min} to {max}",
+    "recording": "Recording",
+    "redo": "Do again",
+    "remove": "Do not ask for {kind}",
+    "required": "Required",
+    "retry": "Try again",
+    "return": "Return work",
+    "return_again": "Update marks",
+    "return_failed": "The work could not be returned. Try again.",
+    "returned": "The work was returned to the parents.",
+    "returned_at": "Returned {time}",
+    "returned_unseen": "The marks are saved. No parent can see them yet, because this student’s daily report is not shown in the app.",
+    "score": "Score of question {number}",
+    "score_out": "The score must be from 0 to the highest: question {list}.",
+    "start": "Start reports for {count, plural, one {1 student} other {# students}}",
+    "start_failed": "The reports could not be started. Try again.",
+    "started": "Reports started. Approve and send them to give the homework to families.",
+    "text_optional": "a written answer (optional)",
+    "text_required": "a written answer",
+    "to": "to",
+    "to_mark": "To mark",
+    "unmarked": "No result chosen: question {list}.",
+    "up_to": "up to {max}",
+    "verdict": "Result of question {number}",
+    "video": "Video",
+    "view": "View work",
+    "work_changed": "The work or the homework has just changed. Look at it again before you return it.",
+    "work_of": "Work of {name}"
   }
 }

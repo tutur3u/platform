@@ -299,8 +299,8 @@ export function ClassPortal({
   };
   const go = (id: string | null) => {
     void setClassId(id);
-    // The month and kind of mark carry over; the rest belong to one view.
-    setFilters({ ...NO_FILTERS, month: filters.month, marks: filters.marks });
+    // The month carries over; the rest belong to one view.
+    setFilters({ ...NO_FILTERS, month: filters.month });
     setPanel(null);
     setOutcome(null);
   };
@@ -400,7 +400,6 @@ export function ClassPortal({
         </p>
       )}
       <ClassToolbar
-        canViewScores={groups.includes('mark')}
         filters={filters}
         inClass={Boolean(current)}
         months={monthsOf(loaded.flatMap((data) => data.families))}
@@ -504,6 +503,7 @@ export function ClassPortal({
 
       {asking?.type === 'send' && (
         <SendDialog
+          canViewPosts={access?.canViewPosts ?? false}
           done={done}
           filtered={isFiltered(filters)}
           onClose={() => setAsking(null)}

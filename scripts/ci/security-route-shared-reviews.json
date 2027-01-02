@@ -1,5 +1,15 @@
 [
   {
+    "scope": "Signed links to the files of a class post in its emails.",
+    "reviewer": "independent reviewer (post email files)",
+    "reviewed": "2027-01-02",
+    "review_by": "2027-01-29",
+    "files": [
+      "da3cb2bad06daa2e16f9fbd69845ad691187b912ea117dd1cfc735ffdcf128a8  apps/web/src/lib/post-email-media.ts",
+      "18a65b3efc6051e33e07b965fe4a112be419d41c798d0565b5814111d6c9214f  apps/web/src/lib/rich-media/files.ts"
+    ]
+  },
+  {
     "scope": "Learn parent link listing and acceptance for the signed-in account.",
     "reviewer": "independent reviewer (parent links)",
     "reviewed": "2026-12-30",

@@ -382,6 +382,21 @@ them in any track. For the first upload to a track that parents can use:
 6. Note the version code in every track again. The track for parents must show
    the number from step 2, and the other tracks what they had in step 1.
 
+## Camera, microphone and the store forms
+
+The app asks for the camera and microphone when a parent takes a photo or records
+homework. The reasons are in `app.config.ts`, in English and Vietnamese. Before
+the first release with homework, update both stores:
+
+- **App Store Connect → App Privacy:** photos or videos, audio data and other user
+  content, linked to the person, for app functionality, not for tracking.
+- **Play Console → Data safety:** photos, videos, voice recordings and files,
+  collected for app functionality, encrypted in transit. Android asks for
+  `CAMERA`, `RECORD_AUDIO` and `MODIFY_AUDIO_SETTINGS`.
+- **Privacy policy:** name children's homework files and how long they are kept.
+
+The app has no background audio and no access to the whole photo library.
+
 ## Phone alerts
 
 Alerts are off until every step below is done. The notification list in the app

@@ -6,6 +6,13 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { getRequestBearerToken } from '@/lib/auth/mobile-client-credential';
+import { readClassDay, withHandIns } from './parent-class-day';
+import {
+  finishHomeworkFile,
+  saveHomework,
+  startHomeworkFile,
+} from './parent-homework';
+import { readMessage } from './parent-message';
 import {
   listNotices,
   markNoticesRead,
@@ -22,6 +29,8 @@ import {
 import { parseParentInvoice } from './parent-portal-invoices';
 import { parseParentDaily, parseParentReports } from './parent-portal-reports';
 import {
+  callPrivate,
+  notFound,
   type ParentHandler,
   type PortalParams,
   unavailable,
@@ -79,10 +88,6 @@ const detail = z.strictObject({
 });
 const missing = z.strictObject({ child: z.null() });
 
-function notFound() {
-  return NextResponse.json({ error: 'not_found' }, { status: 404 });
-}
-
 async function readPortal(
   partner: Partner,
   parentId: string,
@@ -111,24 +116,6 @@ async function readPortal(
       invoicesIncomplete: true,
     }),
   });
-}
-
-async function callPrivate(
-  fn:
-    | 'read_partner_parent_reports'
-    | 'read_partner_parent_daily'
-    | 'read_partner_parent_invoice',
-  args: Record<string, string>
-) {
-  const db = await createAdminClient({ noCookie: true });
-  // The generated database types do not list these functions yet.
-  const scoped = db.schema('private') as unknown as {
-    rpc: (
-      name: string,
-      args: Record<string, string>
-    ) => PromiseLike<{ data: unknown; error: unknown }>;
-  };
-  return scoped.rpc(fn, args);
 }
 
 async function readReports(
@@ -164,7 +151,7 @@ async function readDaily(owner: Record<string, string>, childId: string) {
       owner
     );
     if (error) throw error;
-    return parseParentDaily(data, childId);
+    return withHandIns(owner, parseParentDaily(data, childId));
   } catch (error) {
     console.error('Failed to read daily reports', {
       code: (error as { code?: unknown }).code,
@@ -195,7 +182,10 @@ async function readInvoice(
  * has passed the account's second step. The handler gets the parent's ID
  * and the center to read: the one the app asks for, if this account may.
  */
-function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
+function parentRoute(
+  handle: ParentHandler,
+  { appWrite = false, maxRequests = 60 } = {}
+) {
   const authorized = withSessionAuth<PortalParams>(
     async (request, { user, supabase }, params) => {
       const token = getRequestBearerToken(request.headers);
@@ -244,10 +234,11 @@ function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
       return response;
     },
     {
-      rateLimit: { windowMs: 60_000, maxRequests: 60 },
+      rateLimit: { windowMs: 60_000, maxRequests },
       // The parent app cannot solve the browser challenge that writes ask for.
-      // These writes only mark the signed-in parent's own notices and set
-      // which account a phone's push token belongs to.
+      // These writes only mark the signed-in parent's own notices, set which
+      // account a phone's push token belongs to, and hand in a linked child's
+      // homework.
       // Rate limits, suspensions and server reputation challenges still apply.
       ...(appWrite && {
         stepUpExempt: async (user) => !user.is_anonymous,
@@ -306,6 +297,7 @@ export const getEasyReport = parentPortalGet('report');
 export const getEasyInvoice = parentPortalGet('invoice');
 
 export const listEasyNotices = parentRoute(listNotices);
+export const getEasyMessage = parentRoute(readMessage);
 export const markEasyNoticesRead = parentRoute(markNoticesRead, {
   appWrite: true,
 });
@@ -315,3 +307,13 @@ export const saveEasyDevice = parentRoute(saveDevice, {
 export const removeEasyDevice = parentRoute(removeDevice, {
   appWrite: true,
 });
+
+/** Handing in several photos takes a few requests for each. */
+const handingIn = { appWrite: true, maxRequests: 180 };
+export const getEasyClassDay = parentRoute(readClassDay);
+export const saveEasyHomework = parentRoute(saveHomework, handingIn);
+export const startEasyHomeworkFile = parentRoute(startHomeworkFile, handingIn);
+export const finishEasyHomeworkFile = parentRoute(
+  finishHomeworkFile,
+  handingIn
+);

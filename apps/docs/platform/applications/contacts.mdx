@@ -96,7 +96,9 @@ classes or all of them in one step.
 - **Homework or exams:** online tests are exams. A gradebook mark is homework
   when its name or one of its categories contains "BTVN", "Bài tập" or
   "Homework", with or without accents; every other mark is an exam. Homework
-  marks entered on a class post reach parents inside the monthly report only.
+  marks entered on a class post are not listed here. They go with the class
+  day's daily report, or with a monthly report sent to one family by staff who
+  can view scores.
 - **Class of an item:** an invoice for no class, or for a class the student has
   left, is listed in each of the student's classes and sent once. Archived and
   guest groups are not listed. Families of students in no listed class share
@@ -132,6 +134,11 @@ closes or changes the account itself.
   emails.
 - **Who is listed:** current students in a class, and any student with a parent.
   Students without a login can have parents, because the link names the contact.
+- **Names and emails:** each parent is listed with their email. A parent who
+  connected through Learn shows the email and name of their Tuturuuu account.
+  Staff can edit the name in **Manage**; the new name shows for every student of
+  that parent in the parent portal, and the account keeps its own. The email
+  cannot be edited, because it decides who can accept the invite.
 - **Learn stays closed:** links made here never open the student's coursework in
   Learn (`learn_access` is false). Learn's own invites still do. A parent who
   already has a Learn link keeps that one link for both.
@@ -152,7 +159,8 @@ closes or changes the account itself.
   ends in the same step and the list says so. A new account needs a new invite
   and a new verification, even with the same email. The web deletion page warns
   a verified parent first; the mobile app's deletion screen does not.
-- **Removing:** clears the parent's name and email from the list. A connected
+- **Removing:** clears the parent's name and email from the list. A name staff
+  gave an account goes once it is connected to none of the students. A connected
   parent has to be disconnected first.
 
 Regression coverage lives in
@@ -184,11 +192,17 @@ button never sends an email, and an email never shares a report in the app.
 - **App status:** each row shows whether parents have the report, opened it, have
   an older version, or why it cannot be sent.
 - **Daily reports:** one student's result on one class post, with the post's
-  content, whether the homework is done and the note on this student. It can be
+  content, the homework with its marks, whether it is done and the note on this
+  student. Whoever can open the post already sees those marks, so sending them
+  does not need `view_user_groups_scores`. A mark without a maximum, or above
+  it, is left out. It can be
   sent once both the post and the individual homework result are approved,
   for 60 days after the class. A family keeps what it has after that, unless the
-  result is edited. It never shows a mark or a score.
-- **Marks:** have no approval and no email. Staff share them from the parent
+  result is edited.
+- **From the class post:** the page where staff mark homework shows each
+  student's app status. **Send to parent app** sends one student's approved
+  result, or every one a parent can still receive among the students listed.
+- **Marks:** tests and gradebook marks have no approval and no email. Staff share them from the parent
   portal page.
 - **Reports from before:** nothing already emailed is shared by itself. A report
   approved before the center began sharing (`reports_from` in
@@ -198,10 +212,10 @@ button never sends an email, and an email never shares a report in the app.
 - **In the parent app:** the **Report** tab switches between **Monthly** and
   **Daily**. Daily lists the newest 60 class days. If only the daily reports
   cannot be read, the monthly ones stay available.
-- **Release order:** Apply and verify the migrations before enabling the new
-  requests. Check the existing website against the upgraded database. Then
-  release the website, `cron-control`, Contacts and the app. Keep
-  `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied.
+- **Release order:** Apply and verify the migrations first. Check the existing
+  website against the upgraded database. Then release the website and
+  `cron-control`, then Contacts, then the app. Turn `CONTACTS_EDUCATION_EXTRAS`
+  on last.
   Daily delivery also requires the partner's separate `daily_enabled` setting.
   Leave it off until the website, push worker and phone can read daily notices.
   Older readers can reject the entire feed if it contains a daily notice.
@@ -268,6 +282,8 @@ selected child and opens each one with its class records.
   Staff see the exact records in the preview, and publication is refused if they
   changed since. Later edits reach parents only when the report is withdrawn and
   published again. Withdrawing a report deletes its copy.
+- **Sending from the class page:** the confirmation has each report's class
+  records ticked. Unticking them sends the report without attendance and lessons.
 - **Staff rights:** a copy holds only what the person sharing it may see. Marks,
   homework marks included, need `view_user_groups_scores`; lessons need
   `view_user_groups_posts`; attendance needs `check_user_attendance`. The preview
@@ -283,11 +299,16 @@ selected child and opens each one with its class records.
 - **Staff preview:** Contacts shows the parts of a report in the order, words and
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
-- **Approval:** a class post appears once it is approved, or once this student's
-  result on it is, because the approvals page decides on both together. When expanded editing and post
-  approval are on and the editor lacks `approve_posts`, changing a post puts it and
-  its results back to pending; changing one student's comment or homework puts
-  back that result only. Reports the family already has keep their copy.
+- **Approval:** a class post appears once it is approved. With expanded editing
+  on, approving one student's result also approves the pending post it belongs to,
+  because the approver decides on both together; **Approve all** does the same for
+  every post it covers. The page says so beside the buttons. With expanded editing
+  off, approving a result leaves its post as it is. A rejected post stays rejected,
+  and rejecting or unapproving a result leaves the post as it is. When expanded
+  editing and post approval are on and the editor lacks `approve_posts`, changing a
+  post puts it and its results back to pending; changing one student's comment or
+  homework puts back that result only. Reports the family already has keep their
+  copy.
 - **What an approver decides on:** the approvals page shows each homework item
   with this student's result: done, not done or not checked, and the mark. A
   decision applies to the content that was open. If the post, homework, comment
@@ -315,10 +336,132 @@ Regression coverage:
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/app-wording.test.ts`
 and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
 
+### Formatted class posts and homework
+
+- **Editing in place:** the post's own page (the eye button in a class) shows its
+  title, content and note, and **Edit post** changes them there. Only the changed
+  fields are saved, and staff stay on the page. The pencil in the list opens the
+  same editor. Both need `update_user_groups_posts`.
+- **What can be formatted:** the content of a post, one teacher's note for the
+  whole homework, and the instructions of each question. Each takes headings,
+  bold, italic, underline, links, lists, up to 10 images of 10 MB, one uploaded
+  video of 100 MB and 5 YouTube videos. The note has up to 2,000 characters.
+- **Plain text stays:** `content` and each homework `description` keep the same
+  words without formatting. Lists, search, Teach and the parent app read them. When
+  one is edited outside the formatting editor, its old formatting is no longer
+  shown.
+- **Approval:** formatting, files and the note count as content. An editor
+  without `approve_posts` sends the post back to pending, and approvers see the
+  images and videos before they decide.
+- **Files:** kept in the workspace's private storage. Staff who can see or
+  approve posts get links that last an hour. A file that no saved post ever used
+  is deleted after two days; a file that a post was saved with is kept.
+- **Email:** the report email shows the formatting and images. Mail apps do not
+  play video, so a video is a link that opens in the browser. Links in an email do
+  not expire, and anyone the email is forwarded to can open them. Emails that an
+  administrator starts by hand from the queue page in Admin have plain text only.
+- **Parent app:** shows the formatting, images, videos and the note when a parent
+  opens a class day. Older versions of the app show the plain text.
+- **Default:** off with the other expanded education features. Posts then keep
+  the plain editor, and the API refuses formatted posts.
+
+Regression coverage: `apps/database/supabase/tests/class-post-formatting.sql`,
+`packages/users-core/src/lib/posts/post-write.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/post-media/post-media.test.ts`,
+`apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/post-content.test.tsx`
+and `packages/users-ui/src/components/approval-post-text.test.tsx`.
+
+### Homework handed in through the parent app
+
+- **What staff ask for:** each question of a class post's homework can ask for
+  photos, videos, recordings, PDF files and a written answer, each file kind with
+  its own minimum and maximum. **Advanced** limits the formats and the length of a
+  video. A question that asks for nothing is listed as
+  plain homework.
+- **Limits for one question:** 10 photos of 10 MB, 3 videos of 100 MB and 3
+  minutes, 3 recordings of 10 minutes, 3 PDF files of 20 MB, and 2,000
+  characters.
+- **Deadline:** optional, for the homework as a whole. Late work is accepted and
+  labelled late. Moving the deadline changes that label for work already handed in.
+  A day picked without a time lasts until 23:59.
+- **When families get it:** with the student's approved daily report. A report
+  needs a result for the student, so **Start reports** on the post's page creates
+  one with nothing marked for everyone who has none.
+- **Before it is marked:** a question to hand in stays unchecked, not undone, in
+  the parent app and in the report email.
+- **In the parent app:** tapping any question opens the whole homework: the
+  note, each question, then the fields to hand in. Work saves itself as a draft
+  that both parents of the child share, and continues on another phone. Work can
+  be changed and handed in again. Two phones never overwrite each other: the
+  later one is asked to load the newer work.
+- **What staff see:** whether and when each student handed in, and the answers and
+  files of every attempt, for anyone who can see the class post
+  (`view_user_groups_posts`).
+- **Marking:** staff with `update_user_groups_posts` mark each question as passed
+  or to do again, with an optional score and comment, then **Return work**. Every
+  question needs a result first. Marks typed so far stay while the page is open,
+  and are not saved until the work is returned.
+- **Returned work reaches parents at once:** with a notification, without
+  approval, because it answers one family's own work. Returning it does not send
+  the daily report again. If no parent can see the report at that moment, staff
+  are told so and the marks show once it is visible.
+- **Doing it again:** only questions that did not pass open again. A passed answer
+  stays as it was, and its files cannot be changed. Each attempt is kept with its
+  marks. Work that is done again is not labelled late.
+- **Correcting marks:** returning the same attempt again replaces its marks and
+  tells parents that they were updated. If the work or the homework changed while
+  staff were marking, nothing is saved and they are asked to look again.
+- **Done or not:** returned marks count for the student's overall result. A
+  question staff had already ticked by hand keeps that result. Questions of work
+  that was handed in leave the tick list, because marking gives their result.
+- **Changing homework already handed in:** staff are told how many students handed
+  in. A question with handed-in work, and its post, cannot be deleted; deleting
+  the whole class is still possible and keeps the work.
+- **What is live:** the note, formatting, requirements and deadline are read when
+  the parent opens the day, so an edit shows without sending the report again. The
+  exception is asking for work for the first time on a day that was already sent
+  with unmarked homework: that day is hidden until staff send it again. An
+  editor without `approve_posts` still sends the post back to pending, which
+  hides the day until it is approved.
+- **Files:** kept in the workspace's private storage without an end date. Only
+  parents linked to that child get links to them, which last an hour. A file no
+  saved answer names is deleted after two days, also when newer work replaced it
+  before it was returned. Every returned attempt keeps its files. There is no way
+  to delete handed-in work, also after a student or a class is removed.
+- **Permissions:** the app asks for the camera or microphone when a parent taps
+  that button. Choosing a file needs no permission.
+- **Exceptions:** only the React Native app hands work in. Versions without it
+  show the titles and plain instructions. Photos in other formats, such as HEIC,
+  become JPG on the phone. An iPhone shrinks videos to 360 lines when a question
+  allows three minutes and to 540 lines when it allows less, and removes the
+  place from photos and videos. Android does not shrink videos, so a long one in
+  high quality can pass 100 MB and is refused.
+- **Release order:** the migrations, then the website and the `cron-control`
+  worker, then Contacts, then the app, and the education switch last. A worker
+  that does not know notices about returned homework rejects every alert claimed
+  with one. The website and older apps work with and without the migrations; older
+  apps skip these notices.
+- **Default:** off with the other expanded education features. The API then
+  refuses homework to hand in.
+
+Regression coverage: `apps/database/supabase/tests/partner-parent-homework.sql`,
+`packages/users-core/src/lib/homework-hand-in.test.ts`,
+`packages/users-core/src/lib/posts/post-write.test.ts`,
+`apps/web/src/app/api/v1/partners/parent-homework.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/user-groups/[groupId]/posts/[postId]/homework/[userId]/route.test.ts`,
+`apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
+`apps/cron-control/src/partner-parent-push.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/hand-in.test.tsx`,
+`marking.test.tsx` alongside it,
+and `apps/easy-learning-center-react-native/test/homework.test.tsx`.
+
 ### Grades and exam comments
 
 The **Grades** (**Điểm**) tab lists each published test and mark with its result
-and the teacher's comment on it.
+and the teacher's comment on it. In the React Native
+app the overall score of a monthly report is not listed here; it stays with its
+report under **Report**. The Flutter app lists it here as well.
 
 - **Adding a comment:** staff who hold both `view_user_groups_scores` and
   `update_user_groups_scores` write one per item in the parent portal preview,
@@ -381,6 +524,25 @@ there, and messages from staff.
   with access to the page sees and edits the same drafts, at most 200 per
   workspace. A draft that someone else changed, sent or deleted since it was
   opened is neither overwritten nor sent.
+- **Formatting:** bold, italic, underline, one heading size, bulleted and numbered
+  lists, and links to web, mail and phone addresses. The server refuses anything
+  else. The app shows a message in its own fonts and colors.
+- **Pictures and videos** stand between the words, where staff put them. One message
+  holds up to 10 images of 10 MB (JPEG, PNG, WebP or GIF), one uploaded video of
+  100 MB (MP4 or MOV) and five YouTube videos. Text is limited to 2,000 characters.
+  The browser makes large photos smaller and removes their camera data before
+  upload. A YouTube player loads only after the parent taps it.
+- **Where the files are:** in the workspace's storage under
+  `.tuturuuu/parent-messages/`, which Drive does not show. Parents and staff get links
+  that work for an hour. Uploads that no message or draft has used for two days are
+  deleted at a later upload. The storage project's own file size limit also applies; the local one is
+  50 MiB.
+- **Opening a message:** a tap on a message opens it on its own page in the app,
+  with images that open full screen. The list shows its first lines. An app
+  version without this page shows the text, with `[Hình ảnh]` and `[Video]` where
+  the files are. The app reads the page from
+  `GET /api/v1/partners/easy/parent/notifications/{noticeId}`, which answers 404
+  for a message that parent cannot see.
 - **Who gets it:** all parents, classes, single parents or a mix. A parent gets a
   message once, however many children or classes match. Classes and **All
   parents** are looked up when the message is sent, not when the draft is saved.
@@ -405,6 +567,11 @@ there, and messages from staff.
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-notices.sql`,
 `apps/database/supabase/tests/partner-parent-messages.sql`,
+`apps/database/supabase/tests/partner-parent-rich-messages.sql`,
+`packages/users-core/src/lib/message-content.test.ts`,
+`apps/web/src/app/api/v1/partners/parent-message.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-message-media.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/message-body-editor.test.tsx`,
 `apps/web/src/app/api/v1/partners/parent-notices.test.ts`,
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-announcements.test.ts`,
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/announcements.test.tsx`,

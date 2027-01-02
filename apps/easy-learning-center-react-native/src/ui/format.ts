@@ -27,6 +27,20 @@ export const formatMoment = (value: Date, language: Language): string =>
     minute: '2-digit',
   }).format(value);
 
+/** When homework is due, with its weekday. */
+export const formatDeadline = (value: Date, language: Language): string =>
+  new Intl.DateTimeFormat(locales[language], {
+    weekday: 'long',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(value);
+
+/** `1:05` for 65 seconds. */
+export const formatLength = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
 export const formatMonth = (value: Day, language: Language): string =>
   formatDay(value, language, {
     month: language === 'vi' ? 'numeric' : 'short',

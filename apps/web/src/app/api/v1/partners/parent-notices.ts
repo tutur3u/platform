@@ -21,7 +21,7 @@ const notices = z.strictObject({
       z.discriminatedUnion('kind', [
         z.strictObject({
           ...common,
-          kind: z.enum(['report', 'daily', 'grade', 'invoice']),
+          kind: z.enum(['report', 'daily', 'homework', 'grade', 'invoice']),
           /** True when every item was already shared and has been corrected. */
           updated: z.boolean(),
           childId: z.uuid(),
@@ -38,6 +38,8 @@ const notices = z.strictObject({
           kind: z.literal('announcement'),
           title: z.string().min(1),
           body: z.string().min(1),
+          /** Has formatted text, images or videos to read in full. */
+          rich: z.literal(true).optional(),
         }),
       ])
     )

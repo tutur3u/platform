@@ -33,6 +33,7 @@ import {
   useLatestApprovedPostLog,
 } from '../hooks/use-approvals';
 import { ApprovalHomework } from './approval-homework';
+import { ApprovalPostText } from './approval-post-text';
 import {
   ApprovalDetailHeader,
   ApprovalDetailSidebar,
@@ -327,6 +328,14 @@ export function ApprovalDetailDialog({
     );
   };
 
+  // Files can change while the words, which the comparison shows, do not.
+  const formatted = 'formatted_content' in item && item.formatted_content;
+  const renderPost = () => (
+    <ApprovalPostText content={formatted} text={item.content} wsId={wsId}>
+      {renderContent(item.content)}
+    </ApprovalPostText>
+  );
+
   // Helper function to render feedback/notes
   const renderFeedbackOrNotes = (
     text: string | null | undefined,
@@ -400,12 +409,12 @@ export function ApprovalDetailDialog({
               />
             </div>
           ) : (
-            renderContent(item.content)
+            renderPost()
           )}
         </CollapsibleContent>
       </Collapsible>
 
-      {!isReport && <ApprovalHomework homework={item.homework} />}
+      {!isReport && <ApprovalHomework item={item} wsId={wsId} />}
       {isReport ? (
         <>
           {/* Score Section */}
@@ -548,8 +557,9 @@ export function ApprovalDetailDialog({
                         viewMode="unified"
                         showLineNumbers={false}
                       />
-                      {previousVersion?.content === (item.content ?? '') &&
-                        renderContent(item.content)}
+                      {(formatted ||
+                        previousVersion?.content === (item.content ?? '')) &&
+                        renderPost()}
                     </div>
 
                     {isReport && (
@@ -612,7 +622,7 @@ export function ApprovalDetailDialog({
                       </>
                     )}
 
-                    {!isReport && <ApprovalHomework homework={item.homework} />}
+                    {!isReport && <ApprovalHomework item={item} wsId={wsId} />}
                     {!isReport &&
                       (item.notes || previousPostVersion?.notes) && (
                         <div className="space-y-2">

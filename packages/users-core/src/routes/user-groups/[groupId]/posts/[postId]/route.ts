@@ -1,15 +1,16 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import {
-  MAX_LONG_TEXT_LENGTH,
-  MAX_MEDIUM_TEXT_LENGTH,
-  MAX_NAME_LENGTH,
-} from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
-import { z } from 'zod';
+import { CONTACTS_EDUCATION_EXTRAS } from '../../../../../lib/education-extras';
 import { withPostApprovalReset } from '../../../../../lib/post-approval-reset';
-import { HomeworkItemsSchema } from '../../../../../lib/post-homework';
+import {
+  keepPostMedia,
+  needsEducationExtras,
+  postPatch,
+  UpdatePostSchema,
+} from '../../../../../lib/posts/post-write';
 import { revalidateUserGroupCache } from '../../../../../lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
+import { HANDED_IN, isHandedInError } from '../../../../../lib/posts/handed-in';
 import {
   hasUserGroupPostInWorkspace,
   resolveUserGroupRouteWorkspaceId,
@@ -19,17 +20,11 @@ interface Params {
   params: Promise<{ groupId: string; postId: string; wsId: string }>;
 }
 
-const UpdateGroupPostSchema = z
-  .object({
-    title: z.string().max(MAX_NAME_LENGTH).nullable().optional(),
-    content: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
-    notes: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
-    homework_content: HomeworkItemsSchema.optional(),
-  })
-  .strict()
-  .refine((value) => Object.keys(value).length > 0, {
-    message: 'At least one field is required',
-  });
+const handedIn = () =>
+  NextResponse.json(
+    { code: HANDED_IN, message: 'Students have handed in this homework' },
+    { status: 409 }
+  );
 
 async function resolveScopedPost(
   req: Request,
@@ -102,12 +97,16 @@ export async function PUT(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid JSON body' }, { status: 400 });
   }
 
-  const parsedBody = UpdateGroupPostSchema.safeParse(rawBody);
+  const parsedBody = UpdatePostSchema.safeParse(rawBody);
   if (!parsedBody.success) {
     return NextResponse.json(
       { message: 'Invalid data', errors: parsedBody.error.issues },
       { status: 400 }
     );
+  }
+  const write = postPatch(parsedBody.data);
+  if (!write || (!CONTACTS_EDUCATION_EXTRAS && needsEducationExtras(write))) {
+    return NextResponse.json({ message: 'Invalid data' }, { status: 400 });
   }
 
   const scoped = await resolveScopedPost(
@@ -119,6 +118,12 @@ export async function PUT(req: Request, { params }: Params) {
 
   let changes: Awaited<ReturnType<typeof withPostApprovalReset>>;
   try {
+    if (!(await keepPostMedia(scoped.sbAdmin, scoped.wsId, write.mediaIds))) {
+      return NextResponse.json(
+        { message: 'A file of the post is missing' },
+        { status: 400 }
+      );
+    }
     changes = await withPostApprovalReset(
       scoped.sbAdmin,
       {
@@ -126,10 +131,10 @@ export async function PUT(req: Request, { params }: Params) {
         postId: scoped.postId,
         wsId: scoped.wsId,
       },
-      parsedBody.data
+      write.patch
     );
   } catch (error) {
-    console.error('Error resetting post approval', {
+    console.error('Error preparing a post edit', {
       error,
       postId: scoped.postId,
       wsId: scoped.wsId,
@@ -149,6 +154,7 @@ export async function PUT(req: Request, { params }: Params) {
     .select('id')
     .maybeSingle();
 
+  if (isHandedInError(error)) return handedIn();
   if (error) {
     console.error('Error updating workspace user group post', {
       error,
@@ -186,6 +192,7 @@ export async function DELETE(req: Request, { params }: Params) {
     .select('id')
     .maybeSingle();
 
+  if (isHandedInError(error)) return handedIn();
   if (error) {
     console.error('Error deleting workspace user group post', {
       error,

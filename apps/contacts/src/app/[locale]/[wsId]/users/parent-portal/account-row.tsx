@@ -27,6 +27,7 @@ import type {
 
 export type AccountAction =
   | 'invite'
+  | 'rename'
   | 'verify'
   | 'stop'
   | 'cancel'
@@ -65,6 +66,10 @@ export function otherSteps(parent: StudentParent): AccountAction[] {
   // Turns down whoever accepted, or ends a stopped connection for good.
   return [parent.linkActive ? 'disconnect' : 'remove'];
 }
+
+/** An account that is gone has no record to keep a new name on. */
+export const canRename = ({ guardianId, status }: StudentParent) =>
+  guardianId !== null || status !== 'account_deleted';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const daysLeft = (expiresAt: string, now = Date.now()) =>
@@ -138,14 +143,12 @@ function Parent({
   const next = nextStep(parent);
   return (
     <li className={PARENT_GRID}>
-      <div className="min-w-0 text-sm">
-        <p className="wrap-anywhere">{name}</p>
+      <p className="wrap-anywhere flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+        <span>{name}</span>
         {parent.email && parent.email !== name && (
-          <p className="wrap-anywhere text-muted-foreground text-xs">
-            {parent.email}
-          </p>
+          <span className="text-muted-foreground text-xs">{parent.email}</span>
         )}
-      </div>
+      </p>
       <p
         className={`col-start-1 flex items-start gap-1.5 text-sm md:col-start-auto ${color}`}
       >
@@ -228,6 +231,13 @@ function ParentMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {canRename(parent) && (
+          <DropdownMenuItem
+            onSelect={() => pick({ type: 'rename', parent, student })}
+          >
+            {t('accounts.action.rename')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => pick({ type: 'invite', student })}>
           {t('accounts.invite_another')}
         </DropdownMenuItem>

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleStaffAccounts } from './staff-accounts';
 import { handleStaffAnnouncements } from './staff-announcements';
 import { handleStaffClasses } from './staff-classes';
+import { handleStaffMessageMedia } from './staff-message-media';
 import { handleStaffParentPortal } from './staff-parent-portal';
 import { handleStaffReports } from './staff-reports';
 
@@ -74,6 +75,13 @@ describe('parent accounts without the other education features', () => {
         { type: 'withdraw' as const, announcementId: id },
       ].map((action) =>
         handleStaffAnnouncements(post({}), staff, id, action, rpc)
+      ),
+      ...[
+        { type: 'start' as const },
+        { type: 'finish' as const, mediaId: id },
+        { type: 'read' as const },
+      ].map((action) =>
+        handleStaffMessageMedia(post({}), staff, id, action, rpc)
       ),
       ...(['status', 'send'] as const).map((action) =>
         handleStaffReports(post({}), staff, id, action, rpc)

@@ -517,6 +517,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/email/post-media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/email/unsubscribe"
     },
     {
@@ -1552,6 +1557,26 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/homework"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]"
     },
     {
@@ -1583,6 +1608,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/partners/easy/parent/devices"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/notifications/[noticeId]"
     },
     {
       "family": "api-core",
@@ -3122,6 +3152,16 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/media"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/recipients"
     },
     {
@@ -3278,6 +3318,16 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/personal-journal"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/post-media/[mediaId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/post-media"
     },
     {
       "family": "api-core",
@@ -3708,6 +3758,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/user-groups/[groupId]/members"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/user-groups/[groupId]/posts/[postId]/homework/[userId]"
     },
     {
       "family": "api-core",

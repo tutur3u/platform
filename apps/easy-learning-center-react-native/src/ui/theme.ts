@@ -5,12 +5,15 @@ import {
   useTheme,
 } from 'react-native-paper';
 
-/** Font files by the names `index.tsx` loads them under. */
+/** Font files by the names `register.tsx` loads them under. */
 export const fontFamilies = {
   display: 'Montserrat_800ExtraBold',
   heading: 'Montserrat_700Bold',
+  headingItalic: 'Montserrat_700Bold_Italic',
   body: 'Nunito_400Regular',
+  italic: 'Nunito_400Regular_Italic',
   strong: 'Nunito_700Bold',
+  strongItalic: 'Nunito_700Bold_Italic',
 } as const;
 
 /**

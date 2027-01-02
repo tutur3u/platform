@@ -34,6 +34,7 @@ import { Wordmark } from './brand';
 import { formatPeriod, formatShortDay } from './format';
 import { InboxScreen } from './inbox-screen';
 import { InvoiceScreen } from './invoices/invoice-screen';
+import { MessageScreen } from './messages/message-screen';
 import { type ReportKind, ReportsBody } from './reports/reports-body';
 import { useBrandTheme } from './theme';
 import { GradeList, InvoiceList, type Section, sections } from './sections';
@@ -50,6 +51,7 @@ const appBarMode = Platform.OS === 'ios' ? 'center-aligned' : 'small';
 const noticeSections: Record<ItemNotice['kind'], Section> = {
   report: 'reports',
   daily: 'reports',
+  homework: 'reports',
   grade: 'grades',
   invoice: 'invoices',
 };
@@ -79,7 +81,7 @@ export function HomeScreen(props: {
   // and the parent may have changed the phone's settings.
   useReturnToApp(
     useCallback(() => {
-      void controller.refresh();
+      void controller.refreshOnReturn();
       void notices.refresh();
       void notices.syncPush();
     }, [controller, notices])
@@ -97,10 +99,18 @@ export function HomeScreen(props: {
   const child = state.children.find(({ id }) => id === state.selectedChildId);
   const reading = section === 'notifications';
   const unread = unreadCount(inbox);
-  useEffect(() => notices.onTap(() => setSection('notifications')), [notices]);
+  useEffect(
+    () =>
+      notices.onTap(() => {
+        notices.closeMessage();
+        setSection('notifications');
+      }),
+    [notices]
+  );
   const report = section === 'reports' ? state.opened : null;
   const daily = section === 'reports' ? state.openedDaily : null;
   const invoice = section === 'invoices' ? state.openedInvoice : null;
+  const message = reading ? inbox.opened : null;
   const page = report
     ? { title: reportTitle(report, t, language), close: controller.closeReport }
     : daily
@@ -110,7 +120,9 @@ export function HomeScreen(props: {
             title: t(invoice.receipt ? 'receipt' : 'invoice'),
             close: controller.closeInvoice,
           }
-        : null;
+        : message
+          ? { title: t('announcement'), close: notices.closeMessage }
+          : null;
   const close = useRef(page?.close);
   close.current = page?.close;
   const paged = page !== null;
@@ -128,7 +140,7 @@ export function HomeScreen(props: {
     const { kind, childId, itemId } = notice;
     setSection(noticeSections[kind]);
     if (kind === 'report') setReportKind('monthly');
-    if (kind === 'daily') setReportKind('daily');
+    if (kind === 'daily' || kind === 'homework') setReportKind('daily');
     await controller.showItem(kind, childId, itemId);
   };
 
@@ -186,12 +198,25 @@ export function HomeScreen(props: {
       ) : null}
       <View style={[styles.fill, { paddingLeft: left, paddingRight: right }]}>
         {reading ? (
-          <InboxScreen
-            notices={notices}
-            state={inbox}
-            onOpen={(notice) => void openNotice(notice)}
-            onSignOut={() => setConfirming(true)}
-          />
+          <>
+            {/* Stays where it was scrolled to while a message is open. */}
+            <View style={message ? styles.hidden : styles.fill}>
+              <InboxScreen
+                notices={notices}
+                state={inbox}
+                onOpen={(notice) => void openNotice(notice)}
+                onSignOut={() => setConfirming(true)}
+              />
+            </View>
+            {message ? (
+              <MessageScreen
+                key={message.notice.id}
+                opened={message}
+                onReload={notices.reloadMessage}
+                onSignOut={() => setConfirming(true)}
+              />
+            ) : null}
+          </>
         ) : (
           <HomeBody
             state={state}
@@ -226,6 +251,7 @@ export function HomeScreen(props: {
         onTabPress={({ route }) => {
           // A tab always leads to its list.
           controller.closeAll();
+          notices.closeMessage();
           setSection(route.key as Section);
         }}
         activeIndicatorStyle={styles.indicator}
@@ -359,6 +385,7 @@ function HomeBody(props: {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  hidden: { display: 'none' },
   balance: { width: 48 },
   indicator: { borderRadius: 8 },
 });

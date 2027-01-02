@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as finishFile } from './easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]/route';
+import { POST as startFile } from './easy/parent/children/[childId]/daily/[dailyId]/files/route';
+import { POST as saveHomework } from './easy/parent/children/[childId]/daily/[dailyId]/homework/route';
+import { GET as classDay } from './easy/parent/children/[childId]/daily/[dailyId]/route';
 import { GET as invoice } from './easy/parent/children/[childId]/invoices/[invoiceId]/route';
 import { GET as report } from './easy/parent/children/[childId]/reports/[reportId]/route';
 import { GET as reports } from './easy/parent/children/[childId]/reports/route';
@@ -11,6 +15,7 @@ import { GET as list } from './easy/parent/children/route';
 import { POST as removeDevice } from './easy/parent/devices/remove/route';
 import { POST as saveDevice } from './easy/parent/devices/route';
 import { POST as markRead } from './easy/parent/notifications/read/route';
+import { GET as message } from './easy/parent/notifications/[noticeId]/route';
 import { GET as notices } from './easy/parent/notifications/route';
 import { GET as servers } from './easy/parent/servers/route';
 
@@ -72,7 +77,12 @@ const routes: [string, Handler, body?: object][] = [
   ['reports', reports],
   ['report', report],
   ['invoice', invoice],
+  ['class day', classDay],
+  ['save homework', saveHomework, {}],
+  ['start a file', startFile, {}],
+  ['finish a file', finishFile, {}],
   ['notices', notices],
+  ['message', message],
   ['mark read', markRead, { ids: [itemId] }],
   ['save phone', saveDevice, { token, platform: 'ios', language: 'vi' }],
   ['remove phone', removeDevice, { token }],
@@ -106,7 +116,14 @@ async function open(
       ...(body && { body: JSON.stringify(body) }),
     }),
     {
-      params: Promise.resolve({ childId, reportId: itemId, invoiceId: itemId }),
+      params: Promise.resolve({
+        childId,
+        reportId: itemId,
+        dailyId: itemId,
+        fileId: itemId,
+        invoiceId: itemId,
+        noticeId: itemId,
+      }),
     }
   );
 }
@@ -212,6 +229,7 @@ describe('the server a parent account reads', () => {
       report: { child: null },
       invoice: { child: null },
       notices: { notices: [] },
+      message: { message: null },
       'save phone': false,
     };
     for (const route of routes) {

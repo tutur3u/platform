@@ -214,6 +214,53 @@ describe('staff messages to families', () => {
     );
   });
 
+  it('sends and saves formatted text, with its plain text read from it', async () => {
+    const content = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Hi', marks: [{ type: 'bold' }] }],
+        },
+        {
+          type: 'media',
+          attrs: { mediaId: id, kind: 'image', width: 8, height: 6 },
+        },
+      ],
+    };
+    deps.rpc.mockResolvedValue({ data: { id, recipients: 2 }, error: null });
+    const words = { p_body: 'Hi\n[Hình ảnh]', p_content: content };
+    expect(
+      (await call(announce, { ...message, body: 'Other', content })).status
+    ).toBe(201);
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_announce_v3',
+      expect.objectContaining(words)
+    );
+    await call(save, { ...draft, content });
+    expect(deps.rpc).toHaveBeenLastCalledWith(
+      'staff_parent_portal_save_draft_v2',
+      expect.objectContaining(words)
+    );
+    deps.rpc.mockClear();
+    const script = { type: 'doc', content: [{ type: 'script' }] };
+    const long = {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'a'.repeat(2001) }],
+        },
+      ],
+    };
+    const empty = { type: 'doc', content: [] };
+    for (const refused of [script, long, empty, null]) {
+      const response = await call(announce, { ...message, content: refused });
+      expect(response.status).toBe(400);
+    }
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
   it('sends a message to more parents, with its words untouched', async () => {
     deps.rpc.mockResolvedValue({ data: { id, recipients: 1 }, error: null });
     expect((await call(more, { ...audience, requestId: id })).status).toBe(200);

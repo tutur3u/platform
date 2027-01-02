@@ -77,6 +77,7 @@
       "approveAll": "Duyệt tất cả ({count})",
       "approveAllProgress": "Đang duyệt {current}/{total}",
       "approved": "Đã ghi nhận phê duyệt.",
+      "approvesClassPost": "Duyệt một kết quả cũng duyệt luôn bài đăng của lớp nếu bài đó còn chờ duyệt.",
       "cancel": "Hủy",
       "confirmReject": "Xác Nhận Từ Chối",
       "feedbackRequired": "Báo cáo chưa có nhận xét",
@@ -137,7 +138,8 @@
       "score": "Điểm Tổng",
       "scores": "Điểm Hàng Ngày",
       "statusHistory": "Lịch Sử Trạng Thái",
-      "title": "Chi Tiết Phê Duyệt"
+      "title": "Chi Tiết Phê Duyệt",
+      "homeworkDeadline": "Hạn nộp {time}"
     },
     "empty": "Hiện chưa có mục cần phê duyệt.",
     "filters": {
@@ -4164,10 +4166,45 @@
         "sent": "Đã gửi"
       },
       "find_people": "Tìm phụ huynh, học viên hoặc lớp",
+      "format": {
+        "address": "Địa chỉ liên kết",
+        "bad_link": "Hãy nhập địa chỉ trang web, ví dụ https://example.com.",
+        "bold": "In đậm",
+        "bullets": "Danh sách dấu chấm",
+        "heading": "Tiêu đề lớn",
+        "insert": "Chèn",
+        "italic": "In nghiêng",
+        "label": "Định dạng",
+        "link": "Liên kết",
+        "numbers": "Danh sách đánh số",
+        "remove_link": "Bỏ liên kết",
+        "underline": "Gạch chân"
+      },
       "from_center": "Tin nhắn từ trung tâm",
       "has_read": "Đã đọc",
       "leave_hint": "Các thay đổi của tin nhắn này chưa được lưu.",
       "leave_title": "Lưu bản nháp này?",
+      "media": {
+        "bad_image": "Không dùng được ảnh này. Hãy chọn ảnh JPEG, PNG, WebP hoặc GIF.",
+        "bad_video": "Không phát được video này. Hãy chọn tệp MP4 hoặc MOV.",
+        "bad_youtube": "Đây không phải liên kết đến video YouTube.",
+        "failed": "Chưa tải được tệp lên. Hãy thử lại.",
+        "image": "Ảnh",
+        "image_limit": "Mỗi phần nội dung có tối đa 10 ảnh.",
+        "image_size": "Ảnh này quá lớn. Giới hạn là 10 MB.",
+        "pick_video": "Chọn video từ máy",
+        "remove": "Xóa",
+        "storage_full": "Không gian làm việc đã hết dung lượng cho tệp này.",
+        "unavailable": "Không tải được tệp này.",
+        "uploading": "Đang tải lên {percent}%",
+        "video": "Video",
+        "video_hint": "MP4 hoặc MOV, tối đa 100 MB. Video dài hơn thì dùng YouTube.",
+        "video_limit": "Mỗi phần nội dung có 1 video tải lên. Video khác hãy thêm bằng liên kết YouTube.",
+        "video_size": "Video này lớn hơn 100 MB. Hãy dùng video ngắn hơn hoặc liên kết YouTube.",
+        "youtube": "Liên kết YouTube",
+        "youtube_limit": "Mỗi phần nội dung có tối đa 5 video YouTube.",
+        "youtube_open": "Mở video YouTube"
+      },
       "more_hint": "Chọn thêm phụ huynh để gửi tin này cho họ.",
       "new": "Tin nhắn mới",
       "no_match": "Không có tin nhắn phù hợp",
@@ -4200,6 +4237,8 @@
       "show_class": "Hiện phụ huynh của {name}",
       "tab": "Tin nhắn",
       "title": "Tiêu đề",
+      "too_long": "Tin nhắn quá dài: {count}/{limit} ký tự.",
+      "unsupported": "Tin nhắn có quá nhiều tệp hoặc cấp danh sách. Hãy bớt đi để lưu.",
       "untitled": "Chưa có tiêu đề",
       "withdraw_hint": "Tin nhắn sẽ biến mất khỏi ứng dụng của mọi phụ huynh đã nhận.",
       "withdraw_title": "Thu hồi tin nhắn này?",
@@ -4253,11 +4292,6 @@
         "none": "Không rõ tháng"
       },
       "marks": {
-        "label": "Loại điểm",
-        "any": "Mọi loại điểm",
-        "only_homework": "Chỉ điểm BTVN",
-        "only_exam": "Chỉ điểm bài kiểm tra",
-        "all": "Tất cả",
         "homework": "BTVN",
         "exam": "Bài kiểm tra"
       },
@@ -4397,7 +4431,9 @@
     },
     "daily_failed": "Không tải được báo cáo ngày này.",
     "from_reports": {
+      "app": "App phụ huynh",
       "send": "Gửi lên app phụ huynh ({count})",
+      "send_one": "Gửi lên app phụ huynh",
       "choose": "Chọn {name}",
       "choose_all": "Chọn tất cả dòng đang hiện",
       "close": "Đóng",
@@ -4498,7 +4534,8 @@
         "stop": "Ngừng chia sẻ",
         "cancel": "Hủy lời mời",
         "remove": "Gỡ khỏi danh sách",
-        "disconnect": "Ngắt kết nối"
+        "disconnect": "Ngắt kết nối",
+        "rename": "Sửa tên"
       },
       "title": {
         "invite": "Mời phụ huynh của {child}",
@@ -4506,7 +4543,8 @@
         "stop": "Ngừng chia sẻ {child} với {parent}?",
         "cancel": "Hủy lời mời gửi {parent}?",
         "remove": "Gỡ {parent} khỏi {child}?",
-        "disconnect": "Ngắt kết nối {parent} với {child}?"
+        "disconnect": "Ngắt kết nối {parent} với {child}?",
+        "rename": "Sửa tên phụ huynh {parent}"
       },
       "hint": {
         "invite": "Phụ huynh đăng nhập bằng đúng email này và chấp nhận trong 14 ngày. Sau đó bạn xác minh rồi mới chia sẻ.",
@@ -4514,7 +4552,8 @@
         "stop": "Phụ huynh sẽ không còn xem được mọi mục đã gửi. Tài khoản Tuturuuu của họ và dữ liệu của học viên vẫn giữ nguyên.",
         "cancel": "Liên kết trong email sẽ không dùng được nữa. Bạn có thể mời lại.",
         "remove": "Tên và email của phụ huynh sẽ bị xóa khỏi danh sách này. Dữ liệu học tập và hóa đơn của học viên vẫn giữ nguyên.",
-        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại."
+        "disconnect": "Dùng khi nhầm người hoặc gia đình yêu cầu. Người này mất quyền xem, kể cả trong Learn. Muốn kết nối lại, họ cần được mời và xác minh lại.",
+        "rename": "Tên mới hiện ở mọi học viên của phụ huynh này trong cổng phụ huynh. Tên trong tài khoản Tuturuuu của họ không đổi."
       },
       "confirm": {
         "invite": "Gửi lời mời",
@@ -4522,7 +4561,8 @@
         "stop": "Ngừng chia sẻ",
         "cancel": "Hủy lời mời",
         "remove": "Gỡ",
-        "disconnect": "Ngắt kết nối"
+        "disconnect": "Ngắt kết nối",
+        "rename": "Lưu tên"
       },
       "done": {
         "invite": "Đã gửi lời mời tới {email}.",
@@ -4530,7 +4570,8 @@
         "stop": "Phụ huynh này không còn xem được gì trong ứng dụng.",
         "cancel": "Đã hủy lời mời.",
         "remove": "Đã gỡ phụ huynh.",
-        "disconnect": "Đã ngắt kết nối phụ huynh."
+        "disconnect": "Đã ngắt kết nối phụ huynh.",
+        "rename": "Đã lưu tên phụ huynh."
       },
       "error": {
         "email_failed": "Không gửi được email. Hãy kiểm tra địa chỉ rồi mời lại.",
@@ -7981,16 +8022,21 @@
       "empty": "Buổi học này chưa có bài tập.",
       "saved": "Đã lưu bài tập",
       "save_failed": "Không lưu được bài tập. Hãy thử lại.",
-      "item": "Bài {number}",
+      "item": "Câu {number}",
       "item_placeholder": "Sách bài tập trang 12",
       "max_score": "Thang điểm",
       "not_marked": "Không chấm điểm",
       "marked_out_of": "Thang điểm {max}",
-      "remove": "Xóa bài {number}",
-      "description": "Hướng dẫn cho bài {number}",
-      "description_placeholder": "Hướng dẫn (không bắt buộc)",
-      "add_item": "Thêm bài",
-      "score_for": "Điểm cho {item}"
+      "remove": "Xóa câu {number}",
+      "description": "Đề bài câu {number}",
+      "add_item": "Thêm câu",
+      "score_for": "Điểm cho {item}",
+      "note": "Lời dặn của giáo viên",
+      "deadline": "Hạn nộp",
+      "deadline_at": "Hạn nộp {time}",
+      "handed_in_warning": "Đã có {count} học sinh nộp bài này. Nội dung sửa sẽ hiện ngay cho phụ huynh.",
+      "handed_in_keep_item": "Chưa lưu: không xóa được câu đã có học sinh nộp bài.",
+      "handed_in_keep_post": "Không xóa được bài đăng này vì đã có học sinh nộp bài tập."
     }
   },
   "ws-ai-workflows": {
@@ -12377,5 +12423,78 @@
     "load_error": "Không thể tải các gói.",
     "retry": "Thử lại",
     "forbidden": "Chỉ thành viên có quyền quản lý gói đăng ký mới có thể nâng cấp không gian làm việc này."
+  },
+  "homework_hand_in": {
+    "advanced": "Nâng cao",
+    "advanced_of": "{kind}: nâng cao",
+    "asks": "Cần nộp: {list}",
+    "attempt": "Lần nộp",
+    "attempt_number": "Lần {number}, {time}",
+    "comment": "Nhận xét câu {number}",
+    "comment_label": "Nhận xét",
+    "count": {
+      "audio": "{count} bản ghi âm",
+      "image": "{count} ảnh",
+      "pdf": "{count} file PDF",
+      "video": "{count} video"
+    },
+    "file": {
+      "audio": "Bản ghi âm {number} của câu {question}",
+      "pdf": "Mở file PDF {number}",
+      "video": "Video {number} của câu {question}"
+    },
+    "file_missing": "Hiện chưa mở được file này.",
+    "from": "từ",
+    "handed_in_again_at": "Đã nộp lại lúc {time}",
+    "handed_in_at": "Đã nộp lúc {time}",
+    "kind": {
+      "audio": "Ghi âm",
+      "image": "Ảnh",
+      "pdf": "File PDF",
+      "text": "Trả lời bằng chữ",
+      "video": "Video"
+    },
+    "last_comment": "Nhận xét lần trước: {comment}",
+    "late": "Nộp trễ",
+    "legend": "Cần nộp cho câu {number}",
+    "load_failed": "Không tải được bài làm.",
+    "mark": "Chấm bài",
+    "max_of": "{kind}: nhiều nhất",
+    "min_of": "{kind}: ít nhất",
+    "minutes": "mỗi video tối đa {minutes} phút",
+    "minutes_label": "Số phút tối đa",
+    "not_handed_in": "Chưa nộp",
+    "nothing": "Không nộp gì cho câu này.",
+    "open_image": "Mở ảnh {number} của câu {question}",
+    "passed": "Đạt",
+    "question": "Câu {number}. {title}",
+    "range": "{min} đến {max}",
+    "recording": "Bản ghi âm",
+    "redo": "Cần làm lại",
+    "remove": "Bỏ {kind}",
+    "required": "Bắt buộc",
+    "retry": "Thử lại",
+    "return": "Trả bài",
+    "return_again": "Cập nhật kết quả",
+    "return_failed": "Không trả được bài. Hãy thử lại.",
+    "returned": "Đã trả bài cho phụ huynh.",
+    "returned_at": "Đã trả bài lúc {time}",
+    "returned_unseen": "Đã lưu kết quả. Chưa phụ huynh nào xem được, vì báo cáo ngày của học sinh này chưa hiện trên app.",
+    "score": "Điểm câu {number}",
+    "score_out": "Điểm phải từ 0 đến mức tối đa: câu {list}.",
+    "start": "Tạo báo cáo cho {count} học sinh",
+    "start_failed": "Không tạo được báo cáo. Hãy thử lại.",
+    "started": "Đã tạo báo cáo. Duyệt và gửi để giao bài cho phụ huynh.",
+    "text_optional": "trả lời bằng chữ (không bắt buộc)",
+    "text_required": "trả lời bằng chữ",
+    "to": "đến",
+    "to_mark": "Chờ chấm",
+    "unmarked": "Chưa chọn kết quả: câu {list}.",
+    "up_to": "tối đa {max}",
+    "verdict": "Kết quả câu {number}",
+    "video": "Video",
+    "view": "Xem bài",
+    "work_changed": "Bài làm hoặc đề bài vừa thay đổi. Hãy xem lại trước khi trả bài.",
+    "work_of": "Bài làm của {name}"
   }
 }

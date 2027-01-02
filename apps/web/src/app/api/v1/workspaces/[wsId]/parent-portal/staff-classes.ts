@@ -104,6 +104,8 @@ const classItem = z.strictObject({
   ]),
   published_at: z.string().nullable(),
   invoice_created_at: z.string().nullable(),
+  /** A report's overview; its teacher comment is the feedback. */
+  result: z.string().nullish(),
   feedback: z.string().nullable(),
   shared_comment: z.string().nullable(),
   shared_details: z.enum(['current', 'edited', 'missing']).nullable(),

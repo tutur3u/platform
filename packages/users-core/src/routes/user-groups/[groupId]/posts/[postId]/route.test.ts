@@ -8,6 +8,12 @@ const mocks = vi.hoisted(() => ({
   resolveWorkspaceId: vi.fn(),
 }));
 
+const extras = vi.hoisted(() => ({ enabled: false }));
+vi.mock('../../../../../lib/education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
 const resets = vi.hoisted(() => ({ check: vi.fn(), post: vi.fn() }));
 vi.mock('../../../../../lib/post-approval-reset', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -59,6 +65,7 @@ function adminClient() {
 describe('Contacts-compatible user group post mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    extras.enabled = false;
     resets.post.mockImplementation(async (_db, _scope, patch) => patch);
     mocks.resolveWorkspaceId.mockResolvedValue(WS_ID);
     mocks.getPermissions.mockResolvedValue({ withoutPermission: () => false });
@@ -87,6 +94,105 @@ describe('Contacts-compatible user group post mutations', () => {
       })
     );
     expect(mocks.revalidateUserGroupCache).toHaveBeenCalledWith(GROUP_ID);
+  });
+
+  it('refuses formatting and work to hand in while the extras are off', async () => {
+    const { client, update } = adminClient();
+    mocks.createAdminClient.mockResolvedValue(client);
+    const id = '50000000-0000-4000-8000-000000000005';
+    const put = async (body: unknown) =>
+      (
+        await PUT(
+          new Request('https://contacts.tuturuuu.com/api/posts', {
+            body: JSON.stringify(body),
+            method: 'PUT',
+          }),
+          routeParams
+        )
+      ).status;
+    const homework = (details: object) => ({
+      homework_content: [
+        { id, title: 'Write', description: null, max_score: null },
+      ],
+      homework_details: { note: null, items: {}, ...details },
+    });
+    const formatted = {
+      formatted_content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Read' }] },
+        ],
+      },
+    };
+    const handIn = homework({
+      hand_in: { [id]: { text: { required: true } } },
+    });
+
+    expect(await put(formatted)).toBe(400);
+    expect(await put(handIn)).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+    expect(await put(homework({}))).toBe(200);
+
+    extras.enabled = true;
+    expect(await put(formatted)).toBe(200);
+    expect(await put(handIn)).toBe(200);
+  });
+
+  it('saves a file only once it was checked for this workspace', async () => {
+    extras.enabled = true;
+    const mediaId = '40000000-0000-4000-8000-000000000004';
+    const kept: unknown[] = [];
+    let found = [{ id: mediaId }];
+    const query: Record<string, unknown> = {};
+    for (const name of ['eq', 'in', 'not', 'is']) {
+      query[name] = (...args: unknown[]) => {
+        kept.push([name, ...args]);
+        return query;
+      };
+    }
+    query.select = async () => ({ data: found, error: null });
+    const { client, update } = adminClient();
+    const posts = client.schema();
+    client.schema.mockReturnValue({
+      from: vi.fn((table?: string) =>
+        table === 'user_group_post_media'
+          ? { update: () => query }
+          : posts.from()
+      ),
+    } as never);
+    mocks.createAdminClient.mockResolvedValue(client);
+    const save = () =>
+      PUT(
+        new Request('https://contacts.tuturuuu.com/api/posts', {
+          body: JSON.stringify({
+            content: '',
+            formatted_content: {
+              type: 'doc',
+              content: [
+                {
+                  type: 'media',
+                  attrs: { mediaId, kind: 'image', width: 4, height: 3 },
+                },
+              ],
+            },
+          }),
+          method: 'PUT',
+        }),
+        routeParams
+      );
+
+    expect((await save()).status).toBe(200);
+    expect(kept).toEqual([
+      ['eq', 'ws_id', WS_ID],
+      ['in', 'id', [mediaId]],
+      ['not', 'ready_at', 'is', null],
+      ['is', 'removing_at', null],
+    ]);
+    expect(update).toHaveBeenCalledOnce();
+
+    found = [];
+    expect((await save()).status).toBe(400);
+    expect(update).toHaveBeenCalledOnce();
   });
 
   it('deletes a workspace-scoped post', async () => {

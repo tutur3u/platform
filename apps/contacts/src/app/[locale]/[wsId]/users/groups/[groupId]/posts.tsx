@@ -73,6 +73,7 @@ export default function UserGroupPosts({
     post: currentPost,
     openDialog,
     closeDialog,
+    updateContent,
     updateField,
   } = usePostDialog(wsId, groupId);
 
@@ -161,6 +162,7 @@ export default function UserGroupPosts({
             isOpen={isOpen}
             post={currentPost}
             onClose={closeDialog}
+            onContentChange={updateContent}
             onFieldChange={updateField}
             onSubmit={handleSubmit}
             isSubmitting={upsertPostMutation.isPending}

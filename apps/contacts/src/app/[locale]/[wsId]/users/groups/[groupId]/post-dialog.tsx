@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import {
   MAX_LONG_TEXT_LENGTH,
@@ -18,14 +19,16 @@ import {
   MAX_NAME_LENGTH,
 } from '@tuturuuu/utils/constants';
 import { useTranslations } from 'next-intl';
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { PostInputField, PostTextareaField } from './post-form-field';
+import { PostTextEditor } from './post-text';
 import type { UserGroupPostFormInput } from './use-posts';
 
 interface PostDialogProps {
   isOpen: boolean;
   post: UserGroupPostFormInput | undefined;
   onClose: () => void;
+  onContentChange?: (text: string, formatted: MessageContent | null) => void;
   onFieldChange: (field: 'title' | 'content' | 'notes', value: string) => void;
   onSubmit: () => void;
   isSubmitting: boolean;
@@ -35,12 +38,15 @@ export function PostDialog({
   isOpen,
   post,
   onClose,
+  onContentChange,
   onFieldChange,
   onSubmit,
   isSubmitting,
 }: PostDialogProps) {
   const t = useTranslations();
+  const [blocked, setBlocked] = useState(false);
   const isOverLimit =
+    blocked ||
     (post?.title?.length ?? 0) > MAX_NAME_LENGTH ||
     (post?.content?.length ?? 0) > MAX_LONG_TEXT_LENGTH ||
     (post?.notes?.length ?? 0) > MAX_MEDIUM_TEXT_LENGTH;
@@ -113,7 +119,12 @@ export function PostDialog({
               </TabsTrigger>
             </TabsList>
             <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6">
-              <TabsContent value="content" className="mt-2 grid gap-4">
+              {/* Stays mounted, so a file keeps uploading on another tab. */}
+              <TabsContent
+                value="content"
+                forceMount
+                className="mt-2 grid gap-4 data-[state=inactive]:hidden"
+              >
                 <PostInputField
                   id="title"
                   label={t('post-email-data-table.post_title')}
@@ -126,18 +137,37 @@ export function PostDialog({
                   )}
                   value={post?.title || ''}
                 />
-                <PostTextareaField
-                  id="content"
-                  label={t('post-email-data-table.post_content')}
-                  limitMessage={t('ws-user-groups.shorten_field')}
-                  maxLength={MAX_LONG_TEXT_LENGTH}
-                  name="content"
-                  onChange={handleContentChange}
-                  placeholder={t(
-                    'post-email-data-table.post_content_placeholder'
-                  )}
-                  value={post?.content || ''}
-                />
+                {CONTACTS_EDUCATION_EXTRAS &&
+                post?.target &&
+                onContentChange ? (
+                  <PostTextEditor
+                    disabled={isSubmitting && !post.id}
+                    label={t('post-email-data-table.post_content')}
+                    limit={MAX_LONG_TEXT_LENGTH}
+                    onBlocked={setBlocked}
+                    onChange={({ content, text }) =>
+                      onContentChange(text, content)
+                    }
+                    value={{
+                      text: post.content ?? '',
+                      content: post.formatted_content ?? null,
+                    }}
+                    wsId={post.target.wsId}
+                  />
+                ) : (
+                  <PostTextareaField
+                    id="content"
+                    label={t('post-email-data-table.post_content')}
+                    limitMessage={t('ws-user-groups.shorten_field')}
+                    maxLength={MAX_LONG_TEXT_LENGTH}
+                    name="content"
+                    onChange={handleContentChange}
+                    placeholder={t(
+                      'post-email-data-table.post_content_placeholder'
+                    )}
+                    value={post?.content || ''}
+                  />
+                )}
               </TabsContent>
               <TabsContent value="review" className="mt-2">
                 <div className="rounded-lg border p-4">

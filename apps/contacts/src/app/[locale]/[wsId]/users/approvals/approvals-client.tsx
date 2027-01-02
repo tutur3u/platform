@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { ApprovalsView } from '@tuturuuu/users-ui/components/approvals-view';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { PostTextProvider } from './post-text-provider';
 
 interface ApprovalsClientProps {
   wsId: string;
@@ -44,11 +45,13 @@ export function ApprovalsClient({
 
       {canApprovePosts && (
         <TabsContent value="posts">
-          <ApprovalsView
-            wsId={wsId}
-            kind="posts"
-            canApprove={canApprovePosts}
-          />
+          <PostTextProvider>
+            <ApprovalsView
+              wsId={wsId}
+              kind="posts"
+              canApprove={canApprovePosts}
+            />
+          </PostTextProvider>
         </TabsContent>
       )}
     </Tabs>

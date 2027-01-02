@@ -34,6 +34,7 @@ const draftOf = (draft: MessageDraft): OpenMessage => ({
   revision: draft.revision,
   title: draft.title,
   body: draft.body,
+  content: draft.content,
   audience: {
     everyone: draft.everyone,
     classIds: draft.classIds,
@@ -46,6 +47,7 @@ const sentOf = (sent: SentMessage): OpenMessage => ({
   revision: 0,
   title: sent.title,
   body: sent.body,
+  content: sent.content,
   audience: NOBODY,
   dirty: false,
   sent,

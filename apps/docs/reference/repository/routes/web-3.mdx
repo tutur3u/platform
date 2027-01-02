@@ -14,6 +14,7 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/devboxes/agents/heartbeat` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/heartbeat/route.ts) |
 | `/api/v1/devboxes/agents/playground-files` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/playground-files/route.ts) |
 | `/api/v1/devboxes/agents/poll` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/poll/route.ts) |
 | `/api/v1/devboxes/agents/register` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/devboxes/agents/register/route.ts) |
@@ -160,6 +161,10 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/notifications` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/notifications/route.ts) |
 | `/api/v1/notifications/unread-count` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/notifications/unread-count/route.ts) |
 | `/api/v1/nova/me/team` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/nova/me/team/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/daily/%5BdailyId%5D/files/%5BfileId%5D/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/daily/%5BdailyId%5D/files/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/homework` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/daily/%5BdailyId%5D/homework/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/daily/%5BdailyId%5D/route.ts) |
 | `/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/invoices/%5BinvoiceId%5D/route.ts) |
 | `/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/reports/%5BreportId%5D/route.ts) |
 | `/api/v1/partners/easy/parent/children/[childId]/reports` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/reports/route.ts) |
@@ -167,6 +172,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/partners/easy/parent/children` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/route.ts) |
 | `/api/v1/partners/easy/parent/devices/remove` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/devices/remove/route.ts) |
 | `/api/v1/partners/easy/parent/devices` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/devices/route.ts) |
+| `/api/v1/partners/easy/parent/notifications/[noticeId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/%5BnoticeId%5D/route.ts) |
 | `/api/v1/partners/easy/parent/notifications/read` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/read/route.ts) |
 | `/api/v1/partners/easy/parent/notifications` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts) |
 | `/api/v1/partners/easy/parent/servers` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/servers/route.ts) |
@@ -188,11 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/rate-limit-appeals` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/rate-limit-appeals/route.ts) |
 | `/api/v1/realtime/channels` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/channels/route.ts) |
 | `/api/v1/realtime/docs/[operation]` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/docs/%5Boperation%5D/route.ts) |
-| `/api/v1/realtime/documents/checkpoint` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts) |
-| `/api/v1/realtime/meet/event-room-policy` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/meet/event-room-policy/route.ts) |
-| `/api/v1/realtime/meet/qa-operator` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/meet/qa-operator/route.ts) |
-| `/api/v1/realtime/programming/checkpoint` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/programming/checkpoint/route.ts) |
-| `/api/v1/realtime/session` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/session/route.ts) |
-| `/api/v1/realtime/whiteboard/checkpoint` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/realtime/whiteboard/checkpoint/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

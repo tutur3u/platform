@@ -10068,6 +10068,138 @@ export type Database = {
         };
         Relationships: [];
       };
+      homework_returns: {
+        Row: {
+          answers_content: Json;
+          attempt: number;
+          id: string;
+          returned_at: string;
+          returned_by: string;
+          review_content: Json;
+          submission_id: string;
+          submitted_at: string;
+        };
+        Insert: {
+          answers_content: Json;
+          attempt: number;
+          id?: string;
+          returned_at?: string;
+          returned_by: string;
+          review_content: Json;
+          submission_id: string;
+          submitted_at: string;
+        };
+        Update: {
+          answers_content?: Json;
+          attempt?: number;
+          id?: string;
+          returned_at?: string;
+          returned_by?: string;
+          review_content?: Json;
+          submission_id?: string;
+          submitted_at?: string;
+        };
+        Relationships: [];
+      };
+      homework_submission_files: {
+        Row: {
+          contact_id: string;
+          created_at: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          post_id: string;
+          ready_at: string | null;
+          removing_at: string | null;
+          seconds: number | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at: string | null;
+          ws_id: string;
+        };
+        Insert: {
+          contact_id: string;
+          created_at?: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          post_id: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          seconds?: number | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          contact_id?: string;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          kind?: string;
+          mime?: string;
+          path?: string;
+          post_id?: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          seconds?: number | null;
+          size_bytes?: number;
+          uploaded_by?: string;
+          used_at?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
+      homework_submissions: {
+        Row: {
+          answers_content: Json | null;
+          contact_id: string;
+          draft_content: Json | null;
+          id: string;
+          post_id: string;
+          returned_at: string | null;
+          review_content: Json | null;
+          submitted_at: string | null;
+          submitted_by: string | null;
+          updated_at: string;
+          version: number;
+          ws_id: string;
+        };
+        Insert: {
+          answers_content?: Json | null;
+          contact_id: string;
+          draft_content?: Json | null;
+          id?: string;
+          post_id: string;
+          returned_at?: string | null;
+          review_content?: Json | null;
+          submitted_at?: string | null;
+          submitted_by?: string | null;
+          updated_at?: string;
+          version?: number;
+          ws_id: string;
+        };
+        Update: {
+          answers_content?: Json | null;
+          contact_id?: string;
+          draft_content?: Json | null;
+          id?: string;
+          post_id?: string;
+          returned_at?: string | null;
+          review_content?: Json | null;
+          submitted_at?: string | null;
+          submitted_by?: string | null;
+          updated_at?: string;
+          version?: number;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       ieeai_invite_acceptances: {
         Row: {
           accepted_at: string;
@@ -27691,6 +27823,48 @@ export type Database = {
           },
         ];
       };
+      user_group_post_media: {
+        Row: {
+          created_at: string;
+          id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          ready_at: string | null;
+          removing_at: string | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at: string | null;
+          ws_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          kind?: string;
+          mime?: string;
+          path?: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          size_bytes?: number;
+          uploaded_by?: string;
+          used_at?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       user_group_posts: {
         Row: {
           approved_at: string | null;
@@ -27698,8 +27872,10 @@ export type Database = {
           content: string | null;
           created_at: string;
           creator_id: string | null;
+          formatted_content: Json | null;
           group_id: string;
           homework_content: NonNullable<Json>;
+          homework_details_content: Json | null;
           id: string;
           mark_version: string;
           notes: string | null;
@@ -27724,8 +27900,10 @@ export type Database = {
           content?: string | null;
           created_at?: string;
           creator_id?: string | null;
+          formatted_content?: Json | null;
           group_id: string;
           homework_content?: NonNullable<Json>;
+          homework_details_content?: Json | null;
           id?: string;
           mark_version?: string;
           notes?: string | null;
@@ -27743,8 +27921,10 @@ export type Database = {
           content?: string | null;
           created_at?: string;
           creator_id?: string | null;
+          formatted_content?: Json | null;
           group_id?: string;
           homework_content?: NonNullable<Json>;
+          homework_details_content?: Json | null;
           id?: string;
           mark_version?: string;
           notes?: string | null;
