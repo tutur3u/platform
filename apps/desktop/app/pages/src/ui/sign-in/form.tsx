@@ -3,6 +3,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { MARK } from '../../../../src/shared/mark';
+import { WAYS } from './marks';
 import type { SignInWords } from './words';
 
 const PATHS = [...MARK.matchAll(/fill="([^"]+)" d="([^"]+)"/g)];
@@ -11,7 +12,7 @@ const Logo = () => (
   <svg
     viewBox="0 0 512 512"
     aria-hidden="true"
-    className="mx-auto block size-10 max-short:size-8"
+    className="mx-auto block size-10 max-full:group-has-[#ways:not([hidden])]:size-8 max-short:size-8"
   >
     {PATHS.map(([, fill, d]) => (
       <path key={fill} fill={fill} d={d} />
@@ -29,9 +30,9 @@ export function SignInForm({ t }: { t: SignInWords }) {
   return (
     <>
       <header className="fixed inset-x-0 top-0 h-[52px] [app-region:drag]" />
-      <main className="w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-card-foreground max-short:px-6 max-short:py-5">
+      <main className="group w-full max-w-sm rounded-2xl border border-border bg-card p-8 text-card-foreground max-full:has-[#ways:not([hidden])]:py-5 max-short:px-6 max-short:py-5">
         <Logo />
-        <form id="primary" className="mt-4 grid gap-4 max-short:mt-2 max-short:gap-3">
+        <form id="primary" className="mt-4 grid gap-4 max-full:group-has-[#ways:not([hidden])]:mt-2 max-full:group-has-[#ways:not([hidden])]:gap-3 max-short:mt-2 max-short:gap-3">
           <h1 className="mb-2 text-balance text-center font-bold text-xl max-short:mb-0">
             {t.title}
           </h1>
@@ -103,7 +104,76 @@ export function SignInForm({ t }: { t: SignInWords }) {
             {t.verify}
           </Button>
         </form>
-        <div className="mt-3 grid gap-3">
+        {/* Each way is there only once the website has said that it is. */}
+        <section id="ways" hidden className="mt-4">
+          <h2 className="flex items-center gap-3 text-muted-foreground text-sm before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+            {t.inBrowser}
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-3 max-full:gap-2">
+            {WAYS.map(({ id, mark, name }) => (
+              <Button
+                key={id}
+                id={id}
+                type="button"
+                variant="outline"
+                className="h-10 flex-[1_1_40%]"
+              >
+                {mark}
+                {name ?? t.passkey}
+              </Button>
+            ))}
+          </div>
+        </section>
+        <section id="waiting" hidden className="mt-4 grid gap-4 text-center">
+          <h1 className="text-balance font-bold text-xl">{t.waitTitle}</h1>
+          <output
+            id="number"
+            aria-describedby="compare"
+            className="font-bold text-3xl tabular-nums tracking-widest"
+          />
+          <p id="compare" className="text-balance text-muted-foreground text-sm">
+            {t.waitText}
+          </p>
+          <Button
+            id="reopen"
+            type="button"
+            variant="outline"
+            className="h-10 w-full"
+          >
+            {t.openAgain}
+          </Button>
+        </section>
+        {/* Only after a sign-in in the browser, before the app takes it over. */}
+        <section id="account" hidden className="mt-4 grid gap-4 text-center">
+          <h1
+            id="asked"
+            tabIndex={-1}
+            aria-describedby="who"
+            className="text-balance font-bold text-xl outline-none"
+          >
+            {t.accountTitle}
+          </h1>
+          <p id="who" className="text-balance text-sm [overflow-wrap:anywhere]" />
+          <div className="mt-2 grid gap-3">
+            <Button
+              id="keep"
+              type="button"
+              aria-describedby="who"
+              className="h-10 w-full"
+            >
+              {t.keep}
+            </Button>
+            <Button
+              id="stranger"
+              type="button"
+              variant="outline"
+              className="h-10 w-full"
+            >
+              {t.stranger}
+            </Button>
+          </div>
+        </section>
+        <div className="mt-3 grid gap-3 not-has-[>:not([hidden])]:hidden">
           <Button
             id="website"
             type="button"
@@ -138,11 +208,19 @@ export function SignInForm({ t }: { t: SignInWords }) {
             data-offline={t.offline}
             data-unavailable={t.unavailable}
             data-again={t.again}
+            data-ended={t.ended}
           />
         </div>
       </main>
       <p className="text-balance text-center text-muted-foreground text-sm">
         {t.stays}
+      </p>
+      <p
+        id="unsaved"
+        hidden
+        className="max-w-sm text-balance text-center text-muted-foreground text-sm"
+      >
+        {t.unsaved}
       </p>
       <Button
         id="cancel"

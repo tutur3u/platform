@@ -14,8 +14,10 @@ function open() {
   const { document } = parseHTML(en);
   const sent: unknown[][] = [];
   const invoked: unknown[][] = [];
+  const told = new Map<string, (event: unknown, value: unknown) => void>();
   const ipcRenderer = {
-    on() {},
+    on: (name: string, run: (event: unknown, value: unknown) => void) =>
+      void told.set(name, run),
     send: (...given: unknown[]) => void sent.push(given),
     invoke: async (...given: unknown[]) => {
       invoked.push(given);
@@ -25,8 +27,9 @@ function open() {
   const box = { x: 0, y: 0, width: 400, height: 500, bottom: 90 };
   for (const part of document.querySelectorAll('main, h1'))
     Object.assign(part, { getBoundingClientRect: () => box });
-  for (const field of document.querySelectorAll('input'))
-    Object.assign(field, { focus() {} });
+  const focused: string[] = [];
+  for (const one of document.querySelectorAll('input, button, h1'))
+    Object.assign(one, { focus: () => void focused.push(one.id) });
   const listeners = new Map<string, (event: unknown) => void>();
   const names = ['ipcRenderer', 'document', 'addEventListener'];
   new Function(...names, 'ResizeObserver', 'getComputedStyle', code)(
@@ -51,7 +54,9 @@ function open() {
   };
   const key = (isTrusted: boolean) =>
     listeners.get('keydown')?.({ isTrusted, key: 'Escape' });
-  return { happens, invoked, key, part, sent };
+  const tell = (step: string) =>
+    told.get('native-login:answer')?.({}, { step, email: 'a@example.org' });
+  return { document, focused, happens, invoked, key, part, sent, tell };
 }
 
 test('a form sent by a script sends nothing and keeps what was typed', () => {
@@ -92,4 +97,29 @@ test('no button and no key works for a script', () => {
   expect(sent.map(([name]) => name)).toEqual(
     [...buttons, 'cancel'].map((id) => `native-login:${id}`)
   );
+});
+
+test('a key that is still down takes nobody into the account', async () => {
+  const { document, focused, happens, invoked, part, tell } = open();
+  tell('account');
+  expect(focused.at(-1)).toBe('asked');
+  expect(part('asked').getAttribute('tabindex')).toBe('-1');
+  // The next Tab leads to "Continue": nothing else can be reached before it.
+  const after = [...document.querySelectorAll('#account *')].filter((one) =>
+    one.matches('button, a, input, [tabindex]')
+  );
+  expect(after.map(({ id }) => id)).toEqual(['asked', 'keep', 'stranger']);
+  const down = (repeat: boolean) => {
+    const event = new (document.defaultView as typeof globalThis).Event(
+      'keydown',
+      { cancelable: true }
+    );
+    Object.assign(event, { key: 'Enter', repeat });
+    part('keep').dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect([down(true), down(false)]).toEqual([true, false]);
+  expect(invoked).toEqual([]);
+  happens('keep', 'click', true);
+  expect(invoked.map(([, action]) => action)).toEqual(['keep']);
 });

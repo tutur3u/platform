@@ -7,12 +7,15 @@
 */
 @import "../../../node_modules/tailwindcss/index.css" source(none);
 @source "./form.tsx";
+@source "./marks.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/button.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/input.tsx";
 @source "../../../node_modules/@tuturuuu/ui/src/components/ui/label.tsx";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant max-short (@media (height <= 600px));
+/* With the ways of the browser the form is taller than most windows. */
+@custom-variant max-full (@media (height <= 820px));
 
 @theme inline {
   --color-background: var(--background);
@@ -39,6 +42,15 @@
 :root {
   --destructive: #a8302e;
   --destructive-foreground: #ffffff;
+  /* The colours of their makers' marks, the same in both themes. */
+  --google-blue: #4285f4;
+  --google-green: #34a853;
+  --google-yellow: #fbbc05;
+  --google-red: #ea4335;
+  --microsoft-red: #f35325;
+  --microsoft-green: #81bc06;
+  --microsoft-blue: #05a6f0;
+  --microsoft-yellow: #ffba08;
   color-scheme: light;
   font-size: var(--text-size, 100%);
 }
@@ -89,6 +101,11 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   letter-spacing: 0.4em;
+}
+@media (height <= 820px) {
+  body:has(#ways:not([hidden])) {
+    padding-bottom: 0.5rem;
+  }
 }
 @media (height <= 600px) {
   body {

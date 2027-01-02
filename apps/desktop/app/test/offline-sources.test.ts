@@ -51,6 +51,9 @@ const KNOWN: Record<string, Partial<Record<Way, [number, string]>>> = {
   'main/val/transport.ts': {
     module: [2, 'looks at the gate itself, and ends with it'],
   },
+  'main/native-login/listener.ts': {
+    module: [1, 'hears the browser on 127.0.0.1, and sends nothing out'],
+  },
   'main/computer.ts': { electron: [1, 'the system browser, not the app'] },
   'main/outside.ts': { electron: [1, 'the system browser, not the app'] },
   'main/offer-download.ts': {

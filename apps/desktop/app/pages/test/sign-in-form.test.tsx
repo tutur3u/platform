@@ -26,7 +26,9 @@ test('the form has no script, loads nothing and sends nothing by itself', () => 
 });
 
 test('the logo is drawn whole', () => {
-  expect(forms.en?.match(/<path fill="#/g)?.length).toBe(4);
+  const { document } = parseHTML(forms.en ?? '');
+  const [logo] = document.querySelectorAll('svg');
+  expect(logo?.querySelectorAll('path[fill^="#"]').length).toBe(4);
 });
 
 test('the style is small, and the page allows exactly this one', () => {
@@ -91,4 +93,15 @@ test('both languages say the same things in their own words', () => {
 
 test('the strip that moves the window is as high as its buttons need', () => {
   expect(forms.en).toContain(`h-[${TOP_ROOM}px]`);
+});
+
+test('no way through the browser is there before the website names it', () => {
+  for (const html of Object.values(forms)) {
+    const { document } = parseHTML(html);
+    for (const id of ['ways', 'waiting', 'account', 'unsaved'])
+      expect(document.querySelector(`#${id}`)?.hasAttribute('hidden')).toBe(
+        true
+      );
+    expect(document.querySelectorAll('#ways button[type=button]').length).toBe(5);
+  }
 });

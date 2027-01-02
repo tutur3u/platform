@@ -5,6 +5,9 @@ const STATUS = '/api/auth/mfa/totp/assurance-level';
 const LOGIN = '/api/v1/auth/password-login';
 /** Takes the code. The website finds the authenticator itself. */
 const CODE = '/api/v1/auth/mfa/totp/complete';
+/** Begins a sign-in in the browser, and turns its answer into a session. */
+const START = '/api/v1/auth/desktop-sign-in/start';
+const EXCHANGE = '/api/v1/auth/desktop-sign-in/exchange';
 const SIGN_OUT = '/api/auth/logout';
 /** Says that the app asks and no page does. The session is still checked. */
 const FROM_APP = { 'x-tuturuuu-account-action': '1' };
@@ -24,7 +27,10 @@ type Plain =
   | 'offline'
   | 'unavailable';
 /** `wait`: too many tries. In so many seconds the website looks again. */
-export type Answer = { step: Plain } | { step: 'wait'; seconds: number };
+export type Answer =
+  | { step: Plain }
+  | { step: 'wait'; seconds: number }
+  | { step: 'started'; attempt: string };
 /** What the check for people gave. False: the person has closed it. */
 export type Check = () => Promise<string | null | false>;
 type Fetch = (address: string, init: RequestInit) => Promise<Response>;
@@ -87,7 +93,7 @@ export function loginAttempt(
 
   const ask = async (
     path: string,
-    body?: Record<string, string>
+    body?: Record<string, unknown>
   ): Promise<Record<string, unknown>> => {
     lifetime.throwIfAborted();
     const answer = await request(APP_ORIGIN + path, {
@@ -99,11 +105,16 @@ export function loginAttempt(
           ...(path === CODE && FROM_APP),
         },
       }),
-      credentials: 'include',
+      // Nothing may be in the store before a code is exchanged.
+      credentials: path === START ? 'omit' : 'include',
       cache: 'no-store',
       // The password goes to this address and nowhere else.
       redirect: 'error',
-      signal: AbortSignal.any([lifetime, AbortSignal.timeout(LIMIT_MS)]),
+      // What makes a session goes on after a cancel. Without its answer nobody
+      // could sign that session out.
+      signal: [LOGIN, EXCHANGE].includes(path)
+        ? AbortSignal.timeout(LIMIT_MS)
+        : AbortSignal.any([lifetime, AbortSignal.timeout(LIMIT_MS)]),
     });
     const isJson = answer.headers
       .get('content-type')
@@ -176,6 +187,22 @@ export function loginAttempt(
     return next();
   };
 
+  const start = async (given: unknown): Promise<Answer> => {
+    if (hasBegun || !isRecord(given)) throw new Refused();
+    const { attempt } = await ask(START, { action: 'begin', ...given });
+    if (typeof attempt !== 'string' || !/^[\w-]{43}$/.test(attempt))
+      throw new Unavailable();
+    return { step: 'started', attempt };
+  };
+
+  const exchange = async (given: unknown): Promise<Answer> => {
+    if (hasBegun || !isRecord(given)) throw new Refused();
+    hasBegun = true;
+    const { success } = await ask(EXCHANGE, given);
+    if (success !== true) throw new Unavailable();
+    return next();
+  };
+
   const second = async (code: unknown): Promise<Answer> => {
     if (!isSecond || typeof code !== 'string' || !/^\d{6}$/.test(code))
       throw new Refused();
@@ -191,6 +218,8 @@ export function loginAttempt(
     try {
       if (action === 'primary') return await primary(given);
       if (action === 'factor') return await second(given);
+      if (action === 'start') return await start(given);
+      if (action === 'exchange') return await exchange(given);
       return { step: 'refused' };
     } catch (error) {
       if (error instanceof Wait)

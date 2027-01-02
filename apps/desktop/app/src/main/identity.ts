@@ -34,6 +34,14 @@ export function identityOf(
   };
 }
 
+/** The address of a sign-in, to show to the person in front of it. */
+export function emailOf(cookies: readonly CookieLike[]): string | null {
+  const email = claimsOf(cookies)?.email;
+  return typeof email === 'string' && /^[^@\s]+@[^@\s]+$/u.test(email)
+    ? email.slice(0, 254)
+    : null;
+}
+
 /** For how long the sign-in still holds without being renewed. */
 export function signInLastsMs(
   cookies: readonly CookieLike[],
