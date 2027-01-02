@@ -550,7 +550,9 @@ export async function assertSettingsFirst(started, version) {
     could,
     need,
     (seconds) => until(seconds, () => sessionNow(started, version)),
-    () => !programsNow().some(({ args }) => isProgram(args, ENGINE_PROGRAM)),
+    () =>
+      version.startsEngine ||
+      !programsNow().some(({ args }) => isProgram(args, ENGINE_PROGRAM)),
     version.settings
   );
   await started.home();
