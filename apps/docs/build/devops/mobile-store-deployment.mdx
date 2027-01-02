@@ -1178,7 +1178,10 @@ the repository-level external opt-in before entering any environment:
 After TestFlight verification, CI adds a Vietnamese (`vi`) What to Test beside
 the verified en-US notes when Apple accepts that locale. It is best effort: a
 refusal logs a warning and never fails an upload that testers can already
-install.
+install. When external groups are configured, a build without Vietnamese notes
+opens the `mobile-store` alert task described under
+[Receipts and failure alerts](#receipts-and-failure-alerts). Add the notes to
+that build in App Store Connect; the next complete run resolves the task.
 
 Distribution defaults to internal only to prevent unintended external disclosure. Legacy `TESTFLIGHT_BETA_GROUPS` cannot authorize external distribution. Regression coverage: `scripts/ci/testflight-distribution.test.js`.
 
@@ -1204,8 +1207,11 @@ artifact uploads before the alert step calls the internal alert sink, and the
 alert still runs when the artifact upload fails. When any stage fails or is
 cancelled, it opens one internal alert task (key `mobile-store`, see
 [CI alert tasks](/build/devops/ci-alert-tasks)), or comments on the open one.
-The next run that publishes both stores comments its receipt on the task and
-resolves it. The job runs in the `ci-alerts` environment for the alert-sink
+An external TestFlight build without Vietnamese notes, or whose notes step
+reported no result, opens the same task even when every stage succeeded. The
+next run that publishes both stores with those notes in place comments its
+receipt on the task and resolves it. Internal-only builds need no Vietnamese
+notes. The job runs in the `ci-alerts` environment for the alert-sink
 token only, needs `contents: read`, and never reads store credentials or opens
 GitHub issues. Regression coverage: `scripts/mobile-deployment/store-receipt.test.mjs`.
 

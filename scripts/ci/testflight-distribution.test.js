@@ -321,8 +321,17 @@ test('store workflow promotes opted-in Play tracks, localizes notes, and alerts'
     step.run?.includes('testflight-vi-notes.mjs')
   );
   assert.equal(viStep['continue-on-error'], true);
+  // The notes result must reach the receipt, which alerts when it is missing.
+  assert.equal(
+    workflow.jobs['publish-ios-testflight'].outputs.vi_notes,
+    `\${{ steps.${viStep.id}.outputs.vi_notes }}`
+  );
 
   const receipt = workflow.jobs['mobile-store-receipt'];
+  assert.equal(
+    receipt.steps.find((step) => step.id === 'receipt').env.TESTFLIGHT_VI_NOTES,
+    '${{ needs.publish-ios-testflight.outputs.vi_notes }}'
+  );
   assert.deepEqual(receipt.permissions, { contents: 'read' });
   // Only the narrowly scoped internal alert-sink secret lives in ci-alerts.
   assert.equal(receipt.environment, 'ci-alerts');
