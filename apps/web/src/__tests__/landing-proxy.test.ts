@@ -42,6 +42,11 @@ describe('landing page at the app root', () => {
     else expect(rewrite(response)).toBe('/vi');
   });
 
+  it('does not redirect /vi again for a saved Vietnamese choice', async () => {
+    const response = await visit('/vi', 'NEXT_LOCALE=vi');
+    expect(response.headers.get('location')).toBeNull();
+  });
+
   it('sends a signed-in visitor on to their workspace', async () => {
     mocks.home.mockResolvedValue(new URL('http://localhost/personal'));
     const response = await visit('/');
