@@ -7,7 +7,7 @@ import {
 } from './audio-processing';
 import type { CameraEffects } from './camera-effects';
 import { releaseCameraTracks } from './camera-release';
-import { SCREEN_CAPTURE_OPTIONS } from './screen-capture';
+import { createScreenShareControls } from './screen-share-controls';
 
 type Ref<T> = { current: T };
 type Setter<T> = Dispatch<SetStateAction<T>>;
@@ -49,9 +49,6 @@ export function createLocalMediaControls({
   let requestedCamera: boolean | null = null;
   let requestedMicrophone: boolean | null = null;
   let audioQueue = Promise.resolve();
-  let screenPending = false;
-  /** The share this person ended: with the button or in the browser's own bar. */
-  let endedShare: MediaStream | null = null;
   const withAudio = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = audioQueue.then(operation);
     audioQueue = result.then(
@@ -389,100 +386,6 @@ export function createLocalMediaControls({
     }
   };
 
-  /**
-   * Capture ends before the room is told, so a lost connection cannot keep or
-   * bring back a share this person stopped. A failed close is not reported:
-   * the share is over, and `applyMedia` republishes what is left.
-   */
-  const stopScreenShare = async () => {
-    const display = screenStreamRef.current;
-    endedShare = display;
-    screenStreamRef.current = null;
-    setScreenStream(null);
-    for (const track of display?.getTracks() ?? []) track.stop();
-    await applyMedia(
-      { ...mediaRef.current, screenEnabled: false },
-      localStreamRef.current
-    ).catch(() => undefined);
-  };
-
-  const toggleScreenShare = async () => {
-    // Stopping works even while the share is still being published.
-    if (mediaRef.current.screenEnabled) return stopScreenShare();
-    if (screenPending || !canCapture()) return;
-    screenPending = true;
-    try {
-      if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
-        throw new DOMException(
-          'Screen capture unavailable',
-          'NotSupportedError'
-        );
-      }
-      const display = await navigator.mediaDevices.getDisplayMedia(
-        SCREEN_CAPTURE_OPTIONS
-      );
-      if (!display.getVideoTracks().length) {
-        display.getTracks().forEach((track) => {
-          track.stop();
-        });
-        throw new DOMException('No screen track', 'NotSupportedError');
-      }
-      if (!activeRef.current || !canCapture()) {
-        display.getTracks().forEach((track) => {
-          track.stop();
-        });
-        return;
-      }
-      screenStreamRef.current = display;
-      setScreenStream(display);
-      // Ending the share from the browser's own bar must update the room too.
-      display.getVideoTracks()[0]?.addEventListener('ended', () => {
-        if (screenStreamRef.current !== display) return;
-        endedShare = display;
-        for (const track of display.getTracks()) track.stop();
-        screenStreamRef.current = null;
-        setScreenStream(null);
-        void applyMedia(
-          { ...mediaRef.current, screenEnabled: false },
-          localStreamRef.current
-        ).catch(() => undefined);
-      });
-      for (const track of display.getAudioTracks())
-        track.addEventListener('ended', () => {
-          if (
-            screenStreamRef.current !== display ||
-            !mediaRef.current.screenEnabled
-          )
-            return;
-          void applyMedia(
-            { ...mediaRef.current },
-            localStreamRef.current
-          ).catch(() => undefined);
-        });
-      try {
-        await applyMedia(
-          { ...mediaRef.current, screenEnabled: true },
-          localStreamRef.current
-        );
-      } catch (error) {
-        // Capture must not continue invisibly after publication fails.
-        for (const track of display.getTracks()) track.stop();
-        // Ended by this person: nothing is left to undo or report.
-        if (endedShare === display) return;
-        screenStreamRef.current = null;
-        setScreenStream(null);
-        // Restore rendered state and presence through the same media flow.
-        await applyMedia(
-          { ...mediaRef.current, screenEnabled: false },
-          localStreamRef.current
-        ).catch(() => undefined);
-        throw error;
-      }
-    } finally {
-      screenPending = false;
-    }
-  };
-
   return {
     recoverMicrophone,
     useDefaultMicrophone: async () => {
@@ -512,7 +415,15 @@ export function createLocalMediaControls({
       requestedMicrophone = null;
     },
     toggleCamera,
-    toggleScreenShare,
+    ...createScreenShareControls({
+      activeRef,
+      canCapture,
+      localStreamRef,
+      screenStreamRef,
+      mediaRef,
+      setScreenStream,
+      applyMedia,
+    }),
     selectDevice: (kind: 'audio' | 'video', deviceId: string) =>
       kind === 'audio'
         ? withAudio(() => selectDevice(kind, deviceId))
