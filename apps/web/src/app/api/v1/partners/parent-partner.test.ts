@@ -3,6 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type NextRequest, NextResponse } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST as finishFile } from './easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]/route';
+import { POST as startFile } from './easy/parent/children/[childId]/daily/[dailyId]/files/route';
+import { POST as saveHomework } from './easy/parent/children/[childId]/daily/[dailyId]/homework/route';
+import { GET as classDay } from './easy/parent/children/[childId]/daily/[dailyId]/route';
 import { GET as invoice } from './easy/parent/children/[childId]/invoices/[invoiceId]/route';
 import { GET as report } from './easy/parent/children/[childId]/reports/[reportId]/route';
 import { GET as reports } from './easy/parent/children/[childId]/reports/route';
@@ -73,6 +77,10 @@ const routes: [string, Handler, body?: object][] = [
   ['reports', reports],
   ['report', report],
   ['invoice', invoice],
+  ['class day', classDay],
+  ['save homework', saveHomework, {}],
+  ['start a file', startFile, {}],
+  ['finish a file', finishFile, {}],
   ['notices', notices],
   ['message', message],
   ['mark read', markRead, { ids: [itemId] }],
@@ -111,6 +119,8 @@ async function open(
       params: Promise.resolve({
         childId,
         reportId: itemId,
+        dailyId: itemId,
+        fileId: itemId,
         invoiceId: itemId,
         noticeId: itemId,
       }),

@@ -14,7 +14,8 @@ import {
 import { z } from 'zod';
 
 /**
- * Images and videos placed in formatted text. The browser uploads straight to
+ * Images and videos placed in formatted text, and files handed in as homework.
+ * The browser or the parent app uploads straight to
  * the workspace's private storage, so each file is checked before it is shown.
  */
 
@@ -27,6 +28,8 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif',
   'video/mp4': 'mp4',
   'video/quicktime': 'mov',
+  'audio/mp4': 'm4a',
+  'application/pdf': 'pdf',
 };
 const HEAD_BYTES = 12;
 const latin = (head: Uint8Array, from: number, to: number) =>
@@ -40,6 +43,8 @@ const SIGNATURES: Record<string, (head: Uint8Array) => boolean> = {
     latin(head, 0, 4) === 'RIFF' && latin(head, 8, 12) === 'WEBP',
   'image/gif': (head) => latin(head, 0, 4) === 'GIF8',
   'video/mp4': (head) => latin(head, 4, 8) === 'ftyp',
+  'audio/mp4': (head) => latin(head, 4, 8) === 'ftyp',
+  'application/pdf': (head) => latin(head, 0, 5) === '%PDF-',
   'video/quicktime': (head) =>
     ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(
       latin(head, 4, 8)

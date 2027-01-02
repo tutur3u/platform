@@ -45,6 +45,8 @@ export function postReviewDigest(post: ReviewedPost, check: ReviewedCheck) {
     formatted,
     details.note,
     details.items,
+    details.hand_in ?? null,
+    details.deadline ?? null,
   ];
   return createHash('sha256').update(JSON.stringify(content)).digest('hex');
 }

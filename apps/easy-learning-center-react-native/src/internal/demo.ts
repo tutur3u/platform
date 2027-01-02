@@ -6,10 +6,12 @@ import {
   childB,
   dailyId,
   gradeId,
+  handInDailyId,
   invoiceId,
   noticeIds,
   olderDailyId,
   olderReportId,
+  questionIds,
   reportId,
 } from './family';
 
@@ -41,6 +43,13 @@ const copy = {
     november: 'November report',
     unitTwo: 'Unit 2',
     unitThree: 'Unit 3 · Animals',
+    unitFour: 'Unit 4 · My weekend',
+    weekend: 'Talked about what we do at the weekend.',
+    note: 'Write neatly, then read it aloud once before recording.',
+    write: 'Write about your weekend',
+    writeHow: 'Five sentences in your notebook. Take a photo of the page.',
+    speak: 'Tell us about it',
+    speakHow: 'Record yourself for about one minute.',
     question: 'Asked good questions.',
     midterm: 'Mid-term',
     tuition: 'January and February tuition',
@@ -79,6 +88,13 @@ const copy = {
     november: 'Báo cáo tháng 11',
     unitTwo: 'Unit 2',
     unitThree: 'Unit 3 · Động vật',
+    unitFour: 'Unit 4 · Cuối tuần của em',
+    weekend: 'Nói về những việc con làm vào cuối tuần.',
+    note: 'Con viết cẩn thận, rồi đọc to một lần trước khi ghi âm nhé.',
+    write: 'Viết về cuối tuần của con',
+    writeHow: 'Viết 5 câu vào vở rồi chụp lại trang vở.',
+    speak: 'Kể lại cuối tuần của con',
+    speakHow: 'Ghi âm con kể trong khoảng một phút.',
     question: 'Con đặt câu hỏi hay.',
     midterm: 'Kiểm tra giữa kỳ',
     tuition: 'Học phí tháng 1 và tháng 2',
@@ -169,7 +185,22 @@ export function demoReports(id: string, language: Language) {
 /** Class days, which carry no attendance. */
 function demoDaily(id: string, language: Language) {
   const { subject, text } = profile(id, language);
+  const unchecked = {
+    description: null,
+    completed: null,
+    score: null,
+    maxScore: null,
+  };
   return [
+    lesson('2026-12-30', {
+      title: text.unitFour,
+      summary: text.weekend,
+      status: null,
+      homework: [
+        { ...unchecked, title: text.write },
+        { ...unchecked, title: text.speak },
+      ],
+    }),
     lesson('2026-12-28', {
       title: text.unitThree,
       summary: subject.lesson,
@@ -200,11 +231,52 @@ function demoDaily(id: string, language: Language) {
       homeworkCompleted: true,
     }),
   ].map((day, index) => ({
-    id: [dailyId, olderDailyId][index],
+    id: [handInDailyId, dailyId, olderDailyId][index],
     className: subject.name,
     publishedAt: `${day.date}T11:00:00Z`,
     lesson: day,
+    ...(index === 0 && {
+      more: { handIn: true, deadline: DUE, submittedAt: null },
+    }),
   }));
+}
+
+const DUE = '2027-01-04T13:00:00Z';
+
+/** The homework of the newest class day, which nothing was handed in for. */
+export function demoClassDay(language: Language) {
+  const text = copy[language];
+  const question = { content: null };
+  return {
+    day: {
+      id: handInDailyId,
+      content: null,
+      note: { text: text.note, content: null },
+      deadline: DUE,
+      homework: [
+        {
+          ...question,
+          id: questionIds.write,
+          title: text.write,
+          description: text.writeHow,
+          handIn: { image: { min: 1, max: 3 } },
+        },
+        {
+          ...question,
+          id: questionIds.speak,
+          title: text.speak,
+          description: text.speakHow,
+          handIn: { audio: { min: 1, max: 1 }, text: { required: false } },
+        },
+      ],
+      media: [],
+      version: 0,
+      draft: null,
+      answers: null,
+      submittedAt: null,
+      files: [],
+    },
+  };
 }
 
 const lesson = (date: string, change: object) => ({

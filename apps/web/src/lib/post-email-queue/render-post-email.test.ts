@@ -39,6 +39,19 @@ it('renders the lesson email from the regular server environment', async () => {
   expectLessonEmail(await renderPostEmail(props));
 });
 
+it('does not call homework undone that is still to be handed in', async () => {
+  const render = (handIn: boolean, isHomeworkDone: boolean) =>
+    renderPostEmail({
+      ...props,
+      isHomeworkDone,
+      post: { ...props.post, handIn },
+    });
+  const waiting = await render(true, false);
+  expect(waiting).not.toMatch(/CHƯA LÀM|INCOMPLETED/);
+  expect(await render(true, true)).toMatch(/ĐÃ LÀM[^]*HOMEWORK COMPLETED/);
+  expect(await render(false, false)).toMatch(/CHƯA LÀM[^]*INCOMPLETED/);
+});
+
 it('shows formatted text, images and links to videos in both languages', async () => {
   const html = await renderPostEmail({
     ...props,

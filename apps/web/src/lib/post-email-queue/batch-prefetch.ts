@@ -1,6 +1,9 @@
 import { EmailService } from '@tuturuuu/email-service';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
-import { readPostContent } from '@tuturuuu/users-core/lib/post-format';
+import {
+  readHomeworkDetails,
+  readPostContent,
+} from '@tuturuuu/users-core/lib/post-format';
 import { preloadBlockedEmailCache } from '@/lib/email-blacklist';
 import type {
   BatchPrefetchContext,
@@ -113,6 +116,7 @@ export async function prefetchBatchData(
       title: post.title,
       content: post.content,
       formatted: readPostContent(post),
+      handIn: readHomeworkDetails(post).hand_in !== undefined,
       created_at: post.created_at,
       group_name: group.name,
       ws_id: group.ws_id,

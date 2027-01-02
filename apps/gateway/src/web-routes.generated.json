@@ -1542,6 +1542,26 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/homework"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]"
     },
     {

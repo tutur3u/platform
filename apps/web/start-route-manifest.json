@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1081,
+    "total": 1085,
     "categories": {
-      "api": 848,
+      "api": 852,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1069 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1073 }
   },
   "routes": [
     {
@@ -4088,6 +4088,38 @@
     {
       "pattern": "/api/v1/nova/me/team",
       "source": "apps/web/src/app/api/v1/nova/me/team/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/[fileId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/files/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/homework",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/homework/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/daily/[dailyId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

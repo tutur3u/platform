@@ -3,6 +3,7 @@ import {
   FormatError,
   isRecord,
   type Json,
+  optionalDate,
   optionalString,
   parseChild,
   requireDate,
@@ -71,6 +72,13 @@ export type DailyReport = {
   className: string | null;
   publishedAt: Date;
   lesson: Lesson;
+  /** Set when the day is worth reading in full; see `ClassDay`. */
+  more: {
+    /** There is homework to hand in. */
+    handIn: boolean;
+    deadline: Date | null;
+    submittedAt: Date | null;
+  } | null;
 };
 
 export type Report = ReportSummary & { records: ReportRecords | null };
@@ -161,6 +169,13 @@ function parseDaily(json: Json): DailyReport {
     className: optionalString(json, 'className'),
     publishedAt: requireDate(json, 'publishedAt'),
     lesson: parseLesson(json.lesson),
+    more: isRecord(json.more)
+      ? {
+          handIn: json.more.handIn === true,
+          deadline: optionalDate(json.more, 'deadline'),
+          submittedAt: optionalDate(json.more, 'submittedAt'),
+        }
+      : null,
   };
 }
 

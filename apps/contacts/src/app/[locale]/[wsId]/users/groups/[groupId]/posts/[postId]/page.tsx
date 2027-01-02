@@ -24,6 +24,7 @@ import { CheckAll } from './check-all';
 import { PostCheckHistory } from './check-history';
 import {
   getGroupData,
+  getHandedIn,
   getPostData,
   getPostStatus,
   getRecipientRows,
@@ -70,6 +71,10 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
       const group = await getGroupData(wsId, groupId);
       const post = await getPostData(wsId, groupId, postId);
       const homework = readHomeworkItems(post.homework_content);
+      const details = readHomeworkDetails(post);
+      const handedIn = CONTACTS_EDUCATION_EXTRAS
+        ? await getHandedIn(wsId, postId)
+        : undefined;
       const status = await getPostStatus(wsId, groupId, postId);
       const recipients = await getRecipientRows(
         wsId,
@@ -284,8 +289,9 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             <>
               <HomeworkEditor
                 canUpdate={canUpdateUserGroupsPosts}
-                details={readHomeworkDetails(post)}
+                details={details}
                 groupId={groupId}
+                handedIn={handedIn}
                 items={homework}
                 postId={postId}
                 wsId={wsId}
@@ -294,7 +300,9 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             </>
           )}
           <UsersList
+            handedIn={handedIn}
             homework={homework}
+            homeworkDetails={details}
             recipients={recipients.map((recipient) => ({
               ...recipient,
               reviewed: postReviewDigest(post, {

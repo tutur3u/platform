@@ -96,6 +96,7 @@ export const lessonJson = (change: object = {}) => ({
 });
 
 export const dailyId = '00000000-0000-4000-8000-000000000031';
+export const handInDailyId = '00000000-0000-4000-8000-000000000035';
 export const olderDailyId = '00000000-0000-4000-8000-000000000032';
 
 export const dailyJson = (lesson: object = {}) => ({
@@ -187,6 +188,68 @@ export function reportJson(
   const { child, reports } = reportsJson(id);
   return { child, report: { ...reports[0], ...change, records } };
 }
+
+export const questionIds = {
+  write: '00000000-0000-4000-8000-000000000051',
+  speak: '00000000-0000-4000-8000-000000000052',
+};
+
+/** A class day whose homework is handed in through the app. */
+export const handInDailyJson = (more: object = {}) => ({
+  ...dailyJson({
+    title: 'Unit 4',
+    homework: ['Write', 'Speak'].map((title) => ({
+      title,
+      description: null,
+      completed: null,
+      score: null,
+      maxScore: null,
+    })),
+    homeworkCompleted: null,
+  }),
+  id: handInDailyId,
+  more: {
+    handIn: true,
+    deadline: '2026-01-05T13:00:00Z',
+    submittedAt: null as string | null,
+    ...more,
+  },
+});
+
+export const classDayJson = (change: object = {}) => ({
+  day: {
+    id: handInDailyId,
+    content: null as object | null,
+    note: { text: 'Write neatly.', content: null } as object | null,
+    deadline: '2026-01-05T13:00:00Z' as string | null,
+    homework: [
+      {
+        id: questionIds.write,
+        title: 'Write',
+        description: 'Page 3',
+        content: null,
+        handIn: { image: { min: 1, max: 2 } } as object | null,
+      },
+      {
+        id: questionIds.speak,
+        title: 'Speak',
+        description: null,
+        content: null,
+        handIn: {
+          audio: { min: 0, max: 1 },
+          text: { required: true },
+        } as object | null,
+      },
+    ],
+    media: [] as object[],
+    version: 0,
+    draft: null as object | null,
+    answers: null as object | null,
+    submittedAt: null as string | null,
+    files: [] as object[],
+    ...change,
+  },
+});
 
 /** What the partly paid invoice in `detailJson` is for. */
 export function invoiceJson(id: string, change: object = {}) {

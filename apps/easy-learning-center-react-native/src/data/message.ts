@@ -43,6 +43,18 @@ const webLink = /^(?:https?:\/\/|mailto:|tel:)\S+$/i;
 const fileLink =
   /^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1|10\.0\.2\.2)[:/])\S+$/i;
 
+export const isFileLink = (value: unknown): value is string =>
+  typeof value === 'string' && fileLink.test(value);
+
+/** The links of the files a formatted text names. */
+export function fileLinks(json: Json): ReadonlyMap<string, string> {
+  const links = new Map<string, string>();
+  for (const { id, url } of requireList(json, 'media')) {
+    if (typeof id === 'string' && isFileLink(url)) links.set(id, url);
+  }
+  return links;
+}
+
 const nodesOf = (value: unknown): Json[] =>
   Array.isArray(value) ? value.filter(isRecord) : [];
 const attrsOf = (node: Json): Json => (isRecord(node.attrs) ? node.attrs : {});
@@ -78,7 +90,7 @@ function ratioOf({ width, height }: Json): number {
 }
 
 /** Parts this version does not know are left out; the rest stays readable. */
-function blocksOf(
+export function blocksOf(
   value: unknown,
   files: ReadonlyMap<string, string>,
   depth = 0
@@ -142,12 +154,7 @@ export const plainBlocks = (body: string): MessageBlock[] => [
 
 export function parseMessage(json: Json): Message {
   const message = isRecord(json.message) ? json.message : {};
-  const files = new Map<string, string>();
-  for (const { id, url } of requireList(message, 'media')) {
-    if (typeof id === 'string' && typeof url === 'string') {
-      if (fileLink.test(url)) files.set(id, url);
-    }
-  }
+  const files = fileLinks(message);
   const body = requireString(message, 'body');
   const blocks = isRecord(message.content)
     ? blocksOf(message.content.content, files)

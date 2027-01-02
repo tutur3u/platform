@@ -5,6 +5,7 @@ import type { UserGroupPostHomeworkItem } from '@tuturuuu/internal-api/posts';
 import type { UserGroupPost } from '@tuturuuu/types/db';
 import { Button } from '@tuturuuu/ui/button';
 import type { GroupPostRecipientRow } from '@tuturuuu/users-core/lib/group-post-recipient-types';
+import type { HomeworkDetails } from '@tuturuuu/users-core/lib/post-format';
 import { useTranslations } from 'next-intl';
 import {
   AppStatus,
@@ -17,9 +18,13 @@ import {
   useParentApp,
 } from '../../../../../reports/use-parent-app';
 import UserCard from './card';
+import type { HandedIn } from './data';
+import { HandInStatus, StartReports } from './hand-in-status';
 
 interface Props {
+  handedIn?: HandedIn;
   homework: UserGroupPostHomeworkItem[];
+  homeworkDetails?: Pick<HomeworkDetails, 'deadline' | 'hand_in'>;
   recipients: GroupPostRecipientRow[];
   wsId: string;
   post: UserGroupPost;
@@ -29,7 +34,9 @@ interface Props {
 }
 
 export function UsersList({
+  handedIn,
   homework,
+  homeworkDetails: { deadline, hand_in: handIn } = {},
   recipients,
   wsId,
   post,
@@ -57,11 +64,25 @@ export function UsersList({
   const reachable = rows
     .map(({ report }) => report)
     .filter((report) => canReachParent(app.targetOf(report)));
+  const waiting =
+    handIn && canUpdateUserGroupsPosts
+      ? recipients
+          .filter((recipient) => !recipient.has_check)
+          .map((recipient) => recipient.user_id)
+      : [];
   return (
     <>
-      {app.on && (
-        <div className="mb-4 flex justify-end">
-          <SendToApp app={app} chosen={reachable} />
+      {(app.on || waiting.length > 0) && (
+        <div className="mb-4 flex flex-wrap justify-end gap-2">
+          {waiting.length > 0 && (
+            <StartReports
+              groupId={post.group_id}
+              postId={post.id}
+              userIds={waiting}
+              wsId={wsId}
+            />
+          )}
+          {app.on && <SendToApp app={app} chosen={reachable} />}
         </div>
       )}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -73,6 +94,17 @@ export function UsersList({
               className="relative"
             >
               <UserCard
+                handIn={handIn}
+                handedIn={
+                  handIn &&
+                  handedIn && (
+                    <HandInStatus
+                      deadline={deadline}
+                      submittedAt={handedIn.times[recipient.user_id]}
+                      timeZone={handedIn.timeZone}
+                    />
+                  )
+                }
                 homework={homework}
                 recipient={recipient}
                 parentApp={

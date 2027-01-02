@@ -44,6 +44,10 @@ export {
   dailyId,
   olderDailyId,
   dailyJson,
+  handInDailyId,
+  handInDailyJson,
+  classDayJson,
+  questionIds,
 } from '../src/internal/family';
 
 export type FakeResponse = {

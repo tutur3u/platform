@@ -10,6 +10,11 @@ import {
   messageText,
   parseMessageContent,
 } from '../message-content';
+import {
+  DeadlineSchema,
+  type HandIn,
+  HandInsSchema,
+} from '../homework-hand-in';
 import { HOMEWORK_NOTE_LIMIT, postMediaIds } from '../post-format';
 import {
   HOMEWORK_DESCRIPTION_LIMIT,
@@ -49,6 +54,8 @@ export const UpdatePostSchema = z
           })
           .nullable(),
         items: z.record(z.guid(), formatted),
+        hand_in: HandInsSchema.optional(),
+        deadline: DeadlineSchema.optional(),
       })
       .optional(),
   })
@@ -69,6 +76,8 @@ type PostPatch = {
   homework_details_content?: {
     note: { text: string; content: MessageContent | null } | null;
     items: Record<string, MessageContent>;
+    hand_in?: Record<string, HandIn>;
+    deadline?: string;
   } | null;
 };
 
@@ -96,7 +105,9 @@ export function postPatch({
   }
   if (details) {
     const known = new Set(fields.homework_content?.map((item) => item.id));
-    if (Object.keys(details.items).some((id) => !known.has(id))) return null;
+    const handIn = details.hand_in ?? {};
+    const named = [...Object.keys(details.items), ...Object.keys(handIn)];
+    if (named.some((id) => !known.has(id))) return null;
     patch.homework_content = fields.homework_content?.map((item) => {
       const content = details.items[item.id];
       return content
@@ -116,8 +127,13 @@ export function postPatch({
       return null;
     }
     patch.homework_details_content =
-      note || Object.keys(details.items).length > 0
-        ? { note, items: details.items }
+      note || named.length > 0 || details.deadline
+        ? {
+            note,
+            items: details.items,
+            ...(Object.keys(handIn).length > 0 && { hand_in: handIn }),
+            ...(details.deadline && { deadline: details.deadline }),
+          }
         : null;
     if (!fits(patch.homework_details_content)) return null;
   }

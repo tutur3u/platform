@@ -60,6 +60,9 @@ export interface UserGroupPostHomeworkDetails {
   note: { text: string; content: unknown } | null;
   /** By homework item ID. */
   items: Record<string, unknown>;
+  /** What families hand in, by homework item ID. */
+  hand_in?: Record<string, unknown>;
+  deadline?: string;
 }
 
 export interface UserGroupPostRecord {

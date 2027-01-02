@@ -8,6 +8,7 @@ import {
 } from '../../../../../lib/posts/post-write';
 import { revalidateUserGroupCache } from '../../../../../lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
+import { HANDED_IN, isHandedInError } from '../../../../../lib/posts/handed-in';
 import {
   hasUserGroupPostInWorkspace,
   resolveUserGroupRouteWorkspaceId,
@@ -16,6 +17,12 @@ import {
 interface Params {
   params: Promise<{ groupId: string; postId: string; wsId: string }>;
 }
+
+const handedIn = () =>
+  NextResponse.json(
+    { code: HANDED_IN, message: 'Students have handed in this homework' },
+    { status: 409 }
+  );
 
 async function resolveScopedPost(
   req: Request,
@@ -145,6 +152,7 @@ export async function PUT(req: Request, { params }: Params) {
     .select('id')
     .maybeSingle();
 
+  if (isHandedInError(error)) return handedIn();
   if (error) {
     console.error('Error updating workspace user group post', {
       error,
@@ -182,6 +190,7 @@ export async function DELETE(req: Request, { params }: Params) {
     .select('id')
     .maybeSingle();
 
+  if (isHandedInError(error)) return handedIn();
   if (error) {
     console.error('Error deleting workspace user group post', {
       error,

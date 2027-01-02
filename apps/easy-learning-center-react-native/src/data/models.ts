@@ -68,6 +68,9 @@ export function requireDate(json: Json, key: string): Date {
   return parsed;
 }
 
+export const optionalDate = (json: Json, key: string): Date | null =>
+  json[key] === null ? null : requireDate(json, key);
+
 export function requireList(json: Json, key: string): Json[] {
   const value = json[key];
   if (!Array.isArray(value) || !value.every(isRecord)) {

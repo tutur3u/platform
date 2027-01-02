@@ -137,7 +137,8 @@
       "score": "Overall Score",
       "scores": "Daily Scores",
       "statusHistory": "Status History",
-      "title": "Approval Details"
+      "title": "Approval Details",
+      "homeworkDeadline": "Hand in by {time}"
     },
     "empty": "No approvals to review right now.",
     "filters": {
@@ -8024,7 +8025,12 @@
       "description": "Instructions for question {number}",
       "add_item": "Add question",
       "score_for": "Mark for {item}",
-      "note": "Teacher's note"
+      "note": "Teacher's note",
+      "deadline": "Hand in by",
+      "deadline_at": "Hand in by {time}",
+      "handed_in_warning": "{count, plural, one {1 student has} other {# students have}} handed this homework in. They see your changes at once.",
+      "handed_in_keep_item": "Not saved: a question that students have handed in cannot be removed.",
+      "handed_in_keep_post": "This post cannot be deleted because students have handed in its homework."
     }
   },
   "ws-ai-workflows": {
@@ -12411,5 +12417,42 @@
     "load_error": "Plans could not be loaded.",
     "retry": "Retry",
     "forbidden": "Only members who can manage subscriptions can upgrade this workspace."
+  },
+  "homework_hand_in": {
+    "legend": "To hand in for question {number}",
+    "kind": {
+      "image": "Photos",
+      "video": "Videos",
+      "audio": "Recordings",
+      "pdf": "PDF files",
+      "text": "Written answer"
+    },
+    "count": {
+      "image": "{count} photos",
+      "video": "{count} videos",
+      "audio": "{count} recordings",
+      "pdf": "{count} PDF files"
+    },
+    "from": "from",
+    "to": "to",
+    "min_of": "{kind}: at least",
+    "max_of": "{kind}: at most",
+    "advanced": "Advanced",
+    "advanced_of": "{kind}: advanced",
+    "minutes_label": "Minutes at most",
+    "minutes": "up to {minutes} minutes each",
+    "required": "Required",
+    "remove": "Do not ask for {kind}",
+    "asks": "To hand in: {list}",
+    "range": "{min} to {max}",
+    "up_to": "up to {max}",
+    "text_required": "a written answer",
+    "text_optional": "a written answer (optional)",
+    "handed_in_at": "Handed in {time}",
+    "not_handed_in": "Not handed in",
+    "late": "Late",
+    "start": "Start reports for {count, plural, one {1 student} other {# students}}",
+    "started": "Reports started. Approve and send them to give the homework to families.",
+    "start_failed": "The reports could not be started. Try again."
   }
 }

@@ -5,6 +5,7 @@ import type {
   ParentController,
   ParentState,
 } from '../../state/parent-controller';
+import { HomeworkPage } from '../homework/homework-page';
 import {
   ErrorView,
   MessageView,
@@ -46,10 +47,20 @@ export function ReportsBody(props: Props) {
     );
   }
   if (openedDaily) {
-    const { homework, report } = openedDaily;
+    const { day, homework, report } = openedDaily;
     // The text is read again on every refresh.
     if (reportsStatus !== 'ready')
       return <SkeletonList refresher={refresher} />;
+    if (homework === 'whole') {
+      return (
+        <HomeworkPage
+          lesson={report.lesson}
+          opened={day}
+          onReload={controller.reloadDay}
+          onSignOut={props.onSignOut}
+        />
+      );
+    }
     return homework ? (
       <HomeworkScreen
         homework={homework}
@@ -60,6 +71,8 @@ export function ReportsBody(props: Props) {
       <LessonScreen
         className={report.className}
         lesson={report.lesson}
+        day={day?.status === 'ready' ? day.day : null}
+        handIn={report.more}
         onHomework={controller.openDailyHomework}
         refresher={refresher}
       />

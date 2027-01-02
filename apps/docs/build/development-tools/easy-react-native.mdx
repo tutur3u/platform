@@ -1,7 +1,7 @@
 ---
 title: "EASY React Native app"
 description: "Run, test and troubleshoot the Expo parent app for EASY Learning Center."
-updatedAt: "2026-12-22"
+updatedAt: "2027-01-02"
 audience: developers
 ---
 
@@ -25,6 +25,12 @@ bun run start
 Build Android with JDK 17 in `JAVA_HOME`. The JDK 25 bundled with recent Android
 Studio versions fails `configureCMakeDebug` with "A restricted method in
 java.lang.System has been called".
+
+Homework uses the camera, photo picker, file picker and microphone. A development
+build made without `expo-image-picker`, `expo-document-picker`, `expo-audio` and
+`expo-file-system` stops with "Cannot find native module"; compile it again.
+The iOS Simulator has no camera, so **Take a photo** and **Record a video** say
+that it did not work. Choosing from the library works there.
 
 `ios/` and `android/` are generated from `app.config.ts` and ignored by Git.
 Edit the config or a file in `plugins/`, then run `bun run prebuild`; edits made

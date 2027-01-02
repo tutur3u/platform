@@ -1,3 +1,4 @@
+import { handInStatus } from '../../data/hand-in';
 import type {
   Attendance,
   AttendanceStatus,
@@ -65,6 +66,23 @@ export function DoneStatus(props: {
       }
     />
   );
+}
+
+/** Whether the work was handed in, in time or late. */
+export function HandInStatusText(props: {
+  work: Parameters<typeof handInStatus>[0];
+  /** Says when. */
+  label?: string;
+}) {
+  const { t } = useStrings();
+  const { colors } = useBrandTheme();
+  const status = handInStatus(props.work);
+  const look = {
+    notHandedIn: { icon: 'radio-button-unchecked', color: colors.error },
+    handedIn: { icon: 'check-circle', color: colors.primary },
+    handedInLate: { icon: 'schedule', color: colors.tertiary },
+  } as const;
+  return <Status {...look[status]} label={props.label ?? t(status)} />;
 }
 
 /** `8/10`, or null when the item has no mark. */

@@ -80,7 +80,7 @@ export function HomeScreen(props: {
   // and the parent may have changed the phone's settings.
   useReturnToApp(
     useCallback(() => {
-      void controller.refresh();
+      void controller.refreshOnReturn();
       void notices.refresh();
       void notices.syncPush();
     }, [controller, notices])

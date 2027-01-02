@@ -1,3 +1,10 @@
+import {
+  type ClassDay,
+  parseClassDay,
+  parseSaved,
+  type SavedHomework,
+} from './class-day';
+import type { Answers, FileKind, HandedFile, PickedFile } from './hand-in';
 import { type InvoiceDetails, parseInvoiceDetails } from './invoices';
 import {
   type Child,
@@ -7,7 +14,7 @@ import {
   parseChildDetail,
   parseChildren,
 } from './models';
-import { type Message, parseMessage } from './message';
+import { isFileLink, type Message, parseMessage } from './message';
 import { type Notice, parseNotices } from './notices';
 import {
   parseReport,
@@ -17,6 +24,7 @@ import {
 } from './reports';
 import type { Language } from '../l10n/strings';
 import { type Fetch, OfflineError, send } from './request';
+import { parseUploadTarget, type Upload, uploadFile } from './upload';
 
 /** Failure classes the contract asks clients to handle separately. */
 export type ApiFailure =
@@ -28,6 +36,8 @@ export type ApiFailure =
   | 'notFound'
   | 'rateLimited'
   | 'invalidRequest'
+  /** 409: another phone or the teacher changed it first. */
+  | 'changed'
   /** 5xx, including pending schema. */
   | 'unavailable'
   /** No connection or timeout. */
@@ -48,6 +58,7 @@ export function failureForStatus(status: number): ApiFailure | null {
   if (status === 401) return 'unauthenticated';
   if (status === 403) return 'forbidden';
   if (status === 404) return 'notFound';
+  if (status === 409) return 'changed';
   if (status === 429) return 'rateLimited';
   return status >= 500 ? 'unavailable' : 'invalidRequest';
 }
@@ -77,11 +88,18 @@ export type Device = {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function dayPath(childId: string, dailyId: string): string {
+  if (!uuid.test(childId) || !uuid.test(dailyId)) {
+    throw new ApiError('invalidRequest');
+  }
+  return `${CHILDREN_PATH}/${childId}/daily/${dailyId}`;
+}
+
 /**
  * Client for EASY parent API v1.
  *
- * Sends the Bearer token and never cookies, a workspace or a query. The only
- * writes are which notices were read and which phone receives alerts.
+ * Sends the Bearer token and never cookies, a workspace or a query. It writes
+ * homework, which notices were read and which phone receives alerts.
  */
 export class ParentApi {
   constructor(
@@ -95,6 +113,7 @@ export class ParentApi {
        * and every server version.
        */
       server?: Server;
+      upload?: Upload;
     }
   ) {}
 
@@ -156,6 +175,55 @@ export class ParentApi {
     return report;
   }
 
+  /** One class day with its formatting, and the child's homework. */
+  async classDay(childId: string, dailyId: string): Promise<ClassDay> {
+    const day = await this.get(dayPath(childId, dailyId), parseClassDay);
+    if (day.id.toLowerCase() !== dailyId.toLowerCase()) {
+      throw new ApiError('malformed');
+    }
+    return day;
+  }
+
+  /** Keeps a draft, or hands the work in. */
+  saveHomework(
+    childId: string,
+    dailyId: string,
+    body: { version: number; answers: Answers; submit: boolean }
+  ): Promise<SavedHomework> {
+    return this.send(`${dayPath(childId, dailyId)}/homework`, body, parseSaved);
+  }
+
+  /** Uploads one file, so an answer can name it. */
+  async sendHomeworkFile(
+    childId: string,
+    dailyId: string,
+    question: { itemId: string; kind: FileKind },
+    { seconds, size, type, uri }: PickedFile,
+    onProgress: (part: number) => void,
+    signal: AbortSignal
+  ): Promise<HandedFile> {
+    const path = `${dayPath(childId, dailyId)}/files`;
+    const target = await this.send(
+      path,
+      { ...question, type, size, seconds },
+      parseUploadTarget
+    );
+    if (!uuid.test(target.id)) throw new ApiError('malformed');
+    try {
+      const { upload = uploadFile } = this.options;
+      await upload(uri, target, onProgress, signal);
+    } catch (error) {
+      if (error instanceof OfflineError) throw new ApiError('offline');
+      throw error;
+    }
+    return this.send(`${path}/${target.id}`, {}, ({ url }) => ({
+      ...question,
+      id: target.id,
+      seconds,
+      url: isFileLink(url) ? url : null,
+    }));
+  }
+
   /** What one invoice is for, and its receipt details once paid. */
   async invoice(childId: string, invoiceId: string): Promise<InvoiceDetails> {
     if (!uuid.test(childId) || !uuid.test(invoiceId)) {
@@ -209,10 +277,18 @@ export class ParentApi {
   }
 
   private post(path: string, body: object): Promise<void> {
+    return this.send(path, body, () => undefined);
+  }
+
+  private send<T>(
+    path: string,
+    body: object,
+    parse: (json: Record<string, unknown>) => T
+  ): Promise<T> {
     return this.request(
       path,
       { method: 'POST', body: JSON.stringify(body) },
-      () => undefined
+      parse
     );
   }
 

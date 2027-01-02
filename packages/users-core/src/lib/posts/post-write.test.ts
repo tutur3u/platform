@@ -96,6 +96,55 @@ describe('saving a formatted post', () => {
   });
 });
 
+describe('saving homework to hand in', () => {
+  const hand_in = { [item]: { image: { min: 1, max: 3 } } };
+  const deadline = '2026-12-28T13:00:00.000Z';
+  const save = (details: object) =>
+    write({
+      homework_content: homework,
+      homework_details: { note: null, items: {}, ...details },
+    });
+
+  it('keeps what to hand in and by when, for approvers too', () => {
+    const saved = save({ hand_in, deadline });
+    const stored = { note: null, items: {}, hand_in, deadline };
+    expect(saved).toMatchObject({
+      patch: { homework_details_content: stored },
+      mediaIds: [],
+    });
+    const read = (homework_details_content: unknown) =>
+      readHomeworkDetails({
+        homework_content: homework,
+        homework_details_content,
+      });
+    expect(read(stored)).toEqual(stored);
+    // A question this version cannot read is not asked of families.
+    expect(
+      read({ hand_in: { [item]: { page: {} }, [other]: hand_in[item] } })
+    ).toEqual({ note: null, items: {} });
+    const digests = [stored, { ...stored, deadline: undefined }, null].map(
+      (homework_details_content) =>
+        postReviewDigest(
+          {
+            title: null,
+            content: null,
+            notes: null,
+            homework_content: homework,
+            homework_details_content,
+          },
+          { is_completed: null, notes: null, homework_results: {} }
+        )
+    );
+    expect(new Set(digests).size).toBe(3);
+  });
+
+  it('refuses questions that are not listed and dates it cannot read', () => {
+    expect(save({ hand_in: { [other]: hand_in[item] } })).toBeNull();
+    expect(save({ hand_in: { [item]: {} } })).toBe('refused');
+    expect(save({ deadline: 'Monday' })).toBe('refused');
+  });
+});
+
 describe('reading a formatted post', () => {
   const post = {
     title: 'Lesson',

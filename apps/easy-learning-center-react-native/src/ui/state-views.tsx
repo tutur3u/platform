@@ -39,6 +39,7 @@ const failureKeys: Record<ApiFailure, StringKey> = {
   notFound: 'notFound',
   rateLimited: 'rateLimited',
   invalidRequest: 'invalidRequest',
+  changed: 'loadFailed',
   unavailable: 'unavailable',
   malformed: 'loadFailed',
 };

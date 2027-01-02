@@ -6,6 +6,7 @@ import type {
 } from '@tuturuuu/internal-api/posts';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Input } from '@tuturuuu/ui/input';
+import type { HomeworkDetails } from '@tuturuuu/users-core/lib/post-format';
 import { useTranslations } from 'next-intl';
 
 interface Props {
@@ -18,17 +19,21 @@ interface Props {
 
 /**
  * Results to save: every listed item gets an answer, so an unticked item is
- * recorded as not done rather than left unknown.
+ * recorded as not done rather than left unknown. Work that is handed in later
+ * stays unknown until staff tick it.
  */
 export function completeResults(
   items: UserGroupPostHomeworkItem[],
-  results: UserGroupPostHomeworkResults
+  results: UserGroupPostHomeworkResults,
+  handIn: HomeworkDetails['hand_in'] = {}
 ): UserGroupPostHomeworkResults {
   return Object.fromEntries(
-    items.map((item) => [
-      item.id,
-      results[item.id] ?? { completed: false, score: null },
-    ])
+    items.flatMap((item) => {
+      const result =
+        results[item.id] ??
+        (handIn[item.id] ? null : { completed: false, score: null });
+      return result ? [[item.id, result]] : [];
+    })
   );
 }
 

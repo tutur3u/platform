@@ -352,7 +352,8 @@ and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
   play video, so a video is a link that opens in the browser. Links in an email do
   not expire, and anyone the email is forwarded to can open them. Emails that an
   administrator starts by hand from the queue page in Admin have plain text only.
-- **Parent app:** shows the plain text. The note is not shown there yet.
+- **Parent app:** shows the formatting, images, videos and the note when a parent
+  opens a class day. Older versions of the app show the plain text.
 - **Default:** off with the other expanded education features. Posts then keep
   the plain editor.
 
@@ -362,6 +363,60 @@ Regression coverage: `apps/database/supabase/tests/class-post-formatting.sql`,
 `apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
 `apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/post-content.test.tsx`
 and `packages/users-ui/src/components/approval-post-text.test.tsx`.
+
+### Homework handed in through the parent app
+
+- **What staff ask for:** each question of a class post's homework can ask for
+  photos, videos, recordings, PDF files and a written answer, each file kind with
+  its own minimum and maximum. **Advanced** limits the formats and the length of a
+  video. A question that asks for nothing works as before.
+- **Limits for one question:** 10 photos of 10 MB, 3 videos of 100 MB and 3
+  minutes, 3 recordings of 10 minutes, 3 PDF files of 20 MB, and 2,000
+  characters.
+- **Deadline:** optional, for the homework as a whole. Late work is accepted and
+  labelled late. Moving the deadline changes that label for work already handed in.
+  A day picked without a time lasts until 23:59.
+- **When families get it:** with the student's approved daily report. A report
+  needs a result for the student, so **Start reports** on the post's page creates
+  one with nothing marked for everyone who has none.
+- **Before it is marked:** a question to hand in stays unchecked, not undone, in
+  the parent app and in the report email.
+- **In the parent app:** tapping any question opens the whole homework: the
+  note, each question, then the fields to hand in. Work saves itself as a draft
+  that both parents of the child share, and continues on another phone. Work can
+  be changed and handed in again. Two phones never overwrite each other: the
+  later one is asked to load the newer work.
+- **What staff see:** whether and when each student handed in. The files and
+  answers are not shown in Contacts.
+- **Changing homework already handed in:** staff are told how many students handed
+  in. A question with handed-in work, and its post, cannot be deleted; deleting
+  the whole class is still possible and keeps the work.
+- **What is live:** the note, formatting, requirements and deadline are read when
+  the parent opens the day, so an edit shows without sending the report again. An
+  editor without `approve_posts` still sends the post back to pending, which
+  hides the day until it is approved.
+- **Files:** kept in the workspace's private storage without an end date. Only
+  parents linked to that child get links to them, which last an hour. A file no
+  saved answer ever used is deleted after two days.
+- **Permissions:** the app asks for the camera or microphone when a parent taps
+  that button. Choosing a file needs no permission.
+- **Exceptions:** only the React Native app hands work in. Versions without it
+  show the titles and plain instructions. Photos in other formats, such as HEIC,
+  become JPG on the phone. An iPhone shrinks videos to 360 lines when a question
+  allows three minutes and to 540 lines when it allows less, and removes the
+  place from photos and videos. Android does not shrink videos, so a long one in
+  high quality can pass 100 MB and is refused.
+- **Release order:** the website, then the migration, then Contacts and the app.
+  The website and older apps work with and without the migration.
+- **Default:** off with the other expanded education features.
+
+Regression coverage: `apps/database/supabase/tests/partner-parent-homework.sql`,
+`packages/users-core/src/lib/homework-hand-in.test.ts`,
+`packages/users-core/src/lib/posts/post-write.test.ts`,
+`apps/web/src/app/api/v1/partners/parent-homework.test.ts`,
+`apps/web/src/lib/post-email-queue/render-post-email.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/groups/[groupId]/posts/[postId]/hand-in.test.tsx`
+and `apps/easy-learning-center-react-native/test/homework.test.tsx`.
 
 ### Grades and exam comments
 

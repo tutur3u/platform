@@ -288,10 +288,12 @@ export async function handleGetApprovalsRequest(
             (item) => ({
               ...item,
               formatted: details?.items[item.id],
+              hand_in: details?.hand_in?.[item.id],
               completed: results[item.id]?.completed ?? null,
               score: results[item.id]?.score ?? null,
             })
           ),
+          homework_deadline: details?.deadline ?? null,
           homework_note: details?.note ?? null,
           id: itemId,
           is_completed: row.is_completed,

@@ -18,6 +18,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
+import type { HomeworkDetails } from '@tuturuuu/users-core/lib/post-format';
 import type { GroupPostRecipientRow } from '@tuturuuu/users-core/lib/group-post-recipient-types';
 import type {
   PostApprovalStatus,
@@ -47,6 +48,8 @@ import { completeResults, HomeworkResultsFields } from './homework-results';
 
 interface Props {
   homework?: UserGroupPostHomeworkItem[];
+  /** What families hand in, by homework item. */
+  handIn?: HomeworkDetails['hand_in'];
   recipient: GroupPostRecipientRow;
   wsId: string;
   post: UserGroupPost;
@@ -54,18 +57,22 @@ interface Props {
   canApprovePosts?: boolean;
   /** Where this result stands in the parent app, apart from its email. */
   parentApp?: ReactNode;
+  /** Whether the work for this post was handed in. */
+  handedIn?: ReactNode;
 }
 
 const NO_HOMEWORK: UserGroupPostHomeworkItem[] = [];
 
 function UserCardEditor({
   homework = NO_HOMEWORK,
+  handIn,
   recipient,
   wsId,
   post,
   canUpdateUserGroupsPosts = false,
   canApprovePosts = false,
   parentApp,
+  handedIn,
 }: Props) {
   const router = useRouter();
   // Approving waits until the card shows what was just saved.
@@ -250,7 +257,7 @@ function UserCardEditor({
     event.preventDefault();
     if (!canUpdateUserGroupsPosts || isSavingStatus || isClearing) return;
     if (hasHomework) {
-      const homeworkResults = completeResults(homework, results);
+      const homeworkResults = completeResults(homework, results, handIn);
       handleSaveStatus({
         homeworkResults,
         isCompleted: homework.every(
@@ -358,6 +365,7 @@ function UserCardEditor({
         </div>
       )}
 
+      {handedIn}
       <form onSubmit={handleSaveNotes} id={`notes-form-${recipient.user_id}`}>
         {hasHomework && !canUpdateUserGroupsPosts && (
           <ApprovalHomework

@@ -45,6 +45,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: api.refresh }),
 }));
 vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${Object.values(values).join()}` : key,
 }));

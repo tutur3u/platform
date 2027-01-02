@@ -13,6 +13,7 @@ import {
   updateUserGroupPost,
 } from '@tuturuuu/internal-api/posts';
 import type { UserGroupPost as DBUserGroupPost } from '@tuturuuu/types/db';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { toast } from '@tuturuuu/ui/sonner';
 import type { MessageContent } from '@tuturuuu/users-core/lib/message-content';
 import { readPostContent } from '@tuturuuu/users-core/lib/post-format';
@@ -235,6 +236,13 @@ export function useDeletePostMutation(
       toast.success(t('common.deleted'));
     },
     onError: (error: unknown) => {
+      if (
+        error instanceof InternalApiError &&
+        error.code === 'homework_handed_in'
+      ) {
+        toast.error(t('ws_post_details.homework.handed_in_keep_post'));
+        return;
+      }
       toast.error(error instanceof Error ? error.message : t('common.error'));
     },
   });

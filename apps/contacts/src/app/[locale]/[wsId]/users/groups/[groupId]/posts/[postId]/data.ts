@@ -67,6 +67,50 @@ export async function getPostData(
   return data as UserGroupPost;
 }
 
+export type HandedIn = {
+  /** When each student's work was handed in, by student. */
+  times: Record<string, string>;
+  /** The questions that hold work, which stay in the homework. */
+  items: string[];
+  timeZone: string;
+};
+
+/** What families handed in for a post. */
+export async function getHandedIn(
+  wsId: string,
+  postId: string
+): Promise<HandedIn> {
+  const sbAdmin = await createAdminClient();
+  const [work, workspace] = await Promise.all([
+    sbAdmin
+      .schema('private')
+      .from('homework_submissions')
+      .select('contact_id, submitted_at, answers_content')
+      .eq('ws_id', wsId)
+      .eq('post_id', postId)
+      .not('submitted_at', 'is', null),
+    sbAdmin.from('workspaces').select('timezone').eq('id', wsId).maybeSingle(),
+  ]);
+  if (workspace.error) throw workspace.error;
+  // The table follows the app in a release; until then nothing is handed in.
+  if (work.error && !['PGRST205', '42P01'].includes(work.error.code)) {
+    throw work.error;
+  }
+  const rows = work.data ?? [];
+  const zone = workspace.data?.timezone;
+  return {
+    times: Object.fromEntries(
+      rows.flatMap((row) =>
+        row.submitted_at ? [[row.contact_id, row.submitted_at]] : []
+      )
+    ),
+    items: [
+      ...new Set(rows.flatMap((row) => Object.keys(row.answers_content ?? {}))),
+    ],
+    timeZone: zone && zone !== 'auto' ? zone : 'Asia/Ho_Chi_Minh',
+  };
+}
+
 export async function getGroupData(wsId: string, groupId: string) {
   const sbAdmin = await createAdminClient();
   const { data, error } = await sbAdmin

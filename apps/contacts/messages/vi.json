@@ -137,7 +137,8 @@
       "score": "Điểm Tổng",
       "scores": "Điểm Hàng Ngày",
       "statusHistory": "Lịch Sử Trạng Thái",
-      "title": "Chi Tiết Phê Duyệt"
+      "title": "Chi Tiết Phê Duyệt",
+      "homeworkDeadline": "Hạn nộp {time}"
     },
     "empty": "Hiện chưa có mục cần phê duyệt.",
     "filters": {
@@ -8024,7 +8025,12 @@
       "description": "Đề bài câu {number}",
       "add_item": "Thêm câu",
       "score_for": "Điểm cho {item}",
-      "note": "Lời dặn của giáo viên"
+      "note": "Lời dặn của giáo viên",
+      "deadline": "Hạn nộp",
+      "deadline_at": "Hạn nộp {time}",
+      "handed_in_warning": "Đã có {count} học sinh nộp bài này. Nội dung sửa sẽ hiện ngay cho phụ huynh.",
+      "handed_in_keep_item": "Chưa lưu: không xóa được câu đã có học sinh nộp bài.",
+      "handed_in_keep_post": "Không xóa được bài đăng này vì đã có học sinh nộp bài tập."
     }
   },
   "ws-ai-workflows": {
@@ -12411,5 +12417,42 @@
     "load_error": "Không thể tải các gói.",
     "retry": "Thử lại",
     "forbidden": "Chỉ thành viên có quyền quản lý gói đăng ký mới có thể nâng cấp không gian làm việc này."
+  },
+  "homework_hand_in": {
+    "legend": "Cần nộp cho câu {number}",
+    "kind": {
+      "image": "Ảnh",
+      "video": "Video",
+      "audio": "Ghi âm",
+      "pdf": "File PDF",
+      "text": "Trả lời bằng chữ"
+    },
+    "count": {
+      "image": "{count} ảnh",
+      "video": "{count} video",
+      "audio": "{count} bản ghi âm",
+      "pdf": "{count} file PDF"
+    },
+    "from": "từ",
+    "to": "đến",
+    "min_of": "{kind}: ít nhất",
+    "max_of": "{kind}: nhiều nhất",
+    "advanced": "Nâng cao",
+    "advanced_of": "{kind}: nâng cao",
+    "minutes_label": "Số phút tối đa",
+    "minutes": "mỗi video tối đa {minutes} phút",
+    "required": "Bắt buộc",
+    "remove": "Bỏ {kind}",
+    "asks": "Cần nộp: {list}",
+    "range": "{min} đến {max}",
+    "up_to": "tối đa {max}",
+    "text_required": "trả lời bằng chữ",
+    "text_optional": "trả lời bằng chữ (không bắt buộc)",
+    "handed_in_at": "Đã nộp lúc {time}",
+    "not_handed_in": "Chưa nộp",
+    "late": "Nộp trễ",
+    "start": "Tạo báo cáo cho {count} học sinh",
+    "started": "Đã tạo báo cáo. Duyệt và gửi để giao bài cho phụ huynh.",
+    "start_failed": "Không tạo được báo cáo. Hãy thử lại."
   }
 }

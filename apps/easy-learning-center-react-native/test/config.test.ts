@@ -110,6 +110,25 @@ describe('app identity', () => {
     }
   });
 
+  test('asks for the camera and microphone in words, and nothing wider', () => {
+    const config = load('production');
+    const plugins = JSON.stringify(config?.plugins);
+    expect(plugins).toContain('homework to hand in');
+    expect(plugins).toContain('"enableBackgroundPlayback":false');
+    const { en, vi } = (config?.locales ?? {}) as Record<
+      string,
+      { ios: Record<string, string> }
+    >;
+    expect(Object.keys(vi?.ios ?? {})).toEqual(Object.keys(en?.ios ?? {}));
+    expect(vi?.ios.NSCameraUsageDescription).toMatch(/bài tập/);
+    expect(config?.android?.blockedPermissions).toEqual(
+      expect.arrayContaining([
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+      ])
+    );
+  });
+
   test('a sample build carries no server, key or alerts', () => {
     const variables = {
       NEXT_PUBLIC_SUPABASE_URL: release.supabaseUrl,

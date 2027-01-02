@@ -9,6 +9,8 @@ interface Props {
   post: Pick<UserGroupPost, 'title' | 'content' | 'created_at'> & {
     /** Shown instead of the plain `content`. */
     formatted?: MessageContent | null;
+    /** Families hand the homework in after this email. */
+    handIn?: boolean;
   };
   /** Where a mailbox finds a file of the post. */
   mediaUrl: (mediaId: string) => string;
@@ -24,12 +26,15 @@ const PostEmailTemplate = ({
   post,
   mediaUrl,
   groupName,
-  isHomeworkDone,
+  isHomeworkDone: homeworkDone,
   username,
   notes,
   timezone,
   unsubscribeUrl,
 }: Props) => {
+  // Homework still to be handed in is not reported as undone.
+  const isHomeworkDone =
+    post.handIn && !homeworkDone ? undefined : homeworkDone;
   const vietnameseReportDate = formatPostEmailBodyDate(
     post.created_at,
     'vi',
@@ -149,17 +154,19 @@ const PostEmailTemplate = ({
                 <div className="text-center font-semibold uppercase">
                   Daily learning progress report
                 </div>
-                <div
-                  className={cn(
-                    'font-semibold text-lg uppercase',
-                    isHomeworkDone ? 'text-green-600' : 'text-red-600'
-                  )}
-                >
-                  {(isHomeworkDone
-                    ? 'Homework completed'
-                    : 'Homework incompleted'
-                  ).toUpperCase()}
-                </div>
+                {!(post.handIn && isHomeworkDone === undefined) && (
+                  <div
+                    className={cn(
+                      'font-semibold text-lg uppercase',
+                      isHomeworkDone ? 'text-green-600' : 'text-red-600'
+                    )}
+                  >
+                    {(isHomeworkDone
+                      ? 'Homework completed'
+                      : 'Homework incompleted'
+                    ).toUpperCase()}
+                  </div>
+                )}
               </div>
               <p className="text-muted-foreground text-sm">
                 Easy Center kindly sends parents a report on the learning

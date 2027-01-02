@@ -4,7 +4,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ApprovalHomework } from './approval-homework';
 import { ApprovalPostTextProvider } from './approval-post-text';
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () => (key: string) => key,
+}));
 afterEach(cleanup);
 
 const item = {

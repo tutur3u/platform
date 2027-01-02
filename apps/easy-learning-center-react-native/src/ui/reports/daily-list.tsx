@@ -1,12 +1,13 @@
 import { FlatList, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import { handInStatus } from '../../data/hand-in';
 import type { DailyReport } from '../../data/reports';
 import { useStrings } from '../../l10n/context';
 import { formatListDay } from '../format';
 import { Row, spoken, useLead } from '../rows';
 import type { Refresher } from '../state-views';
 import { useBrandTheme } from '../theme';
-import { DoneStatus } from './parts';
+import { DoneStatus, HandInStatusText } from './parts';
 
 type Open = (report: DailyReport) => void;
 
@@ -35,9 +36,12 @@ function DailyRow({ report, onOpen }: { report: DailyReport; onOpen: Open }) {
   const lead = useLead();
   const { className, lesson } = report;
   const { homeworkCompleted: completed } = lesson;
+  // Once the teacher has checked it, the result says more.
+  const handIn = completed === null && report.more?.handIn ? report.more : null;
   const day = formatListDay(lesson.date, language);
-  const done =
-    completed === null
+  const done = handIn
+    ? t(handInStatus(handIn))
+    : completed === null
       ? null
       : t(completed ? 'homeworkIsDone' : 'homeworkIsNotDone');
   const detail = [className, lesson.title].filter(Boolean).join(' · ');
@@ -61,7 +65,11 @@ function DailyRow({ report, onOpen }: { report: DailyReport; onOpen: Open }) {
             </Text>
           ) : null}
         </View>
-        {done ? <DoneStatus completed={completed} label={done} /> : null}
+        {handIn ? (
+          <HandInStatusText work={handIn} />
+        ) : done ? (
+          <DoneStatus completed={completed} label={done} />
+        ) : null}
       </View>
     </Row>
   );

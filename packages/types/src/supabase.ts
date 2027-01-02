@@ -10068,6 +10068,99 @@ export type Database = {
         };
         Relationships: [];
       };
+      homework_submission_files: {
+        Row: {
+          contact_id: string;
+          created_at: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          post_id: string;
+          ready_at: string | null;
+          removing_at: string | null;
+          seconds: number | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at: string | null;
+          ws_id: string;
+        };
+        Insert: {
+          contact_id: string;
+          created_at?: string;
+          id: string;
+          item_id: string;
+          kind: string;
+          mime: string;
+          path: string;
+          post_id: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          seconds?: number | null;
+          size_bytes: number;
+          uploaded_by: string;
+          used_at?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          contact_id?: string;
+          created_at?: string;
+          id?: string;
+          item_id?: string;
+          kind?: string;
+          mime?: string;
+          path?: string;
+          post_id?: string;
+          ready_at?: string | null;
+          removing_at?: string | null;
+          seconds?: number | null;
+          size_bytes?: number;
+          uploaded_by?: string;
+          used_at?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
+      homework_submissions: {
+        Row: {
+          answers_content: Json | null;
+          contact_id: string;
+          draft_content: Json | null;
+          id: string;
+          post_id: string;
+          submitted_at: string | null;
+          submitted_by: string | null;
+          updated_at: string;
+          version: number;
+          ws_id: string;
+        };
+        Insert: {
+          answers_content?: Json | null;
+          contact_id: string;
+          draft_content?: Json | null;
+          id?: string;
+          post_id: string;
+          submitted_at?: string | null;
+          submitted_by?: string | null;
+          updated_at?: string;
+          version?: number;
+          ws_id: string;
+        };
+        Update: {
+          answers_content?: Json | null;
+          contact_id?: string;
+          draft_content?: Json | null;
+          id?: string;
+          post_id?: string;
+          submitted_at?: string | null;
+          submitted_by?: string | null;
+          updated_at?: string;
+          version?: number;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
       ieeai_invite_acceptances: {
         Row: {
           accepted_at: string;

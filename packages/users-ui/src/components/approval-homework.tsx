@@ -2,18 +2,23 @@
 
 import { ListChecks } from '@tuturuuu/icons';
 import type { PostApprovalItem } from '@tuturuuu/types/db';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { ApprovalPostText } from './approval-post-text';
+import { HandInSummary } from './hand-in-summary';
 
 /** The homework of a class post with one student's results, for approvers. */
 export function ApprovalHomework({
-  item: { homework, homework_note: note },
+  item: { homework, homework_deadline: deadline, homework_note: note },
   wsId,
 }: {
-  item: Pick<PostApprovalItem, 'homework' | 'homework_note'>;
+  item: Pick<
+    PostApprovalItem,
+    'homework' | 'homework_deadline' | 'homework_note'
+  >;
   wsId: string;
 }) {
   const t = useTranslations('approvals.detail');
+  const locale = useLocale();
   if (!homework?.length && !note) return null;
   return (
     <section className="space-y-2">
@@ -21,6 +26,16 @@ export function ApprovalHomework({
         <ListChecks className="h-4 w-4" />
         {t('homework')}
       </h3>
+      {deadline && (
+        <p className="text-sm">
+          {t('homeworkDeadline', {
+            time: new Date(deadline).toLocaleString(locale, {
+              dateStyle: 'short',
+              timeStyle: 'short',
+            }),
+          })}
+        </p>
+      )}
       {note && (
         <ApprovalPostText content={note.content} text={note.text} wsId={wsId}>
           <p className="wrap-anywhere whitespace-pre-wrap text-sm">
@@ -47,6 +62,7 @@ export function ApprovalHomework({
                   </p>
                 </ApprovalPostText>
               )}
+              <HandInSummary handIn={item.hand_in} />
             </div>
             <p className="shrink-0 text-right tabular-nums">
               {t(

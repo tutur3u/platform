@@ -54,7 +54,7 @@ export function MessageScreen(props: {
   );
 }
 
-function Blocks({ blocks }: { blocks: MessageBlock[] }) {
+export function Blocks({ blocks }: { blocks: MessageBlock[] }) {
   // The order never changes while a message is open.
   return blocks.map((block, index) => <Block key={index} block={block} />);
 }
