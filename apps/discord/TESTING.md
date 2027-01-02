@@ -128,8 +128,7 @@ uv run python -c "import daily_report; import commands; import discord_client; i
 
 Checks the packages that `uv.lock` installs on Linux for known vulnerabilities
 with pip-audit. A finding fails the job, and with it the automatic Modal deploy.
-The Modal image in `app.py` installs its own unpinned versions, which this check
-does not cover.
+The Modal image in `app.py` installs its packages from the same `uv.lock`.
 
 ```bash
 # Run locally

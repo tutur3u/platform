@@ -157,6 +157,10 @@ uv sync --locked
 uv run modal deploy app.py
 ```
 
+The deployed image installs exactly the versions in `uv.lock`, without the
+development tools. Run `modal` from this folder, because Modal reads the lock
+from the current directory.
+
 ## Project Structure
 
 ```
