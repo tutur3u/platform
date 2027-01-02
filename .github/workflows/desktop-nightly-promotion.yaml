@@ -296,6 +296,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+  # A check that did not run says nothing bad about the offer. So nothing goes back
+  # here. Nothing newer is offered either, until somebody has confirmed or withdrawn it.
+  unchecked:
+    name: Nobody has checked the update
+    needs: [publish, update]
+    if: always() && needs.publish.result == 'success' && needs.update.result == 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Say what has to be done
+        run: |
+          echo "::error::The offer is out and its update was not checked. Check it and confirm or withdraw it by hand within three hours, or the service withdraws it."
+          exit 1
+
   # The opened files were only for the job above, whatever came of it.
   forget:
     name: Delete the opened files
@@ -324,7 +339,7 @@ jobs:
   withdraw:
     name: Take it back
     needs: [files, publish, update, confirm]
-    if: always() && needs.files.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || needs.update.result != 'success' || needs.confirm.result != 'success')
+    if: always() && needs.files.result == 'success' && needs.publish.result != 'skipped' && (needs.publish.result != 'success' || (needs.update.result != 'skipped' && (needs.update.result != 'success' || needs.confirm.result != 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

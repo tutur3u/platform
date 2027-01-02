@@ -138,7 +138,10 @@ test('anything but a confirmed offer is taken back', () => {
         assert.equal(
           takesBack({ publish, update, confirm: confirmed }),
           publish !== 'skipped' &&
-            [publish, update, confirmed].some((one) => one !== 'success'),
+            // A check that did not run is no bad one.
+            (publish !== 'success' ||
+              (update !== 'skipped' &&
+                [update, confirmed].some((one) => one !== 'success'))),
           `${publish}, ${update}, ${confirmed}`
         );
   assert.match(jobOf('update'), /needs: \[find, ask, publish\]\n/u);
@@ -147,6 +150,38 @@ test('anything but a confirmed offer is taken back', () => {
     jobOf('forget'),
     /needs: \[open, publish\]\n {4}if: always\(\)/u
   );
+});
+
+test('a check that did not run is said, and nothing starts that would skip it', async () => {
+  const [, says] = /^ {4}if: always\(\) && (.+)$/mu.exec(jobOf('unchecked'));
+  const [, allowed] = /ALLOWED: \$\{\{ (.+) \}\}/u.exec(jobOf('find'));
+  const checks = await text(
+    '../../.github/workflows/desktop-nightly-installed-update.yaml'
+  );
+  const [, runs] = /^ {4}if: (.+)$/mu.exec(checks);
+  for (const publish of ['success', 'failure', 'skipped'])
+    for (const update of ['success', 'failure', 'cancelled', 'skipped'])
+      assert.equal(
+        expressions.evaluateExpression(says, {
+          needs: { publish: { result: publish }, update: { result: update } },
+        }),
+        publish === 'success' && update === 'skipped'
+      );
+  const starts = (actor) => {
+    const github = {
+      ...{ repository: 'tutur3u/platform', event_name: 'workflow_dispatch' },
+      ...{ ref: 'refs/heads/main', ref_protected: true, run_attempt: 1 },
+      ...{ actor, triggering_actor: actor },
+    };
+    const may = expressions.evaluateExpression(allowed, { github });
+    // Whoever may start an offer may also start its check.
+    if (may)
+      assert.equal(expressions.evaluateExpression(runs, { github }), true);
+    return may;
+  };
+  assert.equal(starts('vhpx'), true);
+  assert.equal(starts('github-actions[bot]'), false);
+  assert.equal(starts('other'), false);
 });
 
 test('taken back means a green withdrawal and two lists that say so', async () => {

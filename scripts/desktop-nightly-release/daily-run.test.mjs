@@ -164,10 +164,39 @@ test('anything but a green update takes an offer back', () => {
         assert.equal(
           takesBack({ publish, update, confirm }),
           publish !== 'skipped' &&
-            [publish, update, confirm].some((one) => one !== 'success'),
+            // A check that did not run is no bad one.
+            (publish !== 'success' ||
+              (update !== 'skipped' &&
+                [update, confirm].some((one) => one !== 'success'))),
           `${publish}, ${update}, ${confirm}`
         );
   assert.equal(takesBack({ files: 'failure', publish: 'skipped' }), false);
+});
+
+test('a check that did not run is said, and nothing starts that would skip it', () => {
+  const [, says] = WITHDRAW.exec(jobOf(daily, 'unchecked'));
+  const [, allowed] = /ALLOWED: \$\{\{ (.+) \}\}/u.exec(daily);
+  const checks = workflow('desktop-nightly-installed-update.yaml');
+  const [, runs] = /^ {4}if: (.+)$/mu.exec(checks);
+  for (const publish of ['success', 'failure', 'skipped'])
+    for (const update of ['success', 'failure', 'cancelled', 'skipped'])
+      assert.equal(
+        expressions.evaluateExpression(says, {
+          needs: { publish: { result: publish }, update: { result: update } },
+        }),
+        publish === 'success' && update === 'skipped'
+      );
+  for (const actor of ['vhpx', 'github-actions[bot]', 'other']) {
+    const github = {
+      ...{ repository: 'tutur3u/platform', event_name: 'workflow_dispatch' },
+      ...{ ref: 'refs/heads/main', ref_protected: true, run_attempt: 1 },
+      ...{ actor, triggering_actor: actor },
+    };
+    const may = expressions.evaluateExpression(allowed, { github });
+    assert.equal(may, actor === 'vhpx');
+    if (may)
+      assert.equal(expressions.evaluateExpression(runs, { github }), true);
+  }
 });
 
 test('nothing is offered before every check is green', () => {
