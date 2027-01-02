@@ -28,6 +28,13 @@ vi.mock('../../../../lib/user-groups/route-helpers', () => ({
   resolveUserGroupRouteWorkspaceId: mocks.resolveWorkspaceId,
 }));
 
+const extras = vi.hoisted(() => ({ enabled: false }));
+vi.mock('../../../../lib/education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
+
 import { GET, POST } from './route';
 
 const WS_ID = '10000000-0000-4000-8000-000000000001';
@@ -89,6 +96,7 @@ function adminClient({ approvalEnabled = false } = {}) {
 describe('Contacts-compatible user group post creation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    extras.enabled = false;
     mocks.resolveWorkspaceId.mockResolvedValue(WS_ID);
     mocks.resolveRequestActorAuthUid.mockResolvedValue(ACTOR_ID);
     mocks.getPermissions.mockResolvedValue({ withoutPermission: () => false });
@@ -185,6 +193,34 @@ describe('Contacts-compatible user group post creation', () => {
     expect(response.status).toBe(401);
     await expect(response.json()).resolves.toEqual({ message: 'Unauthorized' });
     expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('refuses a formatted post while the extras are off', async () => {
+    const { client, insert } = adminClient();
+    mocks.createAdminClient.mockResolvedValue(client);
+    const create = async () =>
+      (
+        await POST(
+          request({
+            title: 'Daily report',
+            formatted_content: {
+              type: 'doc',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ type: 'text', text: 'Read' }],
+                },
+              ],
+            },
+          }),
+          params()
+        )
+      ).status;
+
+    expect(await create()).toBe(400);
+    expect(insert).not.toHaveBeenCalled();
+    extras.enabled = true;
+    expect(await create()).toBe(200);
   });
 
   it('creates a post with the linked virtual actor and auto-approval', async () => {

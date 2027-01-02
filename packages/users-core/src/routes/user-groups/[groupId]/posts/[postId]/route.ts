@@ -1,8 +1,10 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
+import { CONTACTS_EDUCATION_EXTRAS } from '../../../../../lib/education-extras';
 import { withPostApprovalReset } from '../../../../../lib/post-approval-reset';
 import {
   keepPostMedia,
+  needsEducationExtras,
   postPatch,
   UpdatePostSchema,
 } from '../../../../../lib/posts/post-write';
@@ -103,7 +105,7 @@ export async function PUT(req: Request, { params }: Params) {
     );
   }
   const write = postPatch(parsedBody.data);
-  if (!write) {
+  if (!write || (!CONTACTS_EDUCATION_EXTRAS && needsEducationExtras(write))) {
     return NextResponse.json({ message: 'Invalid data' }, { status: 400 });
   }
 

@@ -147,6 +147,10 @@ export function postPatch({
   };
 }
 
+/** Formatted posts and homework to hand in are part of the expanded features. */
+export const needsEducationExtras = ({ patch }: { patch: PostPatch }) =>
+  Boolean(patch.formatted_content || patch.homework_details_content?.hand_in);
+
 /**
  * Keeps the files a post is about to show. Answers false when one is missing,
  * unchecked or from another workspace; the post must not be saved then.

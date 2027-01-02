@@ -20,6 +20,12 @@ import { HomeworkEditor } from './homework-editor';
 import { completeResults } from './homework-results';
 
 const api = vi.hoisted(() => ({ save: vi.fn(), toast: vi.fn() }));
+const extras = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@/lib/education-extras', () => ({
+  get CONTACTS_EDUCATION_EXTRAS() {
+    return extras.enabled;
+  },
+}));
 vi.mock('@tuturuuu/internal-api/posts', () => ({
   updateUserGroupPost: api.save,
 }));
@@ -97,6 +103,7 @@ const saved = async () => {
 };
 
 beforeEach(() => {
+  extras.enabled = true;
   api.toast.mockReset();
   api.save.mockReset().mockResolvedValue({});
 });
@@ -121,6 +128,14 @@ describe('homework to hand in', () => {
         [second]: { text: { required: true } },
       },
     });
+  });
+
+  it('asks for nothing while the expanded features are off', async () => {
+    extras.enabled = false;
+    show({ note: null, items: {} });
+    press('Edit homework');
+    expect(screen.queryByRole('group', { name: /^To hand in/ })).toBeNull();
+    expect(await saved()).toEqual({ note: null, items: {} });
   });
 
   it('limits the formats, and keeps at least one', async () => {

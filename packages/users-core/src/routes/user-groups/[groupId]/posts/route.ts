@@ -2,9 +2,11 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getWorkspaceUserLinkForUser } from '@tuturuuu/utils/workspace-user-link';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { CONTACTS_EDUCATION_EXTRAS } from '../../../../lib/education-extras';
 import {
   CreatePostSchema,
   keepPostMedia,
+  needsEducationExtras,
   postPatch,
 } from '../../../../lib/posts/post-write';
 import { revalidateUserGroupCache } from '../../../../lib/user-groups/revalidate';
@@ -181,7 +183,7 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
   const write = postPatch(parsedBody.data);
-  if (!write) {
+  if (!write || (!CONTACTS_EDUCATION_EXTRAS && needsEducationExtras(write))) {
     return NextResponse.json({ message: 'Invalid data' }, { status: 400 });
   }
 

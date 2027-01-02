@@ -11,6 +11,7 @@ import {
   HOMEWORK_TITLE_LIMIT,
 } from '@tuturuuu/users-core/lib/post-homework';
 import { useTranslations } from 'next-intl';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { type PostText, PostTextEditor } from '../../post-text';
 import { HandInFields } from './hand-in-fields';
 
@@ -94,12 +95,14 @@ export function HomeworkRow({
           value={row.description}
           wsId={wsId}
         />
-        <HandInFields
-          disabled={disabled}
-          number={number}
-          onChange={(handIn) => onChange({ handIn })}
-          value={row.handIn}
-        />
+        {CONTACTS_EDUCATION_EXTRAS && (
+          <HandInFields
+            disabled={disabled}
+            number={number}
+            onChange={(handIn) => onChange({ handIn })}
+            value={row.handIn}
+          />
+        )}
       </div>
     </div>
   );
